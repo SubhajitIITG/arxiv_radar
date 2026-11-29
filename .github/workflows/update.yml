@@ -20,6 +20,10 @@ on:
         description: "Refresh INSPIRE citation counts for ALL months"
         type: boolean
         default: false
+      people:
+        description: "Rebuild the researcher directory (People page) now"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -45,6 +49,7 @@ jobs:
           END: ${{ github.event.inputs.end }}
           RECLASSIFY: ${{ github.event.inputs.reclassify }}
           CITE_ALL: ${{ github.event.inputs.cite_all }}
+          PEOPLE: ${{ github.event.inputs.people }}
         run: |
           ARGS=()
           [[ -n "$START" ]] && ARGS+=(--start "$START")
@@ -60,6 +65,10 @@ jobs:
             ARGS+=(--cite-months 1)
           fi
           python scripts/update.py "${ARGS[@]}"
+          # researcher directory (People page): weekly, Sunday early run (incremental, cached)
+          if [[ "$EARLY" == "yes" && "$(date -u +%u)" == "7" || "$PEOPLE" == "true" ]]; then
+            python scripts/people.py || echo "people update failed (kept previous list)"
+          fi
 
       - name: Commit data
         run: |

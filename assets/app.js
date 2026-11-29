@@ -546,7 +546,7 @@ function go(tab, q) {
   const h = "#" + tab + (qs ? "?" + qs : "");
   if (location.hash === h) route(); else location.hash = h;
 }
-const VIEWS = { today: renderToday, foryou: renderForYou, topic: renderTopic, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings };
+const VIEWS = { today: renderToday, foryou: renderForYou, people: renderPeople, topic: renderTopic, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings };
 let lastTab = null;
 function route() {
   const { tab, q } = parseHash();
@@ -785,6 +785,78 @@ async function renderTopic(q, el) {
   if ($("#tMore", el)) $("#tMore", el).onclick = () => nav({ n: n + (lite ? 60 : PAGE) });
   $("#tBib", el).onclick = () => download(`${tag.replace(/[^\w]+/g, "_")}.bib`, res.slice(0, 3000).map(localBib).join("\n\n"));
   $("#tLink", el).onclick = () => copy(location.href, "Link copied");
+}
+
+/* ---------------------------------------------------------------- PEOPLE */
+let PEOPLE = null;
+const flag = (cc) => (cc && cc.length === 2 ? String.fromCodePoint(...[...cc.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : "🌐");
+function donut(areas, size = 64) {
+  const tot = Object.values(areas).reduce((a, b) => a + b, 0) || 1, r = 15.9155, C = 100;
+  let off = 25, arcs = "";
+  for (const k of [...AREAS, "other"]) {
+    const v = areas[k] || 0; if (!v) continue;
+    const pct = (100 * v) / tot;
+    arcs += `<circle r="${r}" cx="21" cy="21" fill="none" stroke="${ac(k)}" stroke-width="6" stroke-dasharray="${pct.toFixed(2)} ${(C - pct).toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"><title>${esc(AREA_NAME[k] || k)}: ${Math.round(pct)}%</title></circle>`;
+    off -= pct;
+  }
+  return `<svg class="donut" viewBox="0 0 42 42" width="${size}" height="${size}" aria-label="Share of papers by area"><circle r="${r}" cx="21" cy="21" fill="none" stroke="var(--soft)" stroke-width="6"/>${arcs}</svg>`;
+}
+const pctList = (areas, n = 3) => { const tot = Object.values(areas).reduce((a, b) => a + b, 0) || 1;
+  return Object.entries(areas).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `<span><span class="dot" style="--c:${ac(k)}"></span>${esc(AREA_NAME[k] || k)} ${Math.round((100 * v) / tot)}%</span>`).join(""); };
+function personCard(x) {
+  const [id, name, bai, inst, country, cc, role, n, cites, areas, tags, last] = x;
+  return `<article class="person">
+    <div class="pdonut">${donut(areas)}</div>
+    <div class="pbody">
+      <div class="pname"><a href="https://inspirehep.net/authors/${id}" target="_blank" rel="noopener">${esc(name)}</a>${role ? `<span class="prole prole-${esc(role.split(" ")[0].toLowerCase())}">${esc(role)}</span>` : ""}</div>
+      <div class="pinst">${flag(cc)} ${esc(inst || "Institution unknown")}${country ? ` · ${esc(country)}` : ""}</div>
+      <div class="pshare">${pctList(areas)}</div>
+      <div class="ptags">${tags.map((t) => `<span class="t" data-tag="${esc(t)}">${esc(t)}</span>`).join("")}</div>
+      <div class="pmeta"><b>${n}</b> papers · <b>${cites.toLocaleString()}</b> citations · last ${esc(last)}
+        · <a href="https://inspirehep.net/authors/${id}" target="_blank" rel="noopener">INSPIRE profile</a>
+        ${bai ? `· <a href="https://inspirehep.net/literature?sort=mostrecent&q=${encodeURIComponent("a " + bai)}" target="_blank" rel="noopener">all papers</a>` : ""}</div>
+    </div></article>`;
+}
+async function renderPeople(q, el) {
+  if (!PEOPLE) { el.innerHTML = `<div class="loading">Loading researchers…</div>`; try { PEOPLE = await getJSON("data/people.json"); } catch { el.innerHTML = `<div class="empty">The researcher directory is being built. It appears after the next weekly update.</div>`; return; } }
+  const c = q.c || "", area = AREAS.includes(q.a) ? q.a : "", role = q.r || "", text = (q.q || "").toLowerCase(), sort = q.s || "papers";
+  const nav = (o) => go("people", { c, a: area, r: role, q: q.q || "", s: sort === "papers" ? "" : sort, ...o });
+  const all = PEOPLE.people;
+  const ROLES = ["Faculty", "Junior faculty", "Postdoc", "PhD"];
+  const base = all.filter((x) => (!area || (x[9][area] || 0) / x[7] >= 0.3) && (!role || x[6] === role) &&
+    (!text || (x[1] + " " + x[3] + " " + x[4]).toLowerCase().includes(text)));
+  const head = `<header class="head"><div class="kicker">Researchers · INSPIRE</div><h1 class="h-page">People</h1>
+      <p class="lede">${all.length.toLocaleString()} researchers with at least ${PEOPLE.min_papers} papers in your areas since ${esc(PEOPLE.since)} (collaborations over ${PEOPLE.max_authors} authors left out). Updated weekly.</p></header>
+    <div class="toolbar"><input class="input" id="pQ" type="search" placeholder="Name, institution or country" value="${esc(q.q || "")}" style="flex:1;min-width:13rem">
+      <select class="input" id="pSort"><option value="papers">Most papers</option><option value="cites">Most cited</option><option value="recent">Recently active</option></select></div>
+    <div class="chips">${AREAS.map((k) => `<span class="chip ${area === k ? "on" : ""}" data-pa="${k}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}</span>`).join("")}</div>
+    <div class="toolbar"><div class="seg" id="pRole">${["", ...ROLES].map((r) => `<button data-r="${r}" class="${role === r ? "on" : ""}">${r || "All roles"}</button>`).join("")}</div></div>`;
+  if (!c && !text) {
+    // country overview
+    const by = {};
+    for (const x of base) { const k = x[4] || "Unknown"; const g = (by[k] = by[k] || { n: 0, cc: x[5], areas: {} }); g.n++; for (const [a, v] of Object.entries(x[9])) g.areas[a] = (g.areas[a] || 0) + v; }
+    const rows = Object.entries(by).sort((a, b) => b[1].n - a[1].n);
+    el.innerHTML = head + `<div class="sec"><h2>By country</h2><span class="n">${rows.length} countries · ${base.length.toLocaleString()} researchers</span></div>
+      <div class="cgrid">${rows.map(([k, g]) => { const tot = Object.values(g.areas).reduce((a, b) => a + b, 0) || 1;
+        return `<button class="ccard" data-c="${esc(k)}"><span class="cflag">${flag(g.cc)}</span><span class="cname">${esc(k)}</span><span class="cn">${g.n}</span>
+          <span class="cbar">${[...AREAS, "other"].map((a) => g.areas[a] ? `<i style="width:${(100 * g.areas[a]) / tot}%;background:${ac(a)}" title="${esc(AREA_NAME[a] || a)} ${Math.round((100 * g.areas[a]) / tot)}%"></i>` : "").join("")}</span></button>`; }).join("")}</div>`;
+  } else {
+    const list = base.filter((x) => !c || (x[4] || "Unknown") === c);
+    list.sort(sort === "cites" ? (a, b) => b[8] - a[8] : sort === "recent" ? (a, b) => b[11].localeCompare(a[11]) || b[7] - a[7] : (a, b) => b[7] - a[7] || b[8] - a[8]);
+    const nShow = +q.n || 60;
+    el.innerHTML = head + `<div class="sec">${c ? `<button class="link" id="pBack">← All countries</button><h2>${flag((list[0] || [])[5])} ${esc(c)}</h2>` : `<h2>Results</h2>`}<span class="n">${list.length.toLocaleString()} researchers</span></div>
+      <div class="plist">${list.slice(0, nShow).map(personCard).join("") || `<div class="empty">No researchers match.</div>`}</div>
+      ${list.length > nShow ? `<div class="pager"><button class="btn" id="pMore">Show more · ${list.length - nShow} left</button></div>` : ""}`;
+    if ($("#pBack", el)) $("#pBack", el).onclick = () => nav({ c: "", n: "" });
+    if ($("#pMore", el)) $("#pMore", el).onclick = () => nav({ n: nShow + 60 });
+  }
+  $("#pSort", el).value = sort;
+  $("#pSort", el).onchange = (e) => nav({ s: e.target.value, n: "" });
+  let t; $("#pQ", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => nav({ q: e.target.value.trim(), n: "" }), 400); };
+  if (q.q) { const i = $("#pQ", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+  $$("[data-pa]", el).forEach((b) => (b.onclick = () => nav({ a: area === b.dataset.pa ? "" : b.dataset.pa, n: "" })));
+  $$("#pRole [data-r]", el).forEach((b) => (b.onclick = () => nav({ r: b.dataset.r, n: "" })));
+  $$("[data-c]", el).forEach((b) => (b.onclick = () => nav({ c: b.dataset.c, n: "" })));
 }
 
 /* ---------------------------------------------------------------- PUBLISHED */

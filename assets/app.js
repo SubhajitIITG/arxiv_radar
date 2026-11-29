@@ -1009,7 +1009,7 @@ function renderTrends(q, el) {
 /* ---------------------------------------------------------------- SEARCH */
 async function renderSearch(q, el) {
   const last = S.months.at(-1);
-  const f = { from: S.months.includes(q.from) ? q.from : (q.q || q.tag || q.sub ? S.months[0] : S.months.at(-3)) || last, to: S.months.includes(q.to) ? q.to : last,
+  const f = { from: S.months.includes(q.from) ? q.from : (q.q || q.tag || q.sub ? S.months[0] : S.months[Math.max(0, S.months.length - 13)]) || last, to: S.months.includes(q.to) ? q.to : last,
     areas: (q.areas || "").split(",").filter((a) => AREAS.includes(a)), tag: q.tag || "", sub: q.sub || "", q: q.q || "",
     mine: q.mine === "1", full: q.full === "1", sort: q.sort || "new", page: +q.page || 0 };
   const push = (o) => go("search", { ...f, areas: (o.areas ?? f.areas).join(","), mine: (o.mine ?? f.mine) ? "1" : "", full: (o.full ?? f.full) ? "1" : "", page: 0, ...Object.fromEntries(Object.entries(o).filter(([k]) => !["areas", "mine", "full"].includes(k))) });
@@ -1026,7 +1026,7 @@ async function renderSearch(q, el) {
     <div class="chips">${AREAS.map((k) => `<span class="chip ${f.areas.includes(k) ? "on" : ""}" data-a="${k}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}</span>`).join("")}
       <span class="chip ${f.mine ? "on" : ""}" id="sMine">For you only</span><span class="chip ${f.full ? "on" : ""}" id="sFull" title="Also search papers outside your areas">Full arXiv</span>${f.sub ? `<span class="chip on" id="sSub">${esc(S.shortOf[f.sub] || f.sub)} ✕</span>` : ""}</div>
     <div class="toolbar" style="margin-top:0"><span class="muted small">Quick:</span>
-      <button class="link" data-qr="1">this month</button><button class="link" data-qr="12">last year</button><button class="link" data-qr="60">last 5 years</button><button class="link" data-qr="0">all since ${esc(S.months[0].slice(0, 4))}</button></div>
+      <button class="link" data-qr="1">this month</button><button class="link" data-qr="13">last year</button><button class="link" data-qr="60">last 5 years</button><button class="link" data-qr="0">all since ${esc(S.months[0].slice(0, 4))}</button></div>
     <div class="toolbar"><span class="muted small" id="sCount">Searching…</span><span class="grow"></span><button class="btn" id="sBib">BibTeX</button><button class="btn" id="sLink">Copy link</button></div>
     <div id="sChart"></div><div id="sList"></div><div class="pager" id="sPager"></div>`;
   $("#sFrom", el).value = f.from; $("#sTo", el).value = f.to; $("#sSort", el).value = f.sort;

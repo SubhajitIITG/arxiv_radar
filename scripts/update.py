@@ -191,7 +191,8 @@ def reclassify_all():
             q, ok = enrich(p)
             (keep if ok else other)[pid] = q
         save_month(m, keep)
-        save_month(m, other, OTHER)
+        if other or month_file(m, OTHER).exists():
+            save_month(m, other, OTHER)
         log(f"  reclassified {m}: {len(keep)} relevant, {len(other)} other")
 
 

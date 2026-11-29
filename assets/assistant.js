@@ -6,11 +6,11 @@
 const RADAR_TOOLS = [
   {
     name: "search_papers",
-    description: "Search the Flavor Radar database of hep-ph/hep-ex/hep-lat papers (Jun 2026 onwards). Returns up to `limit` papers with id, date, title, tags, match score to the user's profile, and one-line aim/result. Use it to answer questions about recent work, find experimental results, or check what the user may have missed.",
+    description: "Search the Flavor Radar database of hep-ph/hep-ex/hep-lat papers (2010 onwards in the research areas; all papers from Jun 2026). Ranges over 6 months search titles/authors/tags only. Returns up to `limit` papers with id, date, title, tags, match score to the user's profile, and one-line aim/result. Use it to answer questions about recent work, find experimental results, or check what the user may have missed.",
     strict: true,
     input_schema: {
       type: "object", additionalProperties: false,
-      required: ["query", "area", "from_month", "to_month", "experimental_only", "include_outside_areas", "limit"],
+      required: ["query", "area", "from_month", "to_month", "experimental_only", "include_outside_areas", "sort_by_citations", "limit"],
       properties: {
         query: { type: "string", description: "Words that must all appear in title/abstract/authors/tags; empty string for no text filter." },
         area: { type: "string", enum: ["any", "flavor", "eft", "neutrino", "dm", "baryo"] },
@@ -18,6 +18,7 @@ const RADAR_TOOLS = [
         to_month: { type: "string", description: "YYYY-MM, or empty for the latest month" },
         experimental_only: { type: "boolean", description: "Only experimental papers (hep-ex primary)." },
         include_outside_areas: { type: "boolean", description: "Also search papers outside the user's five research areas (full arXiv)." },
+        sort_by_citations: { type: "boolean", description: "Sort by INSPIRE citations (good for finding key papers over long periods) instead of match to the user." },
         limit: { type: "integer", description: "1-25" },
       },
     },
@@ -35,24 +36,31 @@ const RADAR_TOOLS = [
     input_schema: { type: "object", additionalProperties: false, required: ["month"], properties: { month: { type: "string", description: "YYYY-MM or empty for latest" } } },
   },
 ];
-const mini = (p) => ({ id: aid(p) || p.doi, date: p.date, title: p.title, area: p.topics?.[0], tags: p.tags, match: p.match || 0,
+const mini = (p) => ({ id: aid(p) || p.doi, date: p.date, title: p.title, area: p.topics?.[0], tags: p.tags, match: p.match || 0, ...(p.cites ? { citations: p.cites } : {}),
   aim: p.summary?.aim?.slice(0, 260), result: p.summary?.result?.slice(0, 260), ...(p.pub ? { journal: p.jref } : {}) });
 async function runTool(name, input) {
   if (name === "search_papers") {
     const to = S.months.includes(input.to_month) ? input.to_month : S.months.at(-1);
     const from = S.months.includes(input.from_month) ? input.from_month : S.months[Math.max(0, S.months.indexOf(to) - 1)];
-    let ps = await getRange(from, to);
+    const long = monthsBetween(from, to).length > 6;
+    let ps = long ? (await Promise.all([...new Set(monthsBetween(from, to).map((m) => m.slice(0, 4)))].map(getYear))).flat().filter((p) => p.date.slice(0, 7) >= from && p.date.slice(0, 7) <= to)
+      : await getRange(from, to);
     if (input.include_outside_areas) ps = ps.concat((await Promise.all(monthsBetween(from, to).map(getOther))).flat());
     const words = (input.query || "").toLowerCase().split(/\s+/).filter(Boolean);
     const res = ps.filter((p) => (input.area === "any" || p.topics.includes(input.area)) &&
       (!input.experimental_only || p.primary === "hep-ex") &&
-      (!words.length || words.every((w) => (p.title + " " + p.abstract + " " + p.authors.join(" ") + " " + (p.tags || []).join(" ")).toLowerCase().includes(w))))
-      .sort((a, b) => (b.match || 0) - (a.match || 0) || b.date.localeCompare(a.date));
+      (!words.length || words.every((w) => (p.title + " " + (p.abstract || "") + " " + (p.authors ? p.authors.join(" ") : p.au) + " " + (p.tags || []).join(" ")).toLowerCase().includes(w))))
+      .sort(input.sort_by_citations ? (a, b) => (b.cites || 0) - (a.cites || 0) : (a, b) => (b.match || 0) - (a.match || 0) || b.date.localeCompare(a.date));
     return { total: res.length, months: `${from}..${to}`, papers: res.slice(0, Math.min(25, Math.max(1, input.limit || 10))).map(mini) };
   }
   if (name === "get_paper") {
     let p = paper(input.id);
-    if (!p) { for (const m of [...S.months].reverse()) { await getMonth(m); await getOther(m); p = paper(input.id); if (p) break; } }
+    const mm = /^(\d{2})(\d{2})\.\d{4,5}$/.exec(input.id || "");
+    if ((!p || p.lite) && mm) { // new-style ids encode the submission month (YYMM)
+      const m0 = `20${mm[1]}-${mm[2]}`;
+      for (const m of [m0, S.months[S.months.indexOf(m0) + 1]].filter((x) => S.months.includes(x))) { await getMonth(m); await getOther(m); p = S.byId.get(input.id) || p; if (p && !p.lite) break; }
+    }
+    if (p && p.lite) return { ...mini(p), authors: p.au, note: "Only index data available; open https://arxiv.org/abs/" + p.id };
     if (!p) return { error: "Not in the database. Try web search or arxiv.org." };
     return { ...mini(p), authors: p.authors.slice(0, 20), abstract: p.abstract, categories: p.cats, journal_ref: p.journal || p.jref || "", citations: p.cites ?? null, comment: p.comment || "" };
   }

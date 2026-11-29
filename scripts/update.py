@@ -108,11 +108,14 @@ def fetch_range(start, end):
     return out
 
 
+CHUNK_DAYS = 7
+
+
 def fetch(start, end):
-    """Fetch in weekly chunks (keeps result sets small and robust)."""
+    """Fetch in chunks of CHUNK_DAYS (weekly by default; larger for backfills)."""
     papers, d = {}, start
     while d <= end:
-        e = min(d + dt.timedelta(days=6), end)
+        e = min(d + dt.timedelta(days=CHUNK_DAYS - 1), end)
         for p in fetch_range(d, e):
             papers[p["id"]] = p
         d = e + dt.timedelta(days=1)
@@ -152,6 +155,9 @@ def enrich(p):
     return p, relevant
 
 
+KEEP_OTHER = True
+
+
 def merge(new_papers):
     rel, oth = collections.defaultdict(dict), collections.defaultdict(dict)
     for p in new_papers:
@@ -166,11 +172,13 @@ def merge(new_papers):
                     p[k] = prev[k]
             old[pid] = p
             old_o.pop(pid, None)
-        for pid, p in oth[m].items():
-            if pid not in old:
-                old_o[pid] = p
+        if KEEP_OTHER:
+            for pid, p in oth[m].items():
+                if pid not in old:
+                    old_o[pid] = p
         save_month(m, old)
-        save_month(m, old_o, OTHER)
+        if old_o or KEEP_OTHER:
+            save_month(m, old_o, OTHER)
         log(f"  {m}: +{len(rel[m])} relevant, +{len(oth[m])} other (now {len(old)} / {len(old_o)})")
 
 
@@ -228,7 +236,7 @@ def refresh_citing():
     queries = [f"a {bai}" for bai in getattr(my_profile, "INSPIRE_AUTHORS", [])]
     extra = set(my_profile.TRACKED_PAPERS)
     group = {a.lower() for a in my_profile.GROUP_AUTHORS}
-    for f in PAPERS.glob("*.json"):  # brand-new group papers not yet linked on INSPIRE
+    for f in recent_files():  # brand-new group papers not yet linked on INSPIRE
         extra |= {p["id"] for p in json.loads(f.read_text()) if any(a.lower() in group for a in p["authors"])}
     extra = sorted(extra)
     queries += [" or ".join(f"arxiv:{x}" for x in extra[i:i + 40]) for i in range(0, len(extra), 40)]
@@ -384,6 +392,21 @@ def build_stats():
     return months, stats
 
 
+def write_year_index():
+    """data/index/YYYY.json: compact records for fast long-range search in the app."""
+    idx_dir = DATA / "index"
+    idx_dir.mkdir(exist_ok=True)
+    years = collections.defaultdict(list)
+    for f in sorted(PAPERS.glob("*.json")):
+        for p in json.loads(f.read_text()):
+            years[p["date"][:4]].append([p["id"], p["date"], p["title"], ", ".join(p["authors"][:3]) + (" et al." if len(p["authors"]) > 3 else ""),
+                                         p["topics"], p.get("tags", []), p.get("match", 0), p.get("cites", 0), p.get("primary", ""), p.get("subtopics", [])])
+    for y, rows in years.items():
+        rows.sort(key=lambda r: r[1], reverse=True)
+        (idx_dir / f"{y}.json").write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")))
+    return sorted(years)
+
+
 def write_index(months, stats):
     latest = ""
     for m in reversed(months):
@@ -396,6 +419,7 @@ def write_index(months, stats):
         "months": [{"month": m, "total": stats[m]["total"]} for m in months],
         "categories": {k: v["name"] for k, v in CATEGORIES.items()},
         "published": published_index(),
+        "years": write_year_index(),
         "subtopics": [{"label": lab, "cat": cat, "short": SHORT.get(lab, lab)} for lab, cat, _ in SUBTOPICS],
         "profile": {"clusters": [lab for lab, _, _ in PROFILE], "threshold": MATCH_THRESHOLD,
                     "watch": my_profile.WATCH_AUTHORS},
@@ -404,9 +428,13 @@ def write_index(months, stats):
 
 
 # ----------------------------------------------------------- published
+def recent_files(n=24):
+    return sorted(PAPERS.glob("*.json"))[-n:]
+
+
 def update_published(start, end):
     idx = {}
-    for f in PAPERS.glob("*.json"):
+    for f in recent_files():
         for p in json.loads(f.read_text()):
             idx[p["id"]] = p
 
@@ -435,6 +463,8 @@ def main():
     ap.add_argument("--days", type=int, default=4, help="look-back window when --start not given")
     ap.add_argument("--no-fetch", action="store_true")
     ap.add_argument("--no-published", action="store_true", help="skip the journal tracker")
+    ap.add_argument("--no-other", action="store_true", help="backfill mode: do not keep papers outside the research areas")
+    ap.add_argument("--chunk-days", type=int, default=7, help="arXiv query window per request batch")
     ap.add_argument("--pub-start", type=dt.date.fromisoformat, help="backfill start for the journal tracker")
     ap.add_argument("--pub-end", type=dt.date.fromisoformat)
     ap.add_argument("--no-citing", action="store_true", help="skip the 'citing your work' refresh")
@@ -442,6 +472,9 @@ def main():
     ap.add_argument("--cite-months", type=int, default=3,
                     help="refresh INSPIRE citations for the last N months (0 = all, -1 = none)")
     a = ap.parse_args()
+    global CHUNK_DAYS, KEEP_OTHER
+    CHUNK_DAYS = max(1, a.chunk_days)
+    KEEP_OTHER = not a.no_other
     PAPERS.mkdir(parents=True, exist_ok=True)
 
     if a.reclassify:

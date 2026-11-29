@@ -24,7 +24,7 @@ const ICON = {
 };
 
 /* ---------------------------------------------------------------- state */
-const S = { index: null, stats: null, months: [], days: [], cache: {}, byId: new Map(), pubCache: {}, pubById: new Map(), pubMonths: [], citing: null, profile: null, shortOf: {} };
+const S = { idx: new Map(), index: null, stats: null, months: [], days: [], cache: {}, byId: new Map(), pubCache: {}, pubById: new Map(), pubMonths: [], citing: null, profile: null, shortOf: {} };
 function lsGet(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
 let LIB = lsGet("ar-lib", null);
@@ -43,6 +43,15 @@ function getMonth(m) {
   if (!S.cache[m]) S.cache[m] = getJSON(`data/papers/${m}.json`).then((ps) => { ps.forEach((p) => S.byId.set(p.id, p)); return ps; }).catch(() => []);
   return S.cache[m];
 }
+function getYear(y) {
+  const k = "idx:" + y;
+  if (!S.cache[k]) S.cache[k] = getJSON(`data/index/${y}.json`).then((rows) => rows.map((r) => {
+    const p = { id: r[0], date: r[1], title: r[2], au: r[3], topics: r[4], tags: r[5], match: r[6], cites: r[7], primary: r[8], subtopics: r[9] || [], lite: true };
+    if (!S.byId.has(p.id)) S.idx.set(p.id, p);
+    return p;
+  })).catch(() => []);
+  return S.cache[k];
+}
 function getOther(m) {
   const k = "other:" + m;
   if (!S.cache[k]) S.cache[k] = getJSON(`data/other/${m}.json`).then((ps) => { ps.forEach((p) => S.byId.has(p.id) || S.byId.set(p.id, p)); return ps; }).catch(() => []);
@@ -59,7 +68,7 @@ const JNAME = { PRL: "Phys. Rev. Lett.", PRD: "Phys. Rev. D", JHEP: "JHEP", EPJC
 const jShort = (ref) => (/Phys\.?\s*Rev\.?\s*Lett/.test(ref) ? "PRL" : /Phys\.?\s*Rev\.?\s*D\b/.test(ref) ? "PRD" : /JHEP|High\s*Energy\s*Phys/.test(ref) ? "JHEP" : /Eur\.?\s*Phys\.?\s*J\.?\s*C/.test(ref) ? "EPJC" : /Phys\.?\s*Lett\.?\s*B/.test(ref) ? "PLB" : "");
 const monthsBetween = (a, b) => { if (a > b) [a, b] = [b, a]; return S.months.filter((m) => m >= a && m <= b); };
 const getRange = async (a, b) => (await Promise.all(monthsBetween(a, b).map(getMonth))).flat();
-const paper = (id) => (id?.startsWith("pub:") ? S.pubById.get(id) : S.byId.get(id)) || LIB[id]?.p;
+const paper = (id) => (id?.startsWith("pub:") ? S.pubById.get(id) : S.byId.get(id)) || LIB[id]?.p || S.idx.get(id);
 const isMatch = (p) => (p.match || 0) >= (S.profile?.threshold ?? 1e9);
 const fmtMonth = (m) => new Date(m + "-15").toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 const fmtMon = (m) => new Date(m + "-15").toLocaleDateString("en-GB", { month: "short" });
@@ -171,7 +180,7 @@ function briefHTML(p) {
   const jb = p.pub ? `<b style="color:var(--ink)">${esc(p.jref || p.pub)}</b> · ` : "";
   return `<div class="brief" data-id="${p.key || p.id}" data-act="expand" role="button" tabindex="0">
     <h4>${esc(p.title)}</h4><span class="chev">${ICON.chev}</span>
-    <div class="bt">${jb}${esc((p.tags || []).slice(0, 4).join(" · ") || p.primary)}${isMatch(p) ? ` · <span style="color:var(--accent)">for you</span>` : ""}</div></div>`;
+    <div class="bt">${jb}${p.lite ? `${esc(p.date)} · ${esc(p.au)}${p.cites ? ` · ${p.cites} cites` : ""} · ` : ""}${esc((p.tags || []).slice(0, 4).join(" · ") || p.primary)}${isMatch(p) ? ` · <span style="color:var(--accent)">for you</span>` : ""}</div></div>`;
 }
 function rerender(id) {
   $$(`.p[data-id="${id}"]`).forEach((el) => {
@@ -194,7 +203,10 @@ document.addEventListener("click", async (e) => {
   if (id && !p && b.dataset.act !== "expand") return;
   switch (b.dataset.act) {
     case "expand": {
-      const tmp = document.createElement("div"); tmp.innerHTML = paperHTML(p);
+      let full = p;
+      if (!full || full.lite) { const lite = full || S.idx.get(id); if (lite) { await getMonth(lite.date.slice(0, 7)); full = S.byId.get(id) || lite; } }
+      if (!full || full.lite) { window.open(`https://arxiv.org/abs/${id}`, "_blank", "noopener"); return; }
+      const tmp = document.createElement("div"); tmp.innerHTML = paperHTML(full);
       const nu = tmp.firstElementChild; card.replaceWith(nu); typeset(nu); return;
     }
     case "authors": b.parentElement.innerHTML = p.authors.map(esc).join(", "); return;
@@ -236,7 +248,8 @@ function openNote(card, p) {
 /* ---------------------------------------------------------------- BibTeX */
 function localBib(p) {
   const key = p.texkey || `arXiv:${p.id}`;
-  const au = p.authors.length > 15 ? p.authors.slice(0, 15).join(" and ") + " and others" : p.authors.join(" and ");
+  const A = p.authors || (p.au ? p.au.replace(/ et al\.$/, "").split(", ") : []);
+  const au = A.length > 15 ? A.slice(0, 15).join(" and ") + " and others" : A.join(" and ") + (p.lite && / et al\.$/.test(p.au || "") ? " and others" : "");
   const a = aid(p);
   const L = [`@article{${a || p.texkey ? key : "doi:" + p.doi},`, `    author = "${au}",`, `    title = "{${p.title.replace(/"/g, "''")}}",`];
   if (p.pub) L.push(`    journal = "${JNAME[p.pub]}",`);
@@ -608,6 +621,29 @@ function bars(rows, prev, m) {
       <span class="n">${r.n}${d !== null && d !== 0 ? `<span class="d ${d > 0 ? "up" : "down"}">${d > 0 ? "+" : "−"}${Math.abs(d)}</span>` : ""}</span></div>`;
   }).join("")}</div>`;
 }
+function longTermHTML() {
+  const years = [...new Set(S.months.map((m) => m.slice(0, 4)))].sort();
+  if (years.length < 4) return "";
+  const cur = years.at(-1), monthsIn = S.months.filter((m) => m.startsWith(cur)).length;
+  const yc = (y, k) => S.months.filter((m) => m.startsWith(y)).reduce((n, m) => n + (S.stats[m].categories[k] || 0), 0) * (y === cur ? 12 / Math.max(1, monthsIn) : 1);
+  const W = 640, H = 210, L = 34, R = 10, T = 10, B = 24;
+  const series = AREAS.map((k) => ({ k, v: years.map((y) => Math.round(yc(y, k))) }));
+  const max = Math.max(1, ...series.flatMap((s) => s.v));
+  const x = (i) => L + (i * (W - L - R)) / (years.length - 1), y = (v) => T + (1 - v / max) * (H - T - B);
+  let g = [0, 0.5, 1].map((f) => Math.round(f * max)).map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${v}</text>`).join("");
+  g += years.map((yr, i) => (i % 2 === 0 || i === years.length - 1 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === years.length - 1 ? "end" : "middle"}">${yr}</text>` : "")).join("");
+  g += series.map((s) => `<polyline fill="none" stroke="${ac(s.k)}" stroke-width="1.8" points="${s.v.map((v, i) => x(i) + "," + y(v)).join(" ")}"/>`).join("");
+  // sub-topics growing most: last 24 months vs the 24 before
+  const win = (a, b) => { const c = {}; S.months.slice(a, b).forEach((m) => S.stats[m].subtopics.forEach((t) => (c[t.label] = (c[t.label] || 0) + t.n))); return c; };
+  const n = S.months.length, now = win(n - 24, n), before = win(Math.max(0, n - 48), n - 24);
+  const grow = Object.entries(now).filter(([, v]) => v >= 30).map(([k, v]) => ({ k, v, b: before[k] || 0, r: v / Math.max(10, before[k] || 0) })).sort((a, b) => b.r - a.r).slice(0, 8);
+  return `<div class="sec"><h2>Long-term · since ${years[0]}</h2><span class="grow"></span><span class="n">papers per year${monthsIn < 12 ? `, ${cur} extrapolated` : ""}</span></div>
+    <div class="chart"><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Papers per year by area">${g}</svg></div>
+    <div class="legend">${series.map((s) => `<span><span class="dot" style="--c:${ac(s.k)}"></span>${AREA_NAME[s.k]}</span>`).join("")}</div>
+    ${grow.length ? `<div class="sec"><h2>Growing fastest</h2><span class="grow"></span><span class="n">last 2 years vs the 2 before</span></div>
+      <div class="bars">${grow.map((g2) => `<div class="bar" data-goto="search?from=${S.months[Math.max(0, n - 24)]}&to=${S.months.at(-1)}&sub=${encodeURIComponent(g2.k)}&sort=cites"><span class="nm">${esc(S.shortOf[g2.k] || g2.k)}</span>
+        <span class="tr"><span class="fl" style="width:${Math.min(100, 50 * g2.r)}%;--c:var(--good)"></span></span><span class="n">×${g2.r.toFixed(1)}</span></div>`).join("")}</div>` : ""}`;
+}
 function renderTrends(q, el) {
   const m = S.months.includes(q.m) ? q.m : S.months.at(-1);
   if (!m) { el.innerHTML = `<div class="empty">No data yet.</div>`; return; }
@@ -626,7 +662,8 @@ function renderTrends(q, el) {
       <div><div class="sec"><h2>Hot topics</h2><span class="grow"></span><span class="n">vs ${pm ? fmtMon(pm) : "—"}, pace-adjusted</span></div>${bars(subs.slice(0, 14), pv, m)}</div>
       <div><div class="sec"><h2>Your themes</h2></div>${prof.length ? bars(prof, pv, m) : `<div class="empty">No matches this month.</div>`}</div>
     </div>
-    <div class="sec"><h2>Areas over time</h2></div>
+    ${longTermHTML()}
+    <div class="sec"><h2>Areas over time</h2><span class="grow"></span><span class="n">last 12 months</span></div>
     ${lineChart(win, AREAS.map((k) => ({ n: AREA_NAME[k], c: ac(k), v: win.map((x) => S.stats[x].categories[k] || 0) })))}
     <div class="cols">
       <div><div class="sec"><h2>Phrases on the rise</h2></div><div class="phrases">${st.trending.slice(0, 20).map((t) => `<span data-goto="search?from=${m}&to=${m}&q=${encodeURIComponent(t.phrase)}" title="${t.n} papers · ×${t.lift} vs previous months" style="font-size:${(0.92 + 0.3 * Math.sqrt(t.n / maxP)).toFixed(2)}rem">${esc(t.phrase)}${t.lift >= 2 && i > 0 ? '<span class="lift">↑</span>' : ""}</span>`).join("")}</div></div>
@@ -655,6 +692,8 @@ async function renderSearch(q, el) {
     </div>
     <div class="chips">${AREAS.map((k) => `<span class="chip ${f.areas.includes(k) ? "on" : ""}" data-a="${k}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}</span>`).join("")}
       <span class="chip ${f.mine ? "on" : ""}" id="sMine">For you only</span><span class="chip ${f.full ? "on" : ""}" id="sFull" title="Also search papers outside your areas">Full arXiv</span>${f.sub ? `<span class="chip on" id="sSub">${esc(S.shortOf[f.sub] || f.sub)} ✕</span>` : ""}</div>
+    <div class="toolbar" style="margin-top:0"><span class="muted small">Quick:</span>
+      <button class="link" data-qr="1">this month</button><button class="link" data-qr="12">last year</button><button class="link" data-qr="60">last 5 years</button><button class="link" data-qr="0">all since ${esc(S.months[0].slice(0, 4))}</button></div>
     <div class="toolbar"><span class="muted small" id="sCount">Searching…</span><span class="grow"></span><button class="btn" id="sBib">BibTeX</button><button class="btn" id="sLink">Copy link</button></div>
     <div id="sChart"></div><div id="sList"></div><div class="pager" id="sPager"></div>`;
   $("#sFrom", el).value = f.from; $("#sTo", el).value = f.to; $("#sSort", el).value = f.sort;
@@ -664,12 +703,37 @@ async function renderSearch(q, el) {
   $("#sSort", el).onchange = (e) => push({ sort: e.target.value });
   $$("[data-a]", el).forEach((c) => (c.onclick = () => { const s = new Set(f.areas); s.has(c.dataset.a) ? s.delete(c.dataset.a) : s.add(c.dataset.a); push({ areas: [...s] }); }));
   $("#sMine", el).onclick = () => push({ mine: !f.mine });
+  $$("[data-qr]", el).forEach((b) => (b.onclick = () => { const n = +b.dataset.qr; push({ from: n ? S.months[Math.max(0, S.months.length - n)] : S.months[0], to: S.months.at(-1) }); }));
   $("#sFull", el).onclick = () => push({ full: !f.full });
   if ($("#sSub", el)) $("#sSub", el).onclick = () => push({ sub: "" });
   let t; $("#sQ", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => push({ q: e.target.value.trim() }), 450); };
   if (f.q) { const i = $("#sQ", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 
   const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const [lo, hi] = f.from <= f.to ? [f.from, f.to] : [f.to, f.from];
+  const longRange = monthsBetween(lo, hi).length > 6 && !f.full;
+  if (longRange) {
+    $("#sCount", el).textContent = "Searching the archive…";
+    const years = [...new Set(monthsBetween(lo, hi).map((m) => m.slice(0, 4)))];
+    const rows = (await Promise.all(years.map(getYear))).flat().filter((p) => p.date.slice(0, 7) >= lo && p.date.slice(0, 7) <= hi);
+    const res = rows.filter((p) => (!f.areas.length || p.topics.some((x) => f.areas.includes(x))) && (!f.tag || (p.tags || []).includes(f.tag)) &&
+      (!f.sub || p.subtopics.includes(f.sub)) && (!f.mine || isMatch(p)) &&
+      (!words.length || words.every((w) => (p.title + " " + p.au + " " + p.id + " " + (p.tags || []).join(" ")).toLowerCase().includes(w))));
+    const sorters = { new: (a, b) => b.date.localeCompare(a.date), old: (a, b) => a.date.localeCompare(b.date), cites: (a, b) => (b.cites || 0) - (a.cites || 0), match: (a, b) => (b.match || 0) - (a.match || 0) };
+    res.sort(sorters[f.sort] || sorters.new);
+    $("#sCount", el).textContent = `${res.length.toLocaleString()} papers · ${fmtMonth(lo)} – ${fmtMonth(hi)} · long ranges search titles, authors and tags; open a paper for its abstract`;
+    const byYear = years.map((y) => [y, res.filter((p) => p.date.startsWith(y)).length]);
+    const mx = Math.max(1, ...byYear.map((x) => x[1]));
+    $("#sChart", el).innerHTML = years.length > 1 ? `<div class="bars" style="margin:.2rem 0 .6rem">${byYear.map(([y, n]) => `<div class="bar" style="cursor:default"><span class="nm">${y}</span><span class="tr"><span class="fl" style="width:${(100 * n) / mx}%;--c:var(--accent)"></span></span><span class="n">${n}</span></div>`).join("")}</div>` : "";
+    const per = 50, pages = Math.ceil(res.length / per), pg = Math.min(f.page, Math.max(0, pages - 1));
+    $("#sList", el).innerHTML = res.slice(pg * per, (pg + 1) * per).map(briefHTML).join("") || `<div class="empty">No papers match.</div>`;
+    typeset($("#sList", el));
+    $("#sPager", el).innerHTML = pages > 1 ? Array.from({ length: Math.min(pages, 40) }, (_, k) => `<button class="btn ${k === pg ? "primary" : ""}" data-pg="${k}">${k + 1}</button>`).join("") : "";
+    $$("[data-pg]", el).forEach((x) => (x.onclick = () => go("search", { ...f, areas: f.areas.join(","), mine: f.mine ? "1" : "", full: "", page: x.dataset.pg })));
+    $("#sBib", el).onclick = () => download(`search-${lo}_${hi}.bib`, res.slice(0, 2000).map(localBib).join("\n\n"));
+    $("#sLink", el).onclick = () => copy(location.href, "Link copied");
+    return;
+  }
   const all = [...await getRange(f.from, f.to), ...(f.full ? (await Promise.all(monthsBetween(f.from, f.to).map(getOther))).flat() : [])];
   const res = all.filter((p) => (!f.areas.length || p.topics.some((x) => f.areas.includes(x))) && (!f.tag || (p.tags || []).includes(f.tag)) &&
     (!f.sub || p.subtopics.includes(f.sub)) && (!f.mine || isMatch(p)) &&

@@ -734,8 +734,9 @@ applyTheme();
 updateLibCount();
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   navigator.serviceWorker.register("sw.js").then((r) => r.update()).catch(() => {});
-  let reloaded = false; // a new version took over: reload once so the page and its scripts match
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloaded && navigator.serviceWorker.controller) { reloaded = true; location.reload(); } });
+  const hadController = !!navigator.serviceWorker.controller; // only reload for updates, not the first install
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
 }
 (async function boot() {
   try { [S.index, S.stats] = await Promise.all([getJSON("data/index.json"), getJSON("data/stats.json")]); }

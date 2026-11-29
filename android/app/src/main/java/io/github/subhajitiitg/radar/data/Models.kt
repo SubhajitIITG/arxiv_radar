@@ -81,7 +81,7 @@ data class Paper(
         /** Compact row from data/index/YYYY.json: [id, date, title, authors, topics, tags, match, cites, primary, subtopics] */
         fun fromIndexRow(r: JSONArray): Paper = Paper(
             key = r.optString(0), arxiv = r.optString(0), title = r.optString(2),
-            authors = listOf(r.optString(3)), date = r.optString(1), primary = r.optString(8),
+            authors = r.optString(10).takeIf { it.isNotEmpty() }?.split("; ") ?: listOf(r.optString(3)), date = r.optString(1), primary = r.optString(8),
             abstract = "", topics = r.optJSONArray(4).strings().ifEmpty { listOf("other") },
             tags = r.optJSONArray(5).strings(), subtopics = r.optJSONArray(9).strings(),
             match = r.optDouble(6, 0.0), why = emptyList(), watch = emptyList(), aim = "", result = "",

@@ -51,7 +51,8 @@ async function runTool(name, input) {
     const words = (input.query || "").toLowerCase().split(/\s+/).filter(Boolean);
     const res = ps.filter((p) => (input.area === "any" || p.topics.includes(input.area)) &&
       (!input.experimental_only || p.primary === "hep-ex") &&
-      (!words.length || words.every((w) => (p.title + " " + (p.abstract || "") + " " + (p.authors ? p.authors.join(" ") : p.au) + " " + (p.tags || []).join(" ")).toLowerCase().includes(w))))
+      (!words.length || words.every((w) => (p.title + " " + (p.abstract || "") + " " + (p.tags || []).join(" ")).toLowerCase().includes(w) ||
+        new RegExp(`(^|[\\s,.;'-])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[\\s,.;'-])`, "i").test(p.authors ? p.authors.join("; ") : (p.allAu || p.au)))))
       .sort(input.sort_by_citations ? (a, b) => (b.cites || 0) - (a.cites || 0) : (a, b) => (b.match || 0) - (a.match || 0) || b.date.localeCompare(a.date));
     return { total: res.length, months: `${from}..${to}`, papers: res.slice(0, Math.min(25, Math.max(1, input.limit || 10))).map(mini) };
   }

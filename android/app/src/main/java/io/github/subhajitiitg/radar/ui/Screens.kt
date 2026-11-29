@@ -343,7 +343,7 @@ fun JournalScreen(app: AppState, nav: NavHostController, j: String) {
 
 @Composable
 fun SearchScreen(app: AppState, nav: NavHostController, q: String) {
-    var scope by rememberSaveable { mutableStateOf(365L) }
+    var scope by rememberSaveable { mutableStateOf(30 * 365L) }
     var papers by remember { mutableStateOf<List<Paper>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(scope, q, app.tick) {
@@ -352,8 +352,9 @@ fun SearchScreen(app: AppState, nav: NavHostController, q: String) {
         val from = maxOf(since(scope, latest), "2000-01-01")
         val words = q.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
         val ys = (from.take(4).toInt()..latest.take(4).toInt()).map { it.toString() }
+        fun nameHit(w: String, names: List<String>) = names.any { n -> n.lowercase().split(Regex("[\\s,.;'-]+")).contains(w) }
         papers = ys.flatMap { app.repo.year(it) }.filter { p ->
-            p.date >= from && words.all { w -> (p.title + " " + p.authors.joinToString(" ") + " " + p.key + " " + p.tags.joinToString(" ")).lowercase().contains(w) }
+            p.date >= from && words.all { w -> (p.title + " " + p.key + " " + p.tags.joinToString(" ")).lowercase().contains(w) || nameHit(w, p.authors) }
         }.sortedByDescending { it.date }
         loading = false
     }

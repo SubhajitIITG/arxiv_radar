@@ -116,7 +116,7 @@ private val DAY = DateTimeFormatter.ofPattern("EEE d MMM yyyy")
 fun fmtDay(d: String): String = runCatching { LocalDate.parse(d).format(DAY) }.getOrDefault(d)
 
 fun authorsLine(p: Paper): String =
-    if (p.lite) p.authors.firstOrNull() ?: "" else if (p.authors.size <= 4) p.authors.joinToString(", ")
+    if (p.lite && p.authors.size == 1) p.authors.first() else if (p.authors.size <= 4) p.authors.joinToString(", ")
     else p.authors.take(3).joinToString(", ") + " +" + (p.authors.size - 3)
 
 // ---------------------------------------------------------------- small pieces

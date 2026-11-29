@@ -62,7 +62,7 @@ function getYear(y) {
   const k = "idx:" + y;
   const src = !S.mainYears.has(y) && S.archYears.has(y) ? `${ARCH}index/${y}.json` : `data/index/${y}.json`;
   if (!S.cache[k]) S.cache[k] = getJSON(src).then((rows) => rows.map((r) => {
-    const p = { id: r[0], date: r[1], title: r[2], au: r[3], topics: r[4], tags: r[5], match: r[6], cites: r[7], primary: r[8], subtopics: r[9] || [], lite: true };
+    const p = { id: r[0], date: r[1], title: r[2], au: r[3], allAu: r[10] || r[3], topics: r[4], tags: r[5], match: r[6], cites: r[7], primary: r[8], subtopics: r[9] || [], lite: true };
     if (!S.byId.has(p.id)) S.idx.set(p.id, p);
     return p;
   })).catch(() => []);
@@ -1009,7 +1009,7 @@ function renderTrends(q, el) {
 /* ---------------------------------------------------------------- SEARCH */
 async function renderSearch(q, el) {
   const last = S.months.at(-1);
-  const f = { from: S.months.includes(q.from) ? q.from : S.months.at(-3) || last, to: S.months.includes(q.to) ? q.to : last,
+  const f = { from: S.months.includes(q.from) ? q.from : (q.q || q.tag || q.sub ? S.months[0] : S.months.at(-3)) || last, to: S.months.includes(q.to) ? q.to : last,
     areas: (q.areas || "").split(",").filter((a) => AREAS.includes(a)), tag: q.tag || "", sub: q.sub || "", q: q.q || "",
     mine: q.mine === "1", full: q.full === "1", sort: q.sort || "new", page: +q.page || 0 };
   const push = (o) => go("search", { ...f, areas: (o.areas ?? f.areas).join(","), mine: (o.mine ?? f.mine) ? "1" : "", full: (o.full ?? f.full) ? "1" : "", page: 0, ...Object.fromEntries(Object.entries(o).filter(([k]) => !["areas", "mine", "full"].includes(k))) });
@@ -1043,6 +1043,9 @@ async function renderSearch(q, el) {
   if (f.q) { const i = $("#sQ", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 
   const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const textHit = (t, w) => t.toLowerCase().includes(w);
+  const nameRx = {};
+  const nameHit = (names, w) => (nameRx[w] = nameRx[w] || new RegExp(`(^|[\\s,.;'-])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[\\s,.;'-])`, "i")).test(names || "");
   const [lo, hi] = f.from <= f.to ? [f.from, f.to] : [f.to, f.from];
   const longRange = monthsBetween(lo, hi).length > 6;
   if (longRange) {
@@ -1052,7 +1055,7 @@ async function renderSearch(q, el) {
       .filter((p) => p.date.slice(0, 7) >= lo && p.date.slice(0, 7) <= hi);
     const res = rows.filter((p) => (!f.areas.length || p.topics.some((x) => f.areas.includes(x))) && (!f.tag || (p.tags || []).includes(f.tag)) &&
       (!f.sub || p.subtopics.includes(f.sub)) && (!f.mine || isMatch(p)) &&
-      (!words.length || words.every((w) => (p.title + " " + p.au + " " + p.id + " " + (p.tags || []).join(" ")).toLowerCase().includes(w))));
+      (!words.length || words.every((w) => textHit(p.title + " " + p.id + " " + (p.tags || []).join(" "), w) || nameHit(p.allAu || p.au, w))));
     const sorters = { new: (a, b) => b.date.localeCompare(a.date), old: (a, b) => a.date.localeCompare(b.date), cites: (a, b) => (b.cites || 0) - (a.cites || 0), match: (a, b) => (b.match || 0) - (a.match || 0) };
     res.sort(sorters[f.sort] || sorters.new);
     $("#sCount", el).textContent = `${res.length.toLocaleString()} papers · ${fmtMonth(lo)} – ${fmtMonth(hi)} · long ranges search titles, authors and tags; open a paper for its abstract`;
@@ -1071,7 +1074,7 @@ async function renderSearch(q, el) {
   const all = [...await getRange(f.from, f.to), ...(f.full ? (await Promise.all(monthsBetween(f.from, f.to).map(getOther))).flat() : [])];
   const res = all.filter((p) => (!f.areas.length || p.topics.some((x) => f.areas.includes(x))) && (!f.tag || (p.tags || []).includes(f.tag)) &&
     (!f.sub || p.subtopics.includes(f.sub)) && (!f.mine || isMatch(p)) &&
-    (!words.length || words.every((w) => (p.title + " " + p.abstract + " " + p.authors.join(" ") + " " + p.id).toLowerCase().includes(w))));
+    (!words.length || words.every((w) => textHit(p.title + " " + p.abstract + " " + p.id + " " + (p.tags || []).join(" "), w) || nameHit(p.authors.join("; "), w))));
   const sorters = { new: (a, b) => b.date.localeCompare(a.date), old: (a, b) => a.date.localeCompare(b.date), cites: (a, b) => (b.cites || 0) - (a.cites || 0), match: (a, b) => (b.match || 0) - (a.match || 0) };
   res.sort(sorters[f.sort] || sorters.new);
   const [a, b] = f.from <= f.to ? [f.from, f.to] : [f.to, f.from];

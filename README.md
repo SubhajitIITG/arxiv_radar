@@ -1,5 +1,7 @@
 # Flavor Radar: a daily arXiv digest for flavor physics, EFT, neutrinos, DM and baryogenesis
 
+**▶ Open the app: https://subhajitiitg.github.io/arxiv_radar/**
+
 A static website (GitHub Pages) that downloads every new **hep-ph**, **hep-ex** and **hep-lat** paper from arXiv each day, cross-lists included. It then sorts each paper into these research areas:
 
 | Area | Covers (examples) |

@@ -1,538 +1,539 @@
 {
- "updated": "2026-11-29 16:17 UTC",
+ "updated": "2026-11-29 16:43 UTC",
  "latest_day": "2026-11-25",
  "months": [
   {
    "month": "2016-01",
-   "total": 279
-  },
-  {
-   "month": "2016-02",
-   "total": 246
-  },
-  {
-   "month": "2016-03",
-   "total": 270
-  },
-  {
-   "month": "2016-04",
-   "total": 292
-  },
-  {
-   "month": "2016-05",
-   "total": 301
-  },
-  {
-   "month": "2016-06",
-   "total": 273
-  },
-  {
-   "month": "2016-07",
-   "total": 296
-  },
-  {
-   "month": "2016-08",
-   "total": 240
-  },
-  {
-   "month": "2016-09",
-   "total": 308
-  },
-  {
-   "month": "2016-10",
-   "total": 305
-  },
-  {
-   "month": "2016-11",
-   "total": 361
-  },
-  {
-   "month": "2016-12",
-   "total": 337
-  },
-  {
-   "month": "2017-01",
-   "total": 252
-  },
-  {
-   "month": "2017-02",
-   "total": 230
-  },
-  {
-   "month": "2017-03",
-   "total": 311
-  },
-  {
-   "month": "2017-04",
-   "total": 289
-  },
-  {
-   "month": "2017-05",
-   "total": 328
-  },
-  {
-   "month": "2017-06",
-   "total": 271
-  },
-  {
-   "month": "2017-07",
-   "total": 266
-  },
-  {
-   "month": "2017-08",
-   "total": 261
-  },
-  {
-   "month": "2017-09",
-   "total": 282
-  },
-  {
-   "month": "2017-10",
-   "total": 374
-  },
-  {
-   "month": "2017-11",
-   "total": 361
-  },
-  {
-   "month": "2017-12",
-   "total": 364
-  },
-  {
-   "month": "2018-01",
-   "total": 271
-  },
-  {
-   "month": "2018-02",
-   "total": 214
-  },
-  {
-   "month": "2018-03",
-   "total": 306
-  },
-  {
-   "month": "2018-04",
-   "total": 289
-  },
-  {
-   "month": "2018-05",
-   "total": 332
-  },
-  {
-   "month": "2018-06",
-   "total": 292
-  },
-  {
-   "month": "2018-07",
-   "total": 323
-  },
-  {
-   "month": "2018-08",
-   "total": 301
-  },
-  {
-   "month": "2018-09",
-   "total": 276
-  },
-  {
-   "month": "2018-10",
-   "total": 333
-  },
-  {
-   "month": "2018-11",
-   "total": 390
-  },
-  {
-   "month": "2018-12",
-   "total": 409
-  },
-  {
-   "month": "2019-01",
-   "total": 280
-  },
-  {
-   "month": "2019-02",
-   "total": 258
-  },
-  {
-   "month": "2019-03",
-   "total": 317
-  },
-  {
-   "month": "2019-04",
-   "total": 311
-  },
-  {
-   "month": "2019-05",
-   "total": 353
-  },
-  {
-   "month": "2019-06",
-   "total": 312
-  },
-  {
-   "month": "2019-07",
-   "total": 322
-  },
-  {
-   "month": "2019-08",
-   "total": 292
-  },
-  {
-   "month": "2019-09",
-   "total": 337
-  },
-  {
-   "month": "2019-10",
-   "total": 365
-  },
-  {
-   "month": "2019-11",
-   "total": 357
-  },
-  {
-   "month": "2019-12",
-   "total": 363
-  },
-  {
-   "month": "2020-01",
-   "total": 238
-  },
-  {
-   "month": "2020-02",
-   "total": 277
-  },
-  {
-   "month": "2020-03",
-   "total": 292
-  },
-  {
-   "month": "2020-04",
-   "total": 314
-  },
-  {
-   "month": "2020-05",
-   "total": 317
-  },
-  {
-   "month": "2020-06",
-   "total": 347
-  },
-  {
-   "month": "2020-07",
-   "total": 370
-  },
-  {
-   "month": "2020-08",
-   "total": 342
-  },
-  {
-   "month": "2020-09",
-   "total": 310
-  },
-  {
-   "month": "2020-10",
-   "total": 314
-  },
-  {
-   "month": "2020-11",
-   "total": 343
-  },
-  {
-   "month": "2020-12",
-   "total": 416
-  },
-  {
-   "month": "2021-01",
-   "total": 243
-  },
-  {
-   "month": "2021-02",
-   "total": 290
-  },
-  {
-   "month": "2021-03",
-   "total": 332
-  },
-  {
-   "month": "2021-04",
-   "total": 370
-  },
-  {
-   "month": "2021-05",
-   "total": 349
-  },
-  {
-   "month": "2021-06",
-   "total": 327
-  },
-  {
-   "month": "2021-07",
-   "total": 390
-  },
-  {
-   "month": "2021-08",
-   "total": 300
-  },
-  {
-   "month": "2021-09",
-   "total": 343
-  },
-  {
-   "month": "2021-10",
-   "total": 407
-  },
-  {
-   "month": "2021-11",
-   "total": 399
-  },
-  {
-   "month": "2021-12",
-   "total": 459
-  },
-  {
-   "month": "2022-01",
-   "total": 285
-  },
-  {
-   "month": "2022-02",
-   "total": 291
-  },
-  {
-   "month": "2022-03",
-   "total": 489
-  },
-  {
-   "month": "2022-04",
-   "total": 365
-  },
-  {
-   "month": "2022-05",
-   "total": 383
-  },
-  {
-   "month": "2022-06",
-   "total": 336
-  },
-  {
-   "month": "2022-07",
    "total": 396
   },
   {
-   "month": "2022-08",
-   "total": 350
+   "month": "2016-02",
+   "total": 376
   },
   {
-   "month": "2022-09",
-   "total": 340
+   "month": "2016-03",
+   "total": 403
   },
   {
-   "month": "2022-10",
-   "total": 367
+   "month": "2016-04",
+   "total": 399
   },
   {
-   "month": "2022-11",
-   "total": 455
+   "month": "2016-05",
+   "total": 429
   },
   {
-   "month": "2022-12",
-   "total": 435
+   "month": "2016-06",
+   "total": 424
   },
   {
-   "month": "2023-01",
-   "total": 292
+   "month": "2016-07",
+   "total": 431
   },
   {
-   "month": "2023-02",
-   "total": 284
-  },
-  {
-   "month": "2023-03",
-   "total": 332
-  },
-  {
-   "month": "2023-04",
-   "total": 296
-  },
-  {
-   "month": "2023-05",
-   "total": 385
-  },
-  {
-   "month": "2023-06",
-   "total": 340
-  },
-  {
-   "month": "2023-07",
-   "total": 386
-  },
-  {
-   "month": "2023-08",
+   "month": "2016-08",
    "total": 336
   },
   {
-   "month": "2023-09",
-   "total": 367
+   "month": "2016-09",
+   "total": 429
   },
   {
-   "month": "2023-10",
+   "month": "2016-10",
+   "total": 428
+  },
+  {
+   "month": "2016-11",
+   "total": 502
+  },
+  {
+   "month": "2016-12",
+   "total": 465
+  },
+  {
+   "month": "2017-01",
    "total": 345
   },
   {
-   "month": "2023-11",
-   "total": 400
+   "month": "2017-02",
+   "total": 328
   },
   {
-   "month": "2023-12",
-   "total": 439
+   "month": "2017-03",
+   "total": 431
   },
   {
-   "month": "2024-01",
-   "total": 308
+   "month": "2017-04",
+   "total": 385
   },
   {
-   "month": "2024-02",
-   "total": 324
+   "month": "2017-05",
+   "total": 440
   },
   {
-   "month": "2024-03",
-   "total": 345
+   "month": "2017-06",
+   "total": 377
   },
   {
-   "month": "2024-04",
-   "total": 362
+   "month": "2017-07",
+   "total": 366
   },
   {
-   "month": "2024-05",
-   "total": 434
+   "month": "2017-08",
+   "total": 398
   },
   {
-   "month": "2024-06",
-   "total": 369
+   "month": "2017-09",
+   "total": 437
   },
   {
-   "month": "2024-07",
-   "total": 383
+   "month": "2017-10",
+   "total": 537
   },
   {
-   "month": "2024-08",
-   "total": 333
-  },
-  {
-   "month": "2024-09",
-   "total": 387
-  },
-  {
-   "month": "2024-10",
-   "total": 406
-  },
-  {
-   "month": "2024-11",
-   "total": 381
-  },
-  {
-   "month": "2024-12",
-   "total": 482
-  },
-  {
-   "month": "2025-01",
-   "total": 346
-  },
-  {
-   "month": "2025-02",
-   "total": 357
-  },
-  {
-   "month": "2025-03",
-   "total": 432
-  },
-  {
-   "month": "2025-04",
-   "total": 384
-  },
-  {
-   "month": "2025-05",
-   "total": 369
-  },
-  {
-   "month": "2025-06",
-   "total": 364
-  },
-  {
-   "month": "2025-07",
-   "total": 468
-  },
-  {
-   "month": "2025-08",
-   "total": 357
-  },
-  {
-   "month": "2025-09",
-   "total": 410
-  },
-  {
-   "month": "2025-10",
-   "total": 434
-  },
-  {
-   "month": "2025-11",
-   "total": 432
-  },
-  {
-   "month": "2025-12",
-   "total": 507
-  },
-  {
-   "month": "2026-01",
-   "total": 364
-  },
-  {
-   "month": "2026-02",
-   "total": 357
-  },
-  {
-   "month": "2026-03",
+   "month": "2017-11",
    "total": 510
   },
   {
+   "month": "2017-12",
+   "total": 511
+  },
+  {
+   "month": "2018-01",
+   "total": 386
+  },
+  {
+   "month": "2018-02",
+   "total": 301
+  },
+  {
+   "month": "2018-03",
+   "total": 409
+  },
+  {
+   "month": "2018-04",
+   "total": 363
+  },
+  {
+   "month": "2018-05",
+   "total": 467
+  },
+  {
+   "month": "2018-06",
+   "total": 416
+  },
+  {
+   "month": "2018-07",
+   "total": 468
+  },
+  {
+   "month": "2018-08",
+   "total": 419
+  },
+  {
+   "month": "2018-09",
+   "total": 392
+  },
+  {
+   "month": "2018-10",
+   "total": 446
+  },
+  {
+   "month": "2018-11",
+   "total": 549
+  },
+  {
+   "month": "2018-12",
+   "total": 568
+  },
+  {
+   "month": "2019-01",
+   "total": 416
+  },
+  {
+   "month": "2019-02",
+   "total": 366
+  },
+  {
+   "month": "2019-03",
+   "total": 420
+  },
+  {
+   "month": "2019-04",
+   "total": 396
+  },
+  {
+   "month": "2019-05",
+   "total": 481
+  },
+  {
+   "month": "2019-06",
+   "total": 433
+  },
+  {
+   "month": "2019-07",
+   "total": 456
+  },
+  {
+   "month": "2019-08",
+   "total": 401
+  },
+  {
+   "month": "2019-09",
+   "total": 470
+  },
+  {
+   "month": "2019-10",
+   "total": 515
+  },
+  {
+   "month": "2019-11",
+   "total": 457
+  },
+  {
+   "month": "2019-12",
+   "total": 511
+  },
+  {
+   "month": "2020-01",
+   "total": 322
+  },
+  {
+   "month": "2020-02",
+   "total": 388
+  },
+  {
+   "month": "2020-03",
+   "total": 409
+  },
+  {
+   "month": "2020-04",
+   "total": 417
+  },
+  {
+   "month": "2020-05",
+   "total": 435
+  },
+  {
+   "month": "2020-06",
+   "total": 472
+  },
+  {
+   "month": "2020-07",
+   "total": 499
+  },
+  {
+   "month": "2020-08",
+   "total": 444
+  },
+  {
+   "month": "2020-09",
+   "total": 415
+  },
+  {
+   "month": "2020-10",
+   "total": 424
+  },
+  {
+   "month": "2020-11",
+   "total": 462
+  },
+  {
+   "month": "2020-12",
+   "total": 560
+  },
+  {
+   "month": "2021-01",
+   "total": 336
+  },
+  {
+   "month": "2021-02",
+   "total": 398
+  },
+  {
+   "month": "2021-03",
+   "total": 461
+  },
+  {
+   "month": "2021-04",
+   "total": 463
+  },
+  {
+   "month": "2021-05",
+   "total": 485
+  },
+  {
+   "month": "2021-06",
+   "total": 435
+  },
+  {
+   "month": "2021-07",
+   "total": 548
+  },
+  {
+   "month": "2021-08",
+   "total": 413
+  },
+  {
+   "month": "2021-09",
+   "total": 468
+  },
+  {
+   "month": "2021-10",
+   "total": 550
+  },
+  {
+   "month": "2021-11",
+   "total": 541
+  },
+  {
+   "month": "2021-12",
+   "total": 620
+  },
+  {
+   "month": "2022-01",
+   "total": 387
+  },
+  {
+   "month": "2022-02",
+   "total": 413
+  },
+  {
+   "month": "2022-03",
+   "total": 687
+  },
+  {
+   "month": "2022-04",
+   "total": 482
+  },
+  {
+   "month": "2022-05",
+   "total": 517
+  },
+  {
+   "month": "2022-06",
+   "total": 430
+  },
+  {
+   "month": "2022-07",
+   "total": 525
+  },
+  {
+   "month": "2022-08",
+   "total": 459
+  },
+  {
+   "month": "2022-09",
+   "total": 467
+  },
+  {
+   "month": "2022-10",
+   "total": 492
+  },
+  {
+   "month": "2022-11",
+   "total": 640
+  },
+  {
+   "month": "2022-12",
+   "total": 562
+  },
+  {
+   "month": "2023-01",
+   "total": 377
+  },
+  {
+   "month": "2023-02",
+   "total": 384
+  },
+  {
+   "month": "2023-03",
+   "total": 450
+  },
+  {
+   "month": "2023-04",
+   "total": 390
+  },
+  {
+   "month": "2023-05",
+   "total": 523
+  },
+  {
+   "month": "2023-06",
+   "total": 477
+  },
+  {
+   "month": "2023-07",
+   "total": 540
+  },
+  {
+   "month": "2023-08",
+   "total": 461
+  },
+  {
+   "month": "2023-09",
+   "total": 511
+  },
+  {
+   "month": "2023-10",
+   "total": 479
+  },
+  {
+   "month": "2023-11",
+   "total": 558
+  },
+  {
+   "month": "2023-12",
+   "total": 604
+  },
+  {
+   "month": "2024-01",
+   "total": 450
+  },
+  {
+   "month": "2024-02",
+   "total": 458
+  },
+  {
+   "month": "2024-03",
+   "total": 471
+  },
+  {
+   "month": "2024-04",
+   "total": 483
+  },
+  {
+   "month": "2024-05",
+   "total": 590
+  },
+  {
+   "month": "2024-06",
+   "total": 479
+  },
+  {
+   "month": "2024-07",
+   "total": 541
+  },
+  {
+   "month": "2024-08",
+   "total": 459
+  },
+  {
+   "month": "2024-09",
+   "total": 537
+  },
+  {
+   "month": "2024-10",
+   "total": 566
+  },
+  {
+   "month": "2024-11",
+   "total": 526
+  },
+  {
+   "month": "2024-12",
+   "total": 667
+  },
+  {
+   "month": "2025-01",
+   "total": 478
+  },
+  {
+   "month": "2025-02",
+   "total": 486
+  },
+  {
+   "month": "2025-03",
+   "total": 608
+  },
+  {
+   "month": "2025-04",
+   "total": 527
+  },
+  {
+   "month": "2025-05",
+   "total": 530
+  },
+  {
+   "month": "2025-06",
+   "total": 510
+  },
+  {
+   "month": "2025-07",
+   "total": 620
+  },
+  {
+   "month": "2025-08",
+   "total": 473
+  },
+  {
+   "month": "2025-09",
+   "total": 569
+  },
+  {
+   "month": "2025-10",
+   "total": 607
+  },
+  {
+   "month": "2025-11",
+   "total": 595
+  },
+  {
+   "month": "2025-12",
+   "total": 691
+  },
+  {
+   "month": "2026-01",
+   "total": 528
+  },
+  {
+   "month": "2026-02",
+   "total": 481
+  },
+  {
+   "month": "2026-03",
+   "total": 700
+  },
+  {
    "month": "2026-04",
-   "total": 460
+   "total": 638
   },
   {
    "month": "2026-05",
-   "total": 405
+   "total": 588
   },
   {
    "month": "2026-06",
-   "total": 488
+   "total": 679
   },
   {
    "month": "2026-07",
-   "total": 497
+   "total": 694
   },
   {
    "month": "2026-08",
-   "total": 421
+   "total": 579
   },
   {
    "month": "2026-09",
-   "total": 645
+   "total": 854
   },
   {
    "month": "2026-10",
-   "total": 582
+   "total": 804
   },
   {
    "month": "2026-11",
-   "total": 455
+   "total": 647
   }
  ],
  "categories": {
   "flavor": "Flavor / B physics",
   "eft": "EFT",
   "neutrino": "Neutrino physics",
-  "dm": "Dark matter",
-  "baryo": "Baryogenesis"
+  "collider": "Collider",
+  "cosmo": "DM & Cosmo",
+  "ml": "AI/ML"
  },
  "published": [
   {
@@ -753,77 +754,117 @@
   },
   {
    "label": "WIMPs & freeze-out",
-   "cat": "dm",
+   "cat": "cosmo",
    "short": "WIMP"
   },
   {
    "label": "Freeze-in / FIMP",
-   "cat": "dm",
+   "cat": "cosmo",
    "short": "freeze-in"
   },
   {
    "label": "Axions & ALPs",
-   "cat": "dm",
+   "cat": "cosmo",
    "short": "axion/ALP"
   },
   {
    "label": "Dark photons & dark sectors",
-   "cat": "dm",
+   "cat": "cosmo",
    "short": "dark sector"
   },
   {
    "label": "Direct detection",
-   "cat": "dm",
+   "cat": "cosmo",
    "short": "direct det."
   },
   {
    "label": "Indirect detection & signals",
-   "cat": "dm",
+   "cat": "cosmo",
    "short": "indirect det."
   },
   {
    "label": "Ultralight / wave DM",
-   "cat": "dm",
+   "cat": "cosmo",
    "short": "ultralight"
   },
   {
    "label": "Primordial black holes",
-   "cat": "dm",
+   "cat": "cosmo",
    "short": "PBH"
   },
   {
    "label": "Self-interacting / small-scale",
-   "cat": "dm",
+   "cat": "cosmo",
    "short": "SIDM"
   },
   {
    "label": "Leptogenesis",
-   "cat": "baryo",
+   "cat": "cosmo",
    "short": "leptogenesis"
   },
   {
    "label": "Thermal EFT / dimensional reduction",
-   "cat": "baryo",
+   "cat": "cosmo",
    "short": "thermal EFT"
   },
   {
    "label": "Electroweak baryogenesis & phase transitions",
-   "cat": "baryo",
+   "cat": "cosmo",
    "short": "EWPT"
   },
   {
    "label": "GWs from phase transitions",
-   "cat": "baryo",
+   "cat": "cosmo",
    "short": "GW"
   },
   {
    "label": "Future colliders",
-   "cat": "eft",
+   "cat": "collider",
    "short": "future collider"
   },
   {
+   "label": "Higgs physics",
+   "cat": "collider",
+   "short": "Higgs"
+  },
+  {
+   "label": "Top quark at colliders",
+   "cat": "collider",
+   "short": "top"
+  },
+  {
+   "label": "BSM searches (ATLAS/CMS)",
+   "cat": "collider",
+   "short": "BSM search"
+  },
+  {
+   "label": "QCD precision & PDFs",
+   "cat": "collider",
+   "short": "QCD/NNLO"
+  },
+  {
+   "label": "ML for event analysis & tagging",
+   "cat": "ml",
+   "short": "ML tagging"
+  },
+  {
+   "label": "Simulation-based inference",
+   "cat": "ml",
+   "short": "SBI"
+  },
+  {
+   "label": "Generative models & fast simulation",
+   "cat": "ml",
+   "short": "generative"
+  },
+  {
+   "label": "LLMs & AI agents",
+   "cat": "ml",
+   "short": "LLM/AI"
+  },
+  {
    "label": "Affleck-Dine & other mechanisms",
-   "cat": "baryo",
+   "cat": "cosmo",
    "short": "AD/cogenesis"
   }
  ],

@@ -32,6 +32,27 @@ CACHE = U.DATA / "cache" / "people_papers.json.gz"
 ROLE = {"SENIOR": "Faculty", "STAFF": "Faculty", "JUNIOR": "Junior faculty", "VISITOR": "Visitor",
         "PD": "Postdoc", "POSTDOC": "Postdoc", "PHD": "PhD", "MASTER": "Student", "UNDERGRADUATE": "Student"}
 
+# roles set by hand (INSPIRE author id -> role); these win over INSPIRE
+ROLE_OVERRIDES = {
+    1041328: "Faculty",  # Soumitra Nandi, IIT Guwahati
+}
+FACULTY_RANKS = {"SENIOR", "STAFF", "JUNIOR"}
+
+
+def role_of(positions):
+    """Role from the current INSPIRE position. When that position has no rank, someone whose earlier
+    positions were postdoc or faculty is taken to hold a permanent (faculty) post now."""
+    cur = [p for p in positions if p.get("current")] or positions[:1]
+    if not cur:
+        return ""
+    rk = cur[0].get("rank", "")
+    if rk:
+        return ROLE.get(rk, "Researcher")
+    past = {p.get("rank", "") for p in positions if p is not cur[0]}
+    if past & (FACULTY_RANKS | {"POSTDOC", "PD"}):
+        return "Faculty"
+    return ""
+
 
 def rid(ref):
     return int(ref.rsplit("/", 1)[-1]) if ref else None
@@ -136,8 +157,8 @@ def main():
             keep[md["control_number"]]["bai"] = next((x["value"] for x in md.get("ids", []) if x.get("schema") == "INSPIRE BAI"), "")
             pos = [p for p in md.get("positions", []) if p.get("current")] or md.get("positions", [])[:1]
             if pos:
-                rank[md["control_number"]] = (ROLE.get(pos[0].get("rank", ""), "Researcher" if pos[0].get("rank") else ""), pos[0].get("institution", ""),
-                                            rid(pos[0].get("record", {}).get("$ref")))
+                role = ROLE_OVERRIDES.get(md["control_number"]) or role_of(md.get("positions", []))
+                rank[md["control_number"]] = (role, pos[0].get("institution", ""), rid(pos[0].get("record", {}).get("$ref")))
         if i % 2000 == 0:
             U.log(f"  profiles {i}/{len(ids)}")
         time.sleep(0.5)

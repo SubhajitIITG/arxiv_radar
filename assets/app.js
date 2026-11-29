@@ -105,6 +105,7 @@ $("#sheet").onclick = (e) => { if (e.target.id === "sheet") $("#sheet").hidden =
 $("#sheetCopy").onclick = () => copy($("#sheetBody").textContent);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#sheet").hidden = true; });
 function download(name, text, type = "text/plain") {
+  if (window.AndroidBridge) { try { window.AndroidBridge.share(name, text); return; } catch { /* fall back */ } }
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
 }

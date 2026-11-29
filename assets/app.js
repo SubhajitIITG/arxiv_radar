@@ -3,6 +3,7 @@
 
 const AREAS = ["flavor", "eft", "neutrino", "dm", "baryo"];
 const AREA_NAME = { flavor: "Flavor", eft: "EFT", neutrino: "Neutrino", dm: "Dark matter", baryo: "Baryogenesis", other: "Other" };
+const ARCH = "https://subhajitiitg.github.io/arxiv_radar_archive/data/"; // long-term archive repository
 const SDK_URL = "https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.8.0/+esm";
 const MODEL = "claude-opus-5-5";
 const PAGE = 30;
@@ -24,7 +25,7 @@ const ICON = {
 };
 
 /* ---------------------------------------------------------------- state */
-const S = { idx: new Map(), index: null, stats: null, months: [], days: [], cache: {}, byId: new Map(), pubCache: {}, pubById: new Map(), pubMonths: [], citing: null, profile: null, shortOf: {} };
+const S = { arch: null, mainMonths: new Set(), archMonths: new Set(), mainOther: new Set(), archOther: new Set(), mainYears: new Set(), archYears: new Set(), mainOtherYears: new Set(), archOtherYears: new Set(), idx: new Map(), index: null, stats: null, months: [], days: [], cache: {}, byId: new Map(), pubCache: {}, pubById: new Map(), pubMonths: [], citing: null, profile: null, shortOf: {} };
 function lsGet(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
 let LIB = lsGet("ar-lib", null);
@@ -40,12 +41,24 @@ const saveAI = () => lsSet("ar-ai", AI);
 
 async function getJSON(u) { const r = await fetch(u, { cache: "no-cache" }); if (!r.ok) throw new Error(u + " " + r.status); return r.json(); }
 function getMonth(m) {
-  if (!S.cache[m]) S.cache[m] = getJSON(`data/papers/${m}.json`).then((ps) => { ps.forEach((p) => S.byId.set(p.id, p)); return ps; }).catch(() => []);
+  const src = !S.mainMonths.has(m) && S.archMonths.has(m) ? `${ARCH}papers/${m}.json` : `data/papers/${m}.json`;
+  if (!S.cache[m]) S.cache[m] = getJSON(src).then((ps) => { ps.forEach((p) => S.byId.set(p.id, p)); return ps; }).catch(() => []);
   return S.cache[m];
+}
+function getOtherYear(y) {
+  const k = "oidx:" + y;
+  const srcs = [S.mainOtherYears.has(y) ? `data/index_other/${y}.json` : null, S.archOtherYears.has(y) ? `${ARCH}index_other/${y}.json` : null].filter(Boolean);
+  if (!S.cache[k]) S.cache[k] = Promise.all(srcs.map((u) => getJSON(u).catch(() => []))).then((parts) => parts.flat().map((r) => {
+    const p = { id: r[0], date: r[1], title: r[2], au: r[3], topics: r[4], tags: r[5], match: r[6], cites: r[7], primary: r[8], subtopics: r[9] || [], lite: true, other: true };
+    if (!S.byId.has(p.id) && !S.idx.has(p.id)) S.idx.set(p.id, p);
+    return p;
+  }));
+  return S.cache[k];
 }
 function getYear(y) {
   const k = "idx:" + y;
-  if (!S.cache[k]) S.cache[k] = getJSON(`data/index/${y}.json`).then((rows) => rows.map((r) => {
+  const src = !S.mainYears.has(y) && S.archYears.has(y) ? `${ARCH}index/${y}.json` : `data/index/${y}.json`;
+  if (!S.cache[k]) S.cache[k] = getJSON(src).then((rows) => rows.map((r) => {
     const p = { id: r[0], date: r[1], title: r[2], au: r[3], topics: r[4], tags: r[5], match: r[6], cites: r[7], primary: r[8], subtopics: r[9] || [], lite: true };
     if (!S.byId.has(p.id)) S.idx.set(p.id, p);
     return p;
@@ -54,7 +67,8 @@ function getYear(y) {
 }
 function getOther(m) {
   const k = "other:" + m;
-  if (!S.cache[k]) S.cache[k] = getJSON(`data/other/${m}.json`).then((ps) => { ps.forEach((p) => S.byId.has(p.id) || S.byId.set(p.id, p)); return ps; }).catch(() => []);
+  const src = !S.mainOther.has(m) && S.archOther.has(m) ? `${ARCH}other/${m}.json` : `data/other/${m}.json`;
+  if (!S.cache[k]) S.cache[k] = getJSON(src).then((ps) => { ps.forEach((p) => S.byId.has(p.id) || S.byId.set(p.id, p)); return ps; }).catch(() => []);
   return S.cache[k];
 }
 function getPub(m) {
@@ -204,7 +218,7 @@ document.addEventListener("click", async (e) => {
   switch (b.dataset.act) {
     case "expand": {
       let full = p;
-      if (!full || full.lite) { const lite = full || S.idx.get(id); if (lite) { await getMonth(lite.date.slice(0, 7)); full = S.byId.get(id) || lite; } }
+      if (!full || full.lite) { const lite = full || S.idx.get(id); if (lite) { await (lite.other ? getOther : getMonth)(lite.date.slice(0, 7)); full = S.byId.get(id) || lite; } }
       if (!full || full.lite) { window.open(`https://arxiv.org/abs/${id}`, "_blank", "noopener"); return; }
       const tmp = document.createElement("div"); tmp.innerHTML = paperHTML(full);
       const nu = tmp.firstElementChild; card.replaceWith(nu); typeset(nu); return;
@@ -420,7 +434,7 @@ async function renderToday(q, el) {
   const pubDay = pubAll.filter((x) => x.date === day).sort((a, b) => (b.match || 0) - (a.match || 0));
   const counts = {}; papers.forEach((p) => p.topics.forEach((t) => (counts[t] = (counts[t] || 0) + 1)));
   const tab = q.a || (fy.length ? "foryou" : "all");
-  const otherN = S.stats[day.slice(0, 7)]?.other_days?.[day] || 0;
+  const otherN = S.stats[day.slice(0, 7)]?.other_days?.[day] || S.arch?.other_days?.[day] || 0;
   const full = tab === "full" ? [...papers, ...(await getOther(day.slice(0, 7))).filter((p) => p.date === day)] : [];
   const inTab = tab === "foryou" ? fy : tab === "all" ? papers : tab === "full" ? full : papers.filter((p) => p.topics.includes(tab));
   const subc = {};
@@ -711,11 +725,12 @@ async function renderSearch(q, el) {
 
   const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
   const [lo, hi] = f.from <= f.to ? [f.from, f.to] : [f.to, f.from];
-  const longRange = monthsBetween(lo, hi).length > 6 && !f.full;
+  const longRange = monthsBetween(lo, hi).length > 6;
   if (longRange) {
     $("#sCount", el).textContent = "Searching the archive…";
     const years = [...new Set(monthsBetween(lo, hi).map((m) => m.slice(0, 4)))];
-    const rows = (await Promise.all(years.map(getYear))).flat().filter((p) => p.date.slice(0, 7) >= lo && p.date.slice(0, 7) <= hi);
+    const rows = [...(await Promise.all(years.map(getYear))).flat(), ...(f.full ? (await Promise.all(years.map(getOtherYear))).flat() : [])]
+      .filter((p) => p.date.slice(0, 7) >= lo && p.date.slice(0, 7) <= hi);
     const res = rows.filter((p) => (!f.areas.length || p.topics.some((x) => f.areas.includes(x))) && (!f.tag || (p.tags || []).includes(f.tag)) &&
       (!f.sub || p.subtopics.includes(f.sub)) && (!f.mine || isMatch(p)) &&
       (!words.length || words.every((w) => (p.title + " " + p.au + " " + p.id + " " + (p.tags || []).join(" ")).toLowerCase().includes(w))));
@@ -729,7 +744,7 @@ async function renderSearch(q, el) {
     $("#sList", el).innerHTML = res.slice(pg * per, (pg + 1) * per).map(briefHTML).join("") || `<div class="empty">No papers match.</div>`;
     typeset($("#sList", el));
     $("#sPager", el).innerHTML = pages > 1 ? Array.from({ length: Math.min(pages, 40) }, (_, k) => `<button class="btn ${k === pg ? "primary" : ""}" data-pg="${k}">${k + 1}</button>`).join("") : "";
-    $$("[data-pg]", el).forEach((x) => (x.onclick = () => go("search", { ...f, areas: f.areas.join(","), mine: f.mine ? "1" : "", full: "", page: x.dataset.pg })));
+    $$("[data-pg]", el).forEach((x) => (x.onclick = () => go("search", { ...f, areas: f.areas.join(","), mine: f.mine ? "1" : "", full: f.full ? "1" : "", page: x.dataset.pg })));
     $("#sBib", el).onclick = () => download(`search-${lo}_${hi}.bib`, res.slice(0, 2000).map(localBib).join("\n\n"));
     $("#sLink", el).onclick = () => copy(location.href, "Link copied");
     return;
@@ -806,6 +821,20 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   try { [S.index, S.stats] = await Promise.all([getJSON("data/index.json"), getJSON("data/stats.json")]); }
   catch { $("#v-today").innerHTML = `<div class="empty">Couldn't load data. Check your connection, or run the “Update arXiv data” workflow once.</div>`; return; }
   S.months = S.index.months.map((m) => m.month).sort();
+  S.mainMonths = new Set(S.months);
+  S.mainYears = new Set(S.index.years || []);
+  S.mainOtherYears = new Set(S.index.other_years || []);
+  S.mainOther = new Set(S.months.filter((m) => Object.keys(S.stats[m]?.other_days || {}).length));
+  try { // long-term archive (second repository); the app works without it
+    const [ai, as] = await Promise.all([getJSON(ARCH + "index.json"), getJSON(ARCH + "stats.json")]);
+    S.arch = ai;
+    S.archMonths = new Set(ai.months.map((x) => x.month));
+    S.archYears = new Set(ai.years || []);
+    S.archOtherYears = new Set(ai.other_years || []);
+    S.archOther = new Set(ai.other_months || []);
+    for (const m of S.archMonths) if (!S.stats[m] && as[m]) S.stats[m] = as[m];
+    S.months = [...new Set([...S.months, ...S.archMonths])].sort();
+  } catch { /* archive not reachable */ }
   S.days = S.months.flatMap((m) => Object.keys(S.stats[m]?.days || {})).sort();
   S.profile = S.index.profile || null;
   S.pubMonths = (S.index.published || []).map((x) => x.month).sort();

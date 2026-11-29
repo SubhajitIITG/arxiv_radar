@@ -407,6 +407,21 @@ def write_year_index():
     return sorted(years)
 
 
+def write_other_index():
+    """data/index_other/YYYY.json: compact records of the Full-arXiv store, for long-range full searches."""
+    d = DATA / "index_other"
+    d.mkdir(exist_ok=True)
+    years = collections.defaultdict(list)
+    for f in sorted(OTHER.glob("*.json")):
+        for p in json.loads(f.read_text()):
+            years[p["date"][:4]].append([p["id"], p["date"], p["title"], ", ".join(p["authors"][:3]) + (" et al." if len(p["authors"]) > 3 else ""),
+                                         p.get("topics", ["other"]), p.get("tags", []), p.get("match", 0), 0, p.get("primary", ""), []])
+    for y, rows in years.items():
+        rows.sort(key=lambda r: r[1], reverse=True)
+        (d / f"{y}.json").write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")))
+    return sorted(years)
+
+
 def write_index(months, stats):
     latest = ""
     for m in reversed(months):
@@ -420,6 +435,7 @@ def write_index(months, stats):
         "categories": {k: v["name"] for k, v in CATEGORIES.items()},
         "published": published_index(),
         "years": write_year_index(),
+        "other_years": write_other_index(),
         "subtopics": [{"label": lab, "cat": cat, "short": SHORT.get(lab, lab)} for lab, cat, _ in SUBTOPICS],
         "profile": {"clusters": [lab for lab, _, _ in PROFILE], "threshold": MATCH_THRESHOLD,
                     "watch": my_profile.WATCH_AUTHORS},

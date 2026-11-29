@@ -6,7 +6,7 @@
 const RADAR_TOOLS = [
   {
     name: "search_papers",
-    description: "Search the Flavor Radar database of hep-ph/hep-ex/hep-lat papers (2010 onwards in the research areas; all papers from Jun 2026). Ranges over 6 months search titles/authors/tags only. Returns up to `limit` papers with id, date, title, tags, match score to the user's profile, and one-line aim/result. Use it to answer questions about recent work, find experimental results, or check what the user may have missed.",
+    description: "Search the Flavor Radar database of hep-ph/hep-ex/hep-lat papers (research areas from 2000; all hep-ph/ex/lat papers from 2000 via include_outside_areas). Ranges over 6 months search titles/authors/tags only. Returns up to `limit` papers with id, date, title, tags, match score to the user's profile, and one-line aim/result. Use it to answer questions about recent work, find experimental results, or check what the user may have missed.",
     strict: true,
     input_schema: {
       type: "object", additionalProperties: false,
@@ -45,7 +45,8 @@ async function runTool(name, input) {
     const long = monthsBetween(from, to).length > 6;
     let ps = long ? (await Promise.all([...new Set(monthsBetween(from, to).map((m) => m.slice(0, 4)))].map(getYear))).flat().filter((p) => p.date.slice(0, 7) >= from && p.date.slice(0, 7) <= to)
       : await getRange(from, to);
-    if (input.include_outside_areas) ps = ps.concat((await Promise.all(monthsBetween(from, to).map(getOther))).flat());
+    if (input.include_outside_areas) ps = ps.concat(long ? (await Promise.all([...new Set(monthsBetween(from, to).map((m) => m.slice(0, 4)))].map(getOtherYear))).flat().filter((p) => p.date.slice(0, 7) >= from && p.date.slice(0, 7) <= to)
+      : (await Promise.all(monthsBetween(from, to).map(getOther))).flat());
     const words = (input.query || "").toLowerCase().split(/\s+/).filter(Boolean);
     const res = ps.filter((p) => (input.area === "any" || p.topics.includes(input.area)) &&
       (!input.experimental_only || p.primary === "hep-ex") &&

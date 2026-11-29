@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
@@ -87,6 +88,7 @@ private val TABS = listOf(
     Tab("foryou", "For you", Icons.Filled.Star),
     Tab("explore", "Explore", Icons.Filled.Search),
     Tab("library", "Library", Icons.Filled.Favorite),
+    Tab("people", "People", Icons.Filled.Person),
 )
 
 fun NavHostController.openPaper(app: AppState, p: Paper) { app.open = p; navigate("paper") }
@@ -127,6 +129,7 @@ fun RadarApp(app: AppState) {
             composable("foryou") { ForYouScreen(app, nav) }
             composable("explore") { ExploreScreen(app, nav) }
             composable("library") { LibraryScreen(app, nav) }
+            composable("people") { PeopleScreen(app, nav) }
             composable("paper") { app.open?.let { PaperScreen(app, nav, it) } }
             composable("topic/{tag}") { TopicScreen(app, nav, it.arguments?.getString("tag") ?: "") }
             composable("journal/{j}") { JournalScreen(app, nav, it.arguments?.getString("j") ?: "PRD") }

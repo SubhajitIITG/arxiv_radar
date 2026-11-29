@@ -140,6 +140,13 @@ class Repo(private val ctx: Context) {
         }
     }
 
+    /** Researcher directory (data/people.json, rebuilt weekly). */
+    @Volatile private var peopleCache: People? = null
+    suspend fun people(fresh: Boolean = false): People? = peopleCache?.takeIf { !fresh } ?: run {
+        val t = text(MAIN + "people.json", fresh) ?: return null
+        withContext(Dispatchers.Default) { People.fromJson(JSONObject(t)) }.also { peopleCache = it }
+    }
+
     /** Full record for a paper key (loads its month when only the index row is known). */
     suspend fun full(p: Paper): Paper {
         if (!p.lite) return p

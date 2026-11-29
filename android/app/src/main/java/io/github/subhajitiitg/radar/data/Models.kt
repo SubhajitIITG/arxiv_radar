@@ -118,3 +118,33 @@ fun tex(s: String): String {
     for ((a, b) in map) t = t.replace(a, b)
     return t.replace("$", "").replace("{", "").replace("}", "").replace("\\", "").replace(Regex("\\s+"), " ").trim()
 }
+
+
+/** One researcher in the People directory. [areas] = papers per area. */
+data class Person(
+    val id: Long, val name: String, val bai: String, val institution: String, val country: String, val cc: String,
+    val role: String, val papers: Int, val cites: Int, val areas: Map<String, Int>, val tags: List<String>, val last: String,
+) {
+    private val total = areas.values.sum().coerceAtLeast(1)
+    fun share(area: String): Double = (areas[area] ?: 0).toDouble() / total
+    val flag: String get() = if (cc.length == 2) cc.uppercase().map { Character.toChars(0x1F1E6 + (it - 'A')).concatToString() }.joinToString("") else ""
+}
+
+class People(val updated: String, val since: String, val minPapers: Int, val list: List<Person>) {
+    val countries: List<Pair<String, Int>> by lazy { list.groupingBy { it.country.ifEmpty { "Unknown" } }.eachCount().toList().sortedByDescending { it.second } }
+
+    companion object {
+        fun fromJson(o: org.json.JSONObject): People {
+            val arr = o.optJSONArray("people") ?: org.json.JSONArray()
+            val list = List(arr.length()) { i ->
+                val r = arr.getJSONArray(i)
+                val ar = r.optJSONObject(9)
+                val areas = LinkedHashMap<String, Int>().apply { ar?.keys()?.forEach { k -> put(k, ar.optInt(k)) } }
+                val tg = r.optJSONArray(10)
+                Person(r.optLong(0), r.optString(1), r.optString(2), r.optString(3), r.optString(4), r.optString(5), r.optString(6),
+                    r.optInt(7), r.optInt(8), areas, tg?.let { t -> List(t.length()) { t.optString(it) } } ?: emptyList(), r.optString(11))
+            }
+            return People(o.optString("updated"), o.optString("since"), o.optInt("min_papers", 3), list)
+        }
+    }
+}

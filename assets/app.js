@@ -2,6 +2,7 @@
 "use strict";
 
 const CAT_ORDER = ["flavor", "eft", "neutrino", "dm", "baryo"];
+const ALL_CATS = [...CAT_ORDER, "other"];
 const CAT_DESC = {
   flavor: "B / D / K physics, CKM, rare and semileptonic decays, LFU anomalies, LFV, CP violation, g−2, EDMs",
   eft: "SMEFT, LEFT/WET, HEFT, HQET, NRQCD, SCET, ChPT, Wilson coefficients, matching & running, higher-dimension operators",
@@ -65,15 +66,21 @@ async function copy(text, msg = "Copied") {
 }
 
 /* ------------------------------------------------------------ paper card */
-function authorsHTML(a) {
-  if (a.length <= 6) return esc(a.join(", "));
-  return `${esc(a.slice(0, 5).join(", "))}, <span class="more" data-all="${esc(a.join(", "))}">+${a.length - 5} more</span>`;
+function authorsHTML(a, watch = []) {
+  const w = new Set(watch);
+  const fmt = (list) => list.map((x) => (w.has(x) ? `<b class="w">${esc(x)}</b>` : esc(x))).join(", ");
+  if (a.length <= 6) return fmt(a);
+  const shown = a.slice(0, 5), hidden = a.slice(5).filter((x) => w.has(x));
+  return `${fmt([...shown, ...hidden])}, <span class="more" data-all="${esc(a.join(", "))}">+${a.length - 5 - hidden.length} more</span>`;
 }
+const isMatch = (p) => (p.match || 0) >= (S.profile?.threshold ?? 1e9);
+function whyHTML(p) { return (p.why || []).length ? `<span class="why">${p.why.map((w) => `<span>${esc(w)}</span>`).join("")}</span>` : ""; }
 function cardHTML(p, { showAbs = false } = {}) {
   const main = p.topics[0];
   const saved = !!S.saved[p.id];
   const cites = p.cites ?? null;
   const tags = p.topics.map((t, i) => `<span class="tag ${i === 0 ? "main" : ""}" style="--c:${cssc(t)}" data-topic="${t}" title="${i === 0 ? "main topic" : "also relevant"} · score ${p.scores[t]}">${esc(S.catName[t] || t)}</span>`).join("");
+  const whyLine = isMatch(p) && (p.why || []).length ? `<div class="why" style="margin:-.2rem 0 .5rem">${p.why.map((w) => `<span data-theme-f="${esc(w)}">${esc(w)}</span>`).join("")}</div>` : "";
   const subs = p.subtopics.map((s) => `<span class="sub" data-sub="${esc(s)}">${esc(s)}</span>`).join("");
   const cross = p.cats.filter((c) => c !== p.primary).slice(0, 4).join(" ");
   return `<article class="card" style="--c:${cssc(main)}" data-id="${p.id}">
@@ -81,9 +88,10 @@ function cardHTML(p, { showAbs = false } = {}) {
       <h3><a href="https://arxiv.org/abs/${p.id}" target="_blank" rel="noopener">${esc(p.title)}</a></h3>
       <button class="star ${saved ? "on" : ""}" data-star="${p.id}" title="Add to reading list">${saved ? "★" : "☆"}</button>
     </div>
-    <div class="authors">${authorsHTML(p.authors)}</div>
-    <div class="meta">${tags}${subs}
+    <div class="authors">${authorsHTML(p.authors, p.watch)}</div>
+    <div class="meta">${isMatch(p) ? `<span class="match-badge" title="Matches your profile: ${esc((p.why || []).join(", ") || "followed author")}">🎯 for you · ${p.match}</span>` : ""}${(p.watch || []).length ? `<span class="watch-badge" title="Author you follow">👥 ${esc(p.watch.join(", "))}</span>` : ""}${tags}${subs}
       <span class="arch nomath">${p.id} · ${esc(p.primary)}${cross ? " (+" + esc(cross) + ")" : ""} · ${p.date}</span></div>
+    ${whyLine}
     <div class="keys">
       <div><b>Aim</b><span>${esc(p.summary.aim)}</span></div>
       ${p.summary.result ? `<div><b>Result</b><span>${esc(p.summary.result)}</span></div>` : ""}
@@ -105,8 +113,15 @@ const PAPER_BY_ID = new Map();
 function remember(list) { list.forEach((p) => PAPER_BY_ID.set(p.id, p)); }
 
 document.addEventListener("click", async (e) => {
-  const t = e.target.closest("[data-star],[data-bib],[data-abs],[data-topic],[data-sub],[data-copy],.more,[data-phrase],[data-goto]");
+  const t = e.target.closest("[data-star],[data-bib],[data-abs],[data-topic],[data-sub],[data-copy],.more,[data-phrase],[data-goto],[data-jump],[data-theme-f]");
   if (!t) return;
+  if (t.dataset.jump) {
+    e.preventDefault();
+    const el = $(`.card[data-id="${t.dataset.jump}"]`);
+    if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.animate([{ outline: "3px solid var(--accent)" }, { outline: "3px solid transparent" }], 1600); }
+    return;
+  }
+  if (t.dataset.themeF) return go("radar", { win: 120, theme: t.dataset.themeF });
   if (t.dataset.star) return toggleSave(t.dataset.star, t);
   if (t.dataset.bib) return openBib(t.dataset.bib);
   if (t.hasAttribute("data-abs")) {
@@ -186,10 +201,10 @@ function go(tab, params) {
 window.addEventListener("hashchange", route);
 function route() {
   const { tab, params } = parseHash();
-  const valid = ["daily", "browse", "hot", "saved", "about"].includes(tab) ? tab : "daily";
+  const valid = ["daily", "radar", "browse", "hot", "saved", "about"].includes(tab) ? tab : "daily";
   $$(".view").forEach((v) => (v.hidden = v.id !== "view-" + valid));
   $$("#tabs a").forEach((a) => a.classList.toggle("active", a.dataset.tab === valid));
-  ({ daily: renderDaily, browse: renderBrowse, hot: renderHot, saved: renderSaved, about: renderAbout })[valid](params);
+  ({ daily: renderDaily, radar: renderRadar, browse: renderBrowse, hot: renderHot, saved: renderSaved, about: renderAbout })[valid](params);
 }
 
 /* ------------------------------------------------------------ DAILY */
@@ -220,10 +235,16 @@ async function renderDaily(params) {
   $("#dayTitle").textContent = fmtDay(day);
   $("#daySub").textContent = `${papers.length} relevant papers submitted this day · sorted by main topic, strongest match first`;
   const counts = {}; papers.forEach((p) => p.topics.forEach((t) => (counts[t] = (counts[t] || 0) + 1)));
+  const fy = papers.filter(isMatch).sort((a, b) => b.match - a.match);
+  $("#dayForYou").innerHTML = fy.length ? `<div class="foryou"><h2>🎯 For you today <small class="muted">${fy.length} paper${fy.length > 1 ? "s" : ""} matching your research profile</small></h2>` +
+    fy.slice(0, 10).map((p) => `<div class="fy-row"><span class="fy-score" title="match score">${p.match}</span><div><a href="#" data-jump="${p.id}">${esc(p.title)}</a>
+      ${(p.watch || []).length ? `<span class="watch-badge" style="font-size:.74rem">👥 ${esc(p.watch.join(", "))}</span>` : ""}<br>${whyHTML(p)}</div></div>`).join("") +
+    (fy.length > 10 ? `<div class="muted small" style="margin-top:.4rem">+${fy.length - 10} more · see 🎯 My radar</div>` : "") + "</div>" : "";
+  typeset($("#dayForYou"));
   const draw = () => {
     catChips($("#dayCats"), counts, draw);
-    const html = CAT_ORDER.filter((k) => !S.hiddenCats.has(k)).map((k) => {
-      const ps = papers.filter((p) => p.topics[0] === k).sort((a, b) => b.scores[k] - a.scores[k]);
+    const html = ALL_CATS.filter((k) => !S.hiddenCats.has(k)).map((k) => {
+      const ps = papers.filter((p) => p.topics[0] === k).sort((a, b) => (b.scores[k] - a.scores[k]) || ((b.match || 0) - (a.match || 0)));
       if (!ps.length) return "";
       return `<h2 class="sec-h" style="--c:${cssc(k)}"><span class="bar"></span>${esc(S.catName[k])} <small>${ps.length} main · ${counts[k]} total</small></h2>` + ps.map((p) => cardHTML(p)).join("");
     }).join("");
@@ -241,12 +262,12 @@ function browseParams(p) {
     to: S.months.includes(p.to) ? p.to : last,
     topics: p.topics ? p.topics.split(",").filter((t) => CAT_ORDER.includes(t)) : [],
     sub: p.sub || "", arch: p.arch || "", q: p.q || "", minc: +p.minc || 0,
-    sort: p.sort || "new", primary: p.primary === "1", page: +p.page || 0,
+    sort: p.sort || "new", primary: p.primary === "1", mine: p.mine === "1", page: +p.page || 0,
   };
 }
 function browseToHash(b) {
   return { from: b.from, to: b.to, topics: b.topics.join(","), sub: b.sub, arch: b.arch, q: b.q,
-    minc: b.minc || "", sort: b.sort === "new" ? "" : b.sort, primary: b.primary ? "1" : "", page: b.page || "" };
+    minc: b.minc || "", sort: b.sort === "new" ? "" : b.sort, primary: b.primary ? "1" : "", mine: b.mine ? "1" : "", page: b.page || "" };
 }
 let browseInit = false;
 function initBrowseForm() {
@@ -268,6 +289,7 @@ function initBrowseForm() {
   $("#fSort").onchange = (e) => push({ sort: e.target.value });
   $("#fCites").onchange = (e) => push({ minc: +e.target.value || 0 });
   $("#fPrimaryOnly").onchange = (e) => push({ primary: e.target.checked });
+  $("#fMine").onchange = (e) => push({ mine: e.target.checked });
   let tm; $("#fText").oninput = (e) => { clearTimeout(tm); tm = setTimeout(() => push({ q: e.target.value.trim() }), 350); };
   $$("[data-topic-f]").forEach((c) => (c.onclick = () => {
     const k = c.dataset.topicF, t = new Set(S.browse.topics);
@@ -292,23 +314,23 @@ async function renderBrowse(params) {
   initBrowseForm();
   const b = (S.browse = browseParams(params));
   $("#fFrom").value = b.from; $("#fTo").value = b.to; $("#fSub").value = b.sub; $("#fArch").value = b.arch;
-  $("#fSort").value = b.sort; $("#fCites").value = b.minc; $("#fPrimaryOnly").checked = b.primary;
+  $("#fSort").value = b.sort; $("#fCites").value = b.minc; $("#fPrimaryOnly").checked = b.primary; $("#fMine").checked = b.mine;
   if (document.activeElement !== $("#fText")) $("#fText").value = b.q;
   $$("[data-topic-f]").forEach((c) => { const on = b.topics.includes(c.dataset.topicF); c.classList.toggle("on", on); c.classList.toggle("off", b.topics.length > 0 && !on); });
   $("#browseList").innerHTML = `<div class="loading">Loading…</div>`;
   const all = await getRange(b.from, b.to);
-  let res = all.filter((p) =>
+  let res = all.filter((p) => (b.topics.length || p.topics[0] !== "other" || b.mine || b.q) &&
     (!b.topics.length || (b.primary ? b.topics.includes(p.topics[0]) : p.topics.some((t) => b.topics.includes(t)))) &&
     (!b.sub || p.subtopics.includes(b.sub)) &&
     (!b.arch || p.cats.includes(b.arch)) &&
-    (!b.minc || (p.cites || 0) >= b.minc) && matchText(p, b.q));
+    (!b.minc || (p.cites || 0) >= b.minc) && (!b.mine || isMatch(p)) && matchText(p, b.q));
   const score = (p) => (b.topics.length ? Math.max(...b.topics.map((t) => p.scores[t] || 0)) : Math.max(...Object.values(p.scores)));
   const sorters = { new: (x, y) => y.date.localeCompare(x.date) || y.id.localeCompare(x.id), old: (x, y) => x.date.localeCompare(y.date) || x.id.localeCompare(y.id),
-    cites: (x, y) => (y.cites || 0) - (x.cites || 0), score: (x, y) => score(y) - score(x) };
+    cites: (x, y) => (y.cites || 0) - (x.cites || 0), score: (x, y) => score(y) - score(x), match: (x, y) => (y.match || 0) - (x.match || 0) };
   res.sort(sorters[b.sort] || sorters.new);
   S.results = res; remember(res);
   const [f, t] = b.from <= b.to ? [b.from, b.to] : [b.to, b.from];
-  const what = b.topics.length ? b.topics.map((k) => S.catName[k]).join(" + ") : "all areas";
+  const what = (b.topics.length ? b.topics.map((k) => S.catName[k]).join(" + ") : "all areas") + (b.mine ? " · 🎯 matching my research" : "");
   $("#resCount").innerHTML = `<b>${res.length}</b> papers · ${esc(what)}${b.sub ? " · " + esc(b.sub) : ""} · ${fmtMonth(f)} – ${fmtMonth(t)}`;
   // per-month mini chart
   const ms = monthsBetween(f, t);
@@ -398,6 +420,15 @@ async function renderHot(params) {
     return `<div class="hbar" style="--c:${cssc(s.cat)}" data-goto='${esc(JSON.stringify({ from: m, to: m, sub: s.label }))}' data-tip="${esc(s.label)}: ${s.n} papers${pv ? ` (${prevSub[s.label] || 0} expected from ${fmtMonthShort(prevM)} rate)` : ""} – click to list">
       <span class="nm">${esc(s.label)}</span><span class="track"><span class="fill" style="display:block;width:${(100 * s.n) / maxN}%"></span></span><span class="n">${s.n}${dd}</span></div>`;
   }).join("") || `<div class="empty">No data</div>`;
+  const prevProf = pv?.profile || {};
+  const prof = (S.profile?.clusters || []).map((lab) => ({ label: lab, n: st.profile?.[lab] || 0, prev: Math.round((prevProf[lab] || 0) * scale) })).sort((a, b) => b.n - a.n);
+  const maxPr = Math.max(1, ...prof.map((x) => x.n));
+  $("#hotProfile").innerHTML = prof.map((x) => {
+    const d = x.n - x.prev;
+    return `<div class="hbar" style="--c:var(--accent)" data-goto='${esc(JSON.stringify({ from: m, to: m, mine: "1", sort: "match", q: "" }))}' data-tip="${esc(x.label)}: ${x.n} papers${pv ? ` (${x.prev} expected)` : ""}">
+      <span class="nm">${esc(x.label)}</span><span class="track"><span class="fill" style="display:block;width:${(100 * x.n) / maxPr}%"></span></span>
+      <span class="n">${x.n}${pv ? `<small class="${d > 0 ? "up" : d < 0 ? "down" : "muted"}">${d > 0 ? "▲" + d : d < 0 ? "▼" + -d : "–"}</small>` : ""}</span></div>`;
+  }).join("") + `<div class="muted small" style="grid-column:1/-1;margin-top:.5rem">${st.n_match || 0} papers this month matched your profile above the threshold.</div>`;
   const win = S.months.slice(Math.max(0, i - 11), i + 1);
   $("#hotTrend").innerHTML = lineChart(win, CAT_ORDER.map((k) => ({ name: S.catName[k], color: cssc(k), values: win.map((mm) => S.stats[mm].categories[k] || 0) })));
   const maxP = Math.max(1, ...st.trending.map((t) => t.n));
@@ -407,6 +438,51 @@ async function renderHot(params) {
   const days = Object.keys(st.days);
   $("#hotDays").innerHTML = barChart(days.map((d) => d.slice(8)), days.map((d) => st.days[d]), "var(--accent)", 120);
   typeset($("#hotCited")); typeset($("#hotPhrases"));
+}
+
+/* ------------------------------------------------------------ RADAR */
+let citingData = null;
+async function renderRadar(params) {
+  const win = [7, 14, 30, 60, 120].includes(+params.win) ? +params.win : 14;
+  const theme = params.theme || "";
+  const limit = +params.n || 30;
+  $("#radarWin").value = String(win);
+  $("#radarWin").onchange = (e) => go("radar", { win: e.target.value, theme });
+  const last = S.days.at(-1);
+  if (!last) return;
+  const since = new Date(new Date(last + "T12:00") - (win - 1) * 864e5).toISOString().slice(0, 10);
+  const ms = S.months.filter((m) => m >= since.slice(0, 7));
+  const all = (await Promise.all(ms.map(getMonth))).flat().filter((p) => p.date >= since);
+  remember(all);
+  const matches = all.filter(isMatch);
+  // theme chips
+  const counts = {}; matches.forEach((p) => (p.why || []).forEach((w) => (counts[w] = (counts[w] || 0) + 1)));
+  $("#radarThemes").innerHTML = `<span class="cat-chip ${theme ? "off" : "on"}" data-th="">All themes <b>${matches.length}</b></span>` +
+    (S.profile?.clusters || []).filter((c) => counts[c]).sort((a, b) => counts[b] - counts[a])
+      .map((c) => `<span class="cat-chip ${theme === c ? "on" : theme ? "off" : ""}" data-th="${esc(c)}">${esc(c)} <b>${counts[c]}</b></span>`).join("");
+  $$("#radarThemes [data-th]").forEach((el) => (el.onclick = () => go("radar", { win, theme: el.dataset.th })));
+  const list = matches.filter((p) => !theme || (p.why || []).includes(theme)).sort((a, b) => b.match - a.match || b.date.localeCompare(a.date));
+  $("#radarCount").textContent = `${list.length} papers · since ${since}`;
+  $("#radarList").innerHTML = list.slice(0, limit).map((p) => cardHTML(p)).join("") || `<div class="empty">No matching papers in this window.</div>`;
+  $("#radarMore").innerHTML = list.length > limit ? `<button class="btn" id="radarMoreBtn">Show more (${list.length - limit} left)</button>` : "";
+  if ($("#radarMoreBtn")) $("#radarMoreBtn").onclick = () => go("radar", { win, theme, n: limit + 30 });
+  typeset($("#radarList"));
+  // followed authors
+  const w = all.filter((p) => (p.watch || []).length).sort((a, b) => b.date.localeCompare(a.date));
+  $("#watchList").innerHTML = w.map((p) => `<div class="it"><a href="https://arxiv.org/abs/${p.id}" target="_blank" rel="noopener">${esc(p.title)}</a>
+    <div class="sm">${esc(p.watch.join(", "))} · ${p.date}</div></div>`).join("") || `<div class="muted">No papers from followed authors in this window. Edit <code>WATCH_AUTHORS</code> in scripts/my_profile.py.</div>`;
+  // citing
+  if (!citingData) citingData = await getJSON("data/citing.json").catch(() => null);
+  if (citingData) {
+    const cs = citingData.papers;
+    const ext = cs.filter((c) => !c.self).length;
+    $("#citingSub").textContent = `${cs.length} since ${citingData.since} (${ext} by others)`;
+    $("#citingList").innerHTML = cs.map((c) => `<div class="it">
+      <a href="${c.id ? "https://arxiv.org/abs/" + c.id : "https://inspirehep.net/literature/" + c.inspire}" target="_blank" rel="noopener">${esc(c.title)}</a>${c.self ? '<span class="self">self</span>' : ""}
+      <div class="sm">${esc(c.authors.slice(0, 3).map((a) => a.split(",")[0]).join(", "))}${c.n_authors > 3 ? " et al." : ""} · ${c.date}</div>
+      <div class="sm">cites: ${c.refers.map((r) => `<a href="https://arxiv.org/abs/${r}" target="_blank" rel="noopener" title="${esc(citingData.titles[r] || "")}">${r}</a>`).join(", ")}</div></div>`).join("") || `<div class="muted">No new citations in this period.</div>`;
+    typeset($("#citingList"));
+  } else $("#citingList").innerHTML = `<div class="muted">Not available yet – runs with the next daily update.</div>`;
 }
 
 /* ------------------------------------------------------------ SAVED / ABOUT */
@@ -443,7 +519,8 @@ function renderAbout() {
     $("#dayList").innerHTML = `<div class="empty">Couldn’t load data/index.json. Run the “Update arXiv data” workflow once.</div>`;
     return;
   }
-  S.catName = S.index.categories;
+  S.catName = { ...S.index.categories, other: "Other (matches your profile)" };
+  S.profile = S.index.profile || null;
   S.months = S.index.months.map((m) => m.month).sort();
   S.days = S.months.flatMap((m) => Object.keys(S.stats[m]?.days || {})).sort();
   $("#footUpdated").textContent = S.index.updated;

@@ -130,6 +130,11 @@ SUBTOPICS = [
     ("EDMs", "flavor", r"electric dipole moments?|{\bEDMs?\b}"),
     ("Heavy-flavor form factors (lattice)", "flavor", r"form factors?.{0,60}(lattice|{B}\b|{D}\b)|lattice.{0,60}form factors?|decay constants?|bag parameters?"),
     ("Exotic hadrons / quarkonium", "flavor", r"tetraquark|pentaquark|exotic (hadrons?|states?)|{X\(3872\)}|{T_\{?cc}|quarkonium|charmonium|bottomonium|toponium"),
+    ("Inclusive B decays / heavy-quark expansion", "flavor", r"inclusive.{0,40}(semileptonic|decays?|{B})|heavy[-\s]quark expansion|{HQE}|kinetic scheme|{B}\s*(\\to|→)\s*X_\{?[cus]"),
+    ("B_c & Λ_b decays", "flavor", r"{B_\{?c}|\\Lambda_\{?b|Λ_?b"),
+    ("Invisible / dark states in meson decays", "flavor", r"invisible (fermions?|particles?|decays?|states?)|{X_\{?\\?(rm |text\{)?inv}|{B}\s*(\\to|→)\s*K.{0,25}(\\chi|χ|inv|missing)|{K}.{0,10}(\\to|→)\s*\\?pi.{0,15}(\\chi|χ|inv|{X})|light dark (fermions?|states?|sector).{0,60}(meson|decays?)"),
+    ("Top-quark EFT & top FCNC", "eft", r"top[-\s]quarks?.{0,80}({SMEFT}|effective|anomalous|{FCNC}|flavou?r[-\s]changing)|({SMEFT}|anomalous|{FCNC}).{0,60}top[-\s]quarks?|{Wtb}|top FCNC|\bt\s*(\\to|→)\s*[qcu]\s*(\\gamma|γ|{Z}|g\b|h\b)"),
+    ("Dark-matter EFT", "eft", r"dark[-\s]matter effective (field )?theor|{DM ?EFT}|dark ?{SMEFT}|{DSMEFT}|effective (operators?|interactions?).{0,60}dark (matter|fermions?)|dark (matter|fermions?).{0,60}effective (operators?|interactions?|field)"),
     ("SMEFT fits & phenomenology", "eft", r"{SMEFT}|standard model effective"),
     ("SMEFT/LEFT matching & running", "eft", r"(one|two)-loop (matching|running|renormali)|anomalous dimensions?|{\bRGEs?\b}|matching (onto|to|conditions)|{\bLEFT\b}|{\bWET\b}|weak effective theory|low-energy effective"),
     ("Dimension-8 & positivity", "eft", r"dimension[-\s](eight|8)|\bdim-?8\b|positivity bounds?"),
@@ -154,8 +159,10 @@ SUBTOPICS = [
     ("Primordial black holes", "dm", r"primordial black holes?|{\bPBHs?\b}"),
     ("Self-interacting / small-scale", "dm", r"self-?interacting dark|{SIDM}|small-scale (structure|problem)|core-cusp"),
     ("Leptogenesis", "baryo", r"leptogenesis"),
+    ("Thermal EFT / dimensional reduction", "baryo", r"dimensional reduction|high-temperature effective|{3d} (EFT|effective)|thermal (effective|field theory|resummation)"),
     ("Electroweak baryogenesis & phase transitions", "baryo", r"electroweak baryogenesis|electroweak phase transition|first[-\s]order phase transition|bubble wall|{EWPT}|sphaleron"),
     ("GWs from phase transitions", "baryo", r"gravitational[-\s]waves?.{0,80}(phase transition|bubble)|(phase transition|bubble).{0,80}gravitational[-\s]waves?|stochastic gravitational|{\bPTAs?\b}|{NANOGrav}|{\bLISA\b}"),
+    ("Future colliders", "eft", r"{FCC-?ee}|{FCC}|{CEPC}|{\bILC\b}|{CLIC}|muon collider|{MUonE}|{HL-LHC}|Tera-?Z|{EIC}\b"),
     ("Affleck-Dine & other mechanisms", "baryo", r"Affleck-?Dine|Q-?balls?|cogenesis|asymmetric dark matter|darkogenesis|baryogenesis (via|from|through)"),
 ]
 
@@ -181,7 +188,7 @@ SUBTOPICS = [(lab, cat, re.compile(_cs(p), re.I)) for lab, cat, p in SUBTOPICS]
 
 # Subtopic labels count only if the paper is also in their parent area,
 # except these "bridge" topics which are also useful on their own.
-BRIDGE = {"Muon g-2", "EDMs", "Exotic hadrons / quarkonium", "GWs from phase transitions",
+BRIDGE = {"Muon g-2", "EDMs", "Future colliders", "Dark-matter EFT", "Invisible / dark states in meson decays", "Exotic hadrons / quarkonium", "GWs from phase transitions",
           "Flavor symmetries (modular / discrete)"}
 
 
@@ -241,3 +248,41 @@ def summarize(abstract):
     if best_score < 1.5:
         best = sents[-1] if sents[-1] != aim else ""
     return {"aim": aim, "result": best}
+
+
+# --------------------------------------------------------------------------
+# Personal profile match (scripts/my_profile.py)
+# --------------------------------------------------------------------------
+try:
+    import my_profile as _P
+except ImportError:  # pragma: no cover
+    _P = None
+
+PROFILE = []
+if _P is not None:
+    PROFILE = [(lab, w, [re.compile(_cs(p), re.I) for p in pats]) for lab, w, pats in _P.CLUSTERS]
+    WATCH = {a.lower(): a for a in _P.WATCH_AUTHORS}
+    MATCH_THRESHOLD = _P.MATCH_THRESHOLD
+else:
+    WATCH, MATCH_THRESHOLD = {}, 1e9
+
+
+def profile_match(title, abstract, authors):
+    """Return (score, [cluster labels], [watched authors])."""
+    score, why = 0.0, []
+    for lab, w, rxs in PROFILE:
+        s = 0.0
+        for rx in rxs:
+            if rx.search(title):
+                s += 3
+            elif rx.search(abstract):
+                s += 1
+        s = min(s, 6)  # a single theme cannot dominate
+        if s:
+            score += w * s / 2
+            if w * s / 2 >= 1.5:
+                why.append(lab)
+    watch = [a for a in authors if a.lower() in WATCH]
+    if watch:
+        score += 3
+    return round(score, 1), why, watch

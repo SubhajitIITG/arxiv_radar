@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
 <title>Flavor Radar · arXiv hep digest</title>
 <meta name="description" content="Daily sorted arXiv hep-ph / hep-ex / hep-lat papers on flavor physics, EFT, neutrinos, dark matter and baryogenesis.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='28' fill='none' stroke='%235b6cff' stroke-width='5'/><circle cx='32' cy='32' r='15' fill='none' stroke='%2314b8a6' stroke-width='5'/><circle cx='32' cy='32' r='5' fill='%23f43f5e'/></svg>">
@@ -23,6 +24,7 @@
     </a>
     <nav class="tabs" id="tabs">
       <a href="#daily" data-tab="daily">Daily</a>
+      <a href="#radar" data-tab="radar">🎯 My radar</a>
       <a href="#browse" data-tab="browse">Browse &amp; search</a>
       <a href="#hot" data-tab="hot">Hot topics</a>
       <a href="#saved" data-tab="saved">Reading list <span id="savedCount" class="pill"></span></a>
@@ -46,8 +48,28 @@
         <button class="btn" id="dayNext">Next →</button>
       </div>
     </div>
+    <div id="dayForYou"></div>
     <div class="cat-strip" id="dayCats"></div>
     <div id="dayList"></div>
+  </section>
+
+  <!-- ============ RADAR ============ -->
+  <section id="view-radar" class="view" hidden>
+    <div class="day-head">
+      <div><h1>🎯 My radar</h1><p class="muted">New papers ranked by how well they match your research profile (<code>scripts/my_profile.py</code>), papers citing your group’s work, and new papers from people you follow.</p></div>
+      <select id="radarWin" class="input">
+        <option value="7">last 7 days</option><option value="14" selected>last 14 days</option>
+        <option value="30">last 30 days</option><option value="60">last 60 days</option><option value="120">last 120 days</option>
+      </select>
+    </div>
+    <div class="cat-strip" id="radarThemes"></div>
+    <div class="radar-grid">
+      <div><h2 class="sec-h" style="--c:var(--accent)"><span class="bar"></span>Best matches <small id="radarCount"></small></h2><div id="radarList"></div><div class="pager" id="radarMore"></div></div>
+      <aside>
+        <div class="panel"><h2>📣 Citing your work <small class="muted" id="citingSub"></small></h2><div id="citingList" class="mini-list"></div></div>
+        <div class="panel"><h2>👥 From people you follow</h2><div id="watchList" class="mini-list"></div></div>
+      </aside>
+    </div>
   </section>
 
   <!-- ============ BROWSE ============ -->
@@ -62,6 +84,7 @@
       <div class="frow">
         <div class="chips" id="fTopics"></div>
         <label class="chk"><input type="checkbox" id="fPrimaryOnly"> main topic only</label>
+        <label class="chk"><input type="checkbox" id="fMine"> 🎯 matches my research only</label>
       </div>
       <div class="frow">
         <label>Sub-topic <select id="fSub" class="input"><option value="">— any —</option></select></label>
@@ -71,7 +94,7 @@
         <label>Sort
           <select id="fSort" class="input">
             <option value="new">newest first</option><option value="old">oldest first</option>
-            <option value="cites">most cited</option><option value="score">most relevant</option>
+            <option value="cites">most cited</option><option value="score">strongest topic match</option><option value="match">🎯 best match to my research</option>
           </select></label>
         <span class="grow"></span>
         <button class="btn" id="fReset" type="button">Reset</button>
@@ -109,6 +132,7 @@
         <div class="panel"><h2>Trending phrases</h2><p class="muted small">Size shows how often a phrase appears; ▲ marks the ones rising fastest against recent months. Click one to search for it.</p><div id="hotPhrases" class="cloud"></div></div>
       </div>
     </div>
+    <div class="panel"><h2>🎯 Your research themes this month <small class="muted">(papers matching each theme of your profile · change vs previous month, rate-adjusted)</small></h2><div id="hotProfile" class="two-col"></div></div>
     <div class="grid2">
       <div class="panel"><h2>Most cited papers of the month <small class="muted">(INSPIRE)</small></h2><ol id="hotCited" class="ranked"></ol></div>
       <div class="panel"><h2>Most active authors</h2><ol id="hotAuthors" class="ranked"></ol><h2 style="margin-top:1.2rem">Daily activity</h2><div id="hotDays"></div></div>
@@ -129,6 +153,7 @@
       <p>Every day a GitHub Action pulls all new submissions in <b>hep-ph</b>, <b>hep-ex</b> and <b>hep-lat</b> (cross-lists included) from the arXiv API. It sorts each paper into the research areas below by scoring keywords in the title and abstract, with title matches counting three times as much. A paper can belong to several areas; the highest-scoring one is its <i>main topic</i>.</p>
       <div id="aboutCats"></div>
       <p><b>Key points</b> are sentences taken straight from the abstract: one stating the aim and one stating the main result. <b>Citations</b> come from <a href="https://inspirehep.net">INSPIRE-HEP</a> and refresh daily for recent months. The <b>Cite</b> button fetches the official INSPIRE BibTeX, or builds an arXiv entry if INSPIRE has not indexed the paper yet.</p>
+      <p><b>My radar</b> scores every paper against the research themes in <code>scripts/my_profile.py</code>, which were built from your research statement and INSPIRE record. A paper scoring above the threshold is marked 🎯; papers by people you follow get +3. “Citing your work” asks INSPIRE every day for new papers that cite the tracked group papers, self-citations flagged.</p>
       <p>To tune the sorting, edit the keyword lists in <code>scripts/classify.py</code>. The next daily run uses them, or you can re-sort everything stored so far by running the workflow with <i>reclassify</i>.</p>
       <p class="muted" id="aboutUpdated"></p>
     </div>
@@ -143,6 +168,6 @@
   </div>
 </div>
 <div class="toast" id="toast" hidden></div>
-<footer class="wrap foot muted">Data: arXiv API &amp; INSPIRE-HEP · updated <span id="footUpdated">—</span></footer>
+<footer class="wrap foot muted">Maintained by <a href="https://sites.google.com/view/subhajitkala" target="_blank" rel="noopener">Subhajit Kala</a> (<a href="https://inspirehep.net/authors/2704894" target="_blank" rel="noopener">INSPIRE</a>) · IIT Guwahati · Data: arXiv API &amp; INSPIRE-HEP · updated <span id="footUpdated">—</span></footer>
 </body>
 </html>

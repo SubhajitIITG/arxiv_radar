@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-29 08:58 UTC",
+ "updated": "2026-11-29 09:08 UTC",
  "latest_day": "2026-11-25",
  "months": [
   {
@@ -12,19 +12,19 @@
   },
   {
    "month": "2026-08",
-   "total": 395
+   "total": 397
   },
   {
    "month": "2026-09",
-   "total": 605
+   "total": 607
   },
   {
    "month": "2026-10",
-   "total": 550
+   "total": 553
   },
   {
    "month": "2026-11",
-   "total": 434
+   "total": 438
   }
  ],
  "categories": {
@@ -86,6 +86,26 @@
   {
    "label": "Exotic hadrons / quarkonium",
    "cat": "flavor"
+  },
+  {
+   "label": "Inclusive B decays / heavy-quark expansion",
+   "cat": "flavor"
+  },
+  {
+   "label": "B_c & Λ_b decays",
+   "cat": "flavor"
+  },
+  {
+   "label": "Invisible / dark states in meson decays",
+   "cat": "flavor"
+  },
+  {
+   "label": "Top-quark EFT & top FCNC",
+   "cat": "eft"
+  },
+  {
+   "label": "Dark-matter EFT",
+   "cat": "eft"
   },
   {
    "label": "SMEFT fits & phenomenology",
@@ -184,6 +204,10 @@
    "cat": "baryo"
   },
   {
+   "label": "Thermal EFT / dimensional reduction",
+   "cat": "baryo"
+  },
+  {
    "label": "Electroweak baryogenesis & phase transitions",
    "cat": "baryo"
   },
@@ -192,8 +216,51 @@
    "cat": "baryo"
   },
   {
+   "label": "Future colliders",
+   "cat": "eft"
+  },
+  {
    "label": "Affleck-Dine & other mechanisms",
    "cat": "baryo"
   }
- ]
+ ],
+ "profile": {
+  "clusters": [
+   "SMEFT / LEFT & Wilson coefficients",
+   "Rare decays, meson mixing & LFV",
+   "Top-quark SMEFT & top FCNC",
+   "EDMs & CP-violating operators",
+   "Dark-matter EFT (DSMEFT)",
+   "Invisible & light dark states in meson decays",
+   "Anomalous dimensions, matching & multiloop EFT",
+   "|V_cb|, |V_ub| & semileptonic b decays",
+   "B_c & Λ_b decays, form factors, LCSR",
+   "Global fits & precision constraints",
+   "Future colliders (FCC-ee, muon collider, ILC, MUonE)",
+   "Thermal EFT & electroweak baryogenesis",
+   "Neutrino EFT, νSMEFT & right-handed neutrinos",
+   "Cosmology of EFT couplings (N_eff, BBN)",
+   "ALPs & light mediators in flavor"
+  ],
+  "threshold": 3.5,
+  "watch": [
+   "Subhajit Kala",
+   "Soumitra Nandi",
+   "Lipika Kolay",
+   "Aritra Biswas",
+   "Ipsita Ray",
+   "Shantanu Sahoo",
+   "Utsab Dey",
+   "Lopamudra Mukherjee",
+   "Sunando Kumar Patra",
+   "Sonakshi Saha",
+   "Ria Sain",
+   "Abhik Sarkar",
+   "Amir Subba",
+   "Paolo Gambino",
+   "Bernat Capdevila",
+   "Anirban Kundu",
+   "Debajyoti Choudhury"
+  ]
+ }
 }

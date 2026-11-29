@@ -25,7 +25,8 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from classify import CATEGORIES, SUBTOPICS, classify, summarize  # noqa: E402
+from classify import CATEGORIES, PROFILE, SUBTOPICS, MATCH_THRESHOLD, classify, profile_match, summarize  # noqa: E402
+import my_profile  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
@@ -135,8 +136,14 @@ def save_month(m, papers):
 
 def enrich(p):
     cats, scores, subs = classify(p["title"], p["abstract"])
-    if not cats:
+    match, why, watch = profile_match(p["title"], p["abstract"], p["authors"])
+    if not cats and match < MATCH_THRESHOLD and not watch:
         return None
+    if not cats:  # relevant to you but outside the five areas
+        cats, scores = ["other"], {"other": 0}
+    p["match"] = match
+    p["why"] = why
+    p["watch"] = watch
     p["topics"] = cats
     p["scores"] = scores
     p["subtopics"] = subs
@@ -204,6 +211,75 @@ def refresh_citations(months):
         save_month(m, ps)
 
 
+def _inspire(q, fields, size=250):
+    url = INSPIRE_API + "?" + urllib.parse.urlencode({"q": q, "size": size, "sort": "mostrecent", "fields": fields})
+    return json.loads(http_get(url, tries=4))["hits"]["hits"]
+
+
+def refresh_citing():
+    """Papers from the last CITING_DAYS days citing the group's papers (INSPIRE)."""
+    since = (dt.date.today() - dt.timedelta(days=my_profile.CITING_DAYS)).isoformat()
+    tracked = {}  # recid -> (arxiv id, title)
+    queries = [f"a {bai}" for bai in getattr(my_profile, "INSPIRE_AUTHORS", [])]
+    extra = set(my_profile.TRACKED_PAPERS)
+    group = {a.lower() for a in my_profile.GROUP_AUTHORS}
+    for f in PAPERS.glob("*.json"):  # brand-new group papers not yet linked on INSPIRE
+        extra |= {p["id"] for p in json.loads(f.read_text()) if any(a.lower() in group for a in p["authors"])}
+    extra = sorted(extra)
+    queries += [" or ".join(f"arxiv:{x}" for x in extra[i:i + 40]) for i in range(0, len(extra), 40)]
+    for q in queries:
+        try:
+            for h in _inspire(q, "control_number,arxiv_eprints,titles"):
+                md = h["metadata"]
+                tracked[md["control_number"]] = ((md.get("arxiv_eprints") or [{}])[0].get("value", ""), md["titles"][0]["title"])
+        except Exception as e:  # noqa: BLE001
+            log(f"  ! INSPIRE lookup failed ({q[:40]}): {e}")
+        time.sleep(0.6)
+    rids = sorted(tracked)
+    citing = {}
+    for i in range(0, len(rids), 30):
+        chunk = rids[i:i + 30]
+        q = "(" + " or ".join(f"refersto:recid:{r}" for r in chunk) + f") and de >= {since}"
+        try:
+            hits = _inspire(q, "control_number,arxiv_eprints,titles,authors.full_name,earliest_date,citation_count,references.record")
+        except Exception as e:  # noqa: BLE001
+            log(f"  ! INSPIRE citing query failed: {e}")
+            continue
+        cs = set(chunk)
+        for h in hits:
+            md = h["metadata"]
+            refs = {int(r["record"]["$ref"].rsplit("/", 1)[-1]) for r in md.get("references", []) if "record" in r}
+            hit = sorted(refs & cs)
+            c = citing.setdefault(md["control_number"], {
+                "id": (md.get("arxiv_eprints") or [{}])[0].get("value", ""),
+                "inspire": md["control_number"],
+                "title": md["titles"][0]["title"],
+                "authors": [a["full_name"] for a in md.get("authors", [])[:8]],
+                "n_authors": len(md.get("authors", [])),
+                "date": md.get("earliest_date", ""),
+                "cites": md.get("citation_count", 0),
+                "refers": [],
+            })
+            for r in hit:
+                aid = tracked[r][0] or str(r)
+                if aid not in c["refers"]:
+                    c["refers"].append(aid)
+        time.sleep(0.6)
+
+    def is_self(c):
+        names = {" ".join(reversed([x.strip() for x in a.split(",", 1)])).lower() for a in c["authors"]}
+        return bool(names & group)
+    out = sorted(citing.values(), key=lambda c: c["date"], reverse=True)
+    for c in out:
+        c["self"] = is_self(c)
+    titles = {aid or str(r): t for r, (aid, t) in tracked.items()}
+    (DATA / "citing.json").write_text(json.dumps({
+        "updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d"),
+        "since": since, "n_tracked": len(tracked), "titles": titles, "papers": out},
+        ensure_ascii=False, separators=(",", ":")))
+    log(f"  citing: {len(out)} papers cite {len(tracked)} tracked papers since {since}")
+
+
 # --------------------------------------------------------------- stats
 STOP = set("""a an the of and or in on for to with by from at as is are be been was were this that these those
 we our us it its which can also using use used based new two three one show shows shown find found than such
@@ -248,7 +324,9 @@ def build_stats():
     sub_parent = {lab: cat for lab, cat, _ in SUBTOPICS}
     for m in months:
         ps = list(load_month(m).values())
-        cat_c = collections.Counter(t for p in ps for t in p["topics"])
+        cat_c = collections.Counter(t for p in ps for t in p["topics"] if t != "other")
+        prof_c = collections.Counter(w for p in ps for w in p.get("why", []))
+        n_match = sum(1 for p in ps if p.get("match", 0) >= MATCH_THRESHOLD)
         sub_c = collections.Counter(s for p in ps for s in p["subtopics"])
         arch_c = collections.Counter(p["primary"] for p in ps)
         auth_c = collections.Counter(a for p in ps for a in p["authors"] if len(p["authors"]) <= 30)
@@ -258,6 +336,8 @@ def build_stats():
         top_cited = sorted((p for p in ps if p.get("cites")), key=lambda p: -p["cites"])[:10]
         stats[m] = {
             "total": len(ps),
+            "profile": dict(prof_c),
+            "n_match": n_match,
             "categories": dict(cat_c),
             "subtopics": [{"label": k, "cat": sub_parent.get(k, ""), "n": v} for k, v in sub_c.most_common()],
             "archives": dict(arch_c),
@@ -308,6 +388,8 @@ def write_index(months, stats):
         "months": [{"month": m, "total": stats[m]["total"]} for m in months],
         "categories": {k: v["name"] for k, v in CATEGORIES.items()},
         "subtopics": [{"label": lab, "cat": cat} for lab, cat, _ in SUBTOPICS],
+        "profile": {"clusters": [lab for lab, _, _ in PROFILE], "threshold": MATCH_THRESHOLD,
+                    "watch": my_profile.WATCH_AUTHORS},
     }
     (DATA / "index.json").write_text(json.dumps(idx, ensure_ascii=False, indent=1))
 
@@ -319,6 +401,7 @@ def main():
     ap.add_argument("--end", type=dt.date.fromisoformat)
     ap.add_argument("--days", type=int, default=4, help="look-back window when --start not given")
     ap.add_argument("--no-fetch", action="store_true")
+    ap.add_argument("--no-citing", action="store_true", help="skip the 'citing your work' refresh")
     ap.add_argument("--reclassify", action="store_true", help="re-run classifier on stored papers")
     ap.add_argument("--cite-months", type=int, default=3,
                     help="refresh INSPIRE citations for the last N months (0 = all, -1 = none)")
@@ -339,6 +422,8 @@ def main():
     if a.cite_months >= 0:
         sel = months if a.cite_months == 0 else months[-a.cite_months:]
         refresh_citations(sel)
+    if not a.no_citing:
+        refresh_citing()
     months, stats = build_stats()
     write_index(months, stats)
     log("done.")

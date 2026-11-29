@@ -1,21 +1,21 @@
 :root {
   --bg: #f6f7fb; --surface: #ffffff; --surface2: #f0f2f8; --text: #161a2b; --muted: #5d6478;
   --border: #e2e5ef; --accent: #4f5ff0; --shadow: 0 1px 2px rgba(20,25,50,.05), 0 4px 16px rgba(20,25,50,.05);
-  --c-flavor: #4f5ff0; --c-eft: #0f9f8f; --c-neutrino: #d98a06; --c-dm: #9b4de0; --c-baryo: #e0365a;
+  --c-flavor: #4f5ff0; --c-eft: #0f9f8f; --c-neutrino: #d98a06; --c-dm: #9b4de0; --c-baryo: #e0365a; --c-other: #6b7280;
   --up: #12955a; --down: #d23f3f;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0e111a; --surface: #161a26; --surface2: #1d2231; --text: #e7e9f2; --muted: #9aa1b6;
     --border: #2a3042; --accent: #8390ff; --shadow: none;
-    --c-flavor: #8390ff; --c-eft: #2dd4bf; --c-neutrino: #fbbf24; --c-dm: #c084fc; --c-baryo: #fb7185;
+    --c-flavor: #8390ff; --c-eft: #2dd4bf; --c-neutrino: #fbbf24; --c-dm: #c084fc; --c-baryo: #fb7185; --c-other: #9ca3af;
     --up: #34d399; --down: #f87171;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0e111a; --surface: #161a26; --surface2: #1d2231; --text: #e7e9f2; --muted: #9aa1b6;
   --border: #2a3042; --accent: #8390ff; --shadow: none;
-  --c-flavor: #8390ff; --c-eft: #2dd4bf; --c-neutrino: #fbbf24; --c-dm: #c084fc; --c-baryo: #fb7185;
+  --c-flavor: #8390ff; --c-eft: #2dd4bf; --c-neutrino: #fbbf24; --c-dm: #c084fc; --c-baryo: #fb7185; --c-other: #9ca3af;
   --up: #34d399; --down: #f87171;
 }
 * { box-sizing: border-box; }
@@ -174,3 +174,31 @@ svg text { fill: var(--muted); font-family: Inter, sans-serif; }
   .day-nav { width: 100%; } .day-nav select { flex: 1; }
 }
 #themeBtn { margin-left: auto; }
+
+/* personal radar */
+.foryou { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); border-radius: 12px; padding: .9rem 1.1rem; margin-bottom: 1.2rem; }
+.foryou h2 { margin-bottom: .5rem; }
+.fy-row { display: grid; grid-template-columns: 2.6rem 1fr; gap: .6rem; padding: .35rem 0; border-top: 1px solid var(--border); font-size: .9rem; }
+.fy-row:first-of-type { border-top: none; }
+.fy-score { font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; text-align: right; }
+.why { display: inline-flex; flex-wrap: wrap; gap: .3rem; margin-top: .2rem; }
+.why span { font-size: .74rem; border-radius: 6px; padding: 0 .45rem; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.match-badge { border-radius: 6px; padding: .1rem .5rem; font-weight: 600; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); border: 1px dashed var(--accent); }
+.watch-badge { border-radius: 6px; padding: .1rem .5rem; font-weight: 600; background: color-mix(in srgb, #f5b301 18%, transparent); color: #b07d00; }
+:root[data-theme="dark"] .watch-badge { color: #fcd34d; }
+.authors b.w { color: var(--text); background: color-mix(in srgb, #f5b301 22%, transparent); border-radius: 4px; padding: 0 .2rem; font-weight: 600; }
+.radar-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 1.2rem; align-items: start; }
+.radar-grid aside { position: sticky; top: 76px; }
+.radar-grid .sec-h { margin-top: .2rem; }
+.mini-list { display: grid; gap: .55rem; font-size: .86rem; max-height: 60vh; overflow: auto; }
+.mini-list .it { border-top: 1px solid var(--border); padding-top: .5rem; }
+.mini-list .it:first-child { border-top: none; padding-top: 0; }
+.mini-list .sm { color: var(--muted); font-size: .78rem; }
+.mini-list .self { font-size: .7rem; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 .3rem; margin-left: .3rem; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.6rem; }
+.two-col .hbar { grid-template-columns: minmax(0, 15rem) 1fr 4.2rem; }
+@media (max-width: 860px) {
+  .radar-grid { grid-template-columns: 1fr; } .radar-grid aside { position: static; }
+  .two-col { grid-template-columns: 1fr; }
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .watch-badge { color: #fcd34d; } }

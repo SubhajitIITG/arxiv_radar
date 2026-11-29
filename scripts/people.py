@@ -74,13 +74,14 @@ def main():
     U.log(f"  author lists to fetch: {len(todo)} (cached {len(papers) - len(todo)})")
     for i in range(0, len(todo), 40):
         chunk = todo[i:i + 40]
-        for h in inspire("literature", " or ".join(f"control_number:{r}" for r in chunk), "control_number,authors.record,authors.full_name,authors.affiliations,authors.ids"):
+        for h in inspire("literature", " or ".join(f"control_number:{r}" for r in chunk), "control_number,authors.record,authors.affiliations.record"):
             md = h["metadata"]
+            aus = md.get("authors", [])
             rows = []
-            for au in md.get("authors", []):
-                aff = (au.get("affiliations") or [{}])[0]
-                bai = next((x["value"] for x in au.get("ids", []) if x.get("schema") == "INSPIRE BAI"), "")
-                rows.append([rid(au.get("record", {}).get("$ref")), au.get("full_name", ""), bai, rid(aff.get("record", {}).get("$ref")), aff.get("value", "")])
+            if len(aus) <= MAX_AUTHORS:  # arXiv may list "X Collaboration" as one author; INSPIRE has all members
+                for au in aus:
+                    aff = (au.get("affiliations") or [{}])[0]
+                    rows.append([rid(au.get("record", {}).get("$ref")), rid(aff.get("record", {}).get("$ref"))])
             cache[str(md["control_number"])] = rows
         for r in chunk:  # papers INSPIRE did not return
             cache.setdefault(str(r), [])
@@ -95,22 +96,19 @@ def main():
     # aggregate per INSPIRE author profile
     people = {}
     for r, p in papers.items():
-        for aid, full, bai, inst, affv in cache.get(str(r), []):
+        for aid, inst in cache.get(str(r), []):
             if not aid:
                 continue
-            x = people.setdefault(aid, {"name": full, "bai": bai, "n": 0, "cites": 0, "areas": collections.Counter(),
+            x = people.setdefault(aid, {"name": "", "bai": "", "n": 0, "cites": 0, "areas": collections.Counter(),
                                         "tags": collections.Counter(), "last": "", "inst": None, "aff": ""})
             x["n"] += 1
             x["cites"] += p.get("cites", 0) or 0
             x["areas"][p["topics"][0]] += 1
             x["tags"].update(p.get("tags", []))
-            if bai:
-                x["bai"] = bai
             if p["date"] >= x["last"]:
                 x["last"] = p["date"]
                 if inst:
-                    x["inst"], x["aff"] = inst, affv
-                x["name"] = full or x["name"]
+                    x["inst"] = inst
     keep = {k: v for k, v in people.items() if v["n"] >= MIN_PAPERS}
     U.log(f"{len(people)} authors, {len(keep)} with >= {MIN_PAPERS} papers")
 
@@ -129,8 +127,11 @@ def main():
     rank = {}
     ids = sorted(keep)
     for i in range(0, len(ids), 40):
-        for h in inspire("authors", " or ".join(f"control_number:{x}" for x in ids[i:i + 40]), "control_number,positions"):
+        for h in inspire("authors", " or ".join(f"control_number:{x}" for x in ids[i:i + 40]), "control_number,positions,name,ids"):
             md = h["metadata"]
+            nm = md.get("name", {})
+            keep[md["control_number"]]["name"] = nm.get("preferred_name") or nm.get("value", "")
+            keep[md["control_number"]]["bai"] = next((x["value"] for x in md.get("ids", []) if x.get("schema") == "INSPIRE BAI"), "")
             pos = [p for p in md.get("positions", []) if p.get("current")] or md.get("positions", [])[:1]
             if pos:
                 rank[md["control_number"]] = (ROLE.get(pos[0].get("rank", ""), "Other" if pos[0].get("rank") else ""), pos[0].get("institution", ""))
@@ -143,7 +144,10 @@ def main():
         cn, cc, icn = country.get(v["inst"], ("", "", ""))
         role, cur_inst = rank.get(aid, ("", ""))
         by_country[cn or "Unknown"] += 1
-        rows.append([aid, name_of(v["name"]), v["bai"], cur_inst or icn or v["aff"], cn, cc, role, v["n"], v["cites"],
+        if not v["name"]:
+            continue  # profile not found on INSPIRE
+        nm = v["name"] if "," not in v["name"] else name_of(v["name"])
+        rows.append([aid, nm, v["bai"], cur_inst or icn, cn, cc, role, v["n"], v["cites"],
                      dict(v["areas"].most_common()), [t for t, _ in v["tags"].most_common(6)], v["last"]])
     rows.sort(key=lambda r: (-r[7], -r[8]))
     out = {"updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d"), "since": since, "min_papers": MIN_PAPERS,

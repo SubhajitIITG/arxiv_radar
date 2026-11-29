@@ -209,7 +209,7 @@ function rerender(id) {
 /* ---------------------------------------------------------------- actions */
 document.addEventListener("click", async (e) => {
   const tag = e.target.closest("[data-tag]");
-  if (tag) return go("search", { tag: tag.dataset.tag, from: S.months[0], to: S.months.at(-1) });
+  if (tag) return go("topic", { tag: tag.dataset.tag, r: "all" });
   const goto = e.target.closest("[data-goto]");
   if (goto) { e.preventDefault(); const [t, q] = goto.dataset.goto.split("?"); return go(t, Object.fromEntries(new URLSearchParams(q || ""))); }
   const b = e.target.closest("[data-act]");
@@ -405,7 +405,7 @@ function go(tab, q) {
   const h = "#" + tab + (qs ? "?" + qs : "");
   if (location.hash === h) route(); else location.hash = h;
 }
-const VIEWS = { today: renderToday, foryou: renderForYou, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings };
+const VIEWS = { today: renderToday, foryou: renderForYou, topic: renderTopic, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings };
 let lastTab = null;
 function route() {
   const { tab, q } = parseHash();
@@ -502,7 +502,7 @@ function citeRow(c) {
 }
 
 /* ---------------------------------------------------------------- date range control */
-const RANGES = [["7", "1 week"], ["14", "2 weeks"], ["30", "1 month"], ["90", "3 months"], ["180", "6 months"], ["365", "1 year"], ["custom", "Custom"]];
+const RANGES = [["7", "1 week"], ["14", "2 weeks"], ["30", "1 month"], ["90", "3 months"], ["180", "6 months"], ["365", "1 year"], ["all", "All time"], ["custom", "Custom"]];
 function readRange(q, latest, def = "14") {
   const r = RANGES.some(([k]) => k === q.r) ? q.r : def;
   const isDate = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x || "");
@@ -511,6 +511,7 @@ function readRange(q, latest, def = "14") {
     if (from > to) [from, to] = [to, from];
     return { r, from, to };
   }
+  if (r === "all") return { r, from: (S.months[0] || latest.slice(0, 7)) + "-01", to: latest };
   return { r, from: addDays(latest, -(+r - 1)), to: latest };
 }
 function rangeHTML(rg, id) {
@@ -570,6 +571,63 @@ async function renderForYou(q, el) {
   wireRange(el, "fyRange", rg, nav);
   $$("[data-theme]", el).forEach((c) => (c.onclick = () => nav({ theme: theme === c.dataset.theme ? "" : c.dataset.theme })));
   if ($("#more", el)) $("#more", el).onclick = () => nav({ n: (+q.n || PAGE) + PAGE });
+}
+
+/* ---------------------------------------------------------------- TOPICS */
+const EXTRA_TAGS = { eft: ["SMEFT", "LEFT", "HEFT", "HQET", "NRQCD", "SCET", "ChPT"], method: ["exp", "lattice", "global fit", "2-loop", "LCSR", "ML"] };
+function topicGroups() {
+  const g = {};
+  (S.index.subtopics || []).forEach((t) => { (g[t.cat] = g[t.cat] || []).push(t.short || t.label); });
+  g.eft = [...new Set([...EXTRA_TAGS.eft, ...(g.eft || [])])];
+  g.method = EXTRA_TAGS.method;
+  return g;
+}
+async function renderTopic(q, el) {
+  const groups = topicGroups();
+  const tag = q.tag || "";
+  const sort = ["new", "cites", "match"].includes(q.sort) ? q.sort : "new";
+  const area = AREAS.includes(q.area) ? q.area : "";
+  const rg = readRange(q, S.days.at(-1), "all");
+  const nav = (o) => go("topic", { tag, sort, area, r: rg.r, from: rg.r === "custom" ? rg.from : "", to: rg.r === "custom" ? rg.to : "", ...o });
+  const picker = `<div class="topic-groups">${[...AREAS, "method"].map((k) => groups[k]?.length ? `<div class="tg"><span class="tg-h">${k === "method" ? "Method / type" : `<span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}`}</span>
+      <div class="chips">${[...new Set(groups[k])].map((t) => `<span class="chip ${t === tag ? "on" : ""}" data-pick="${esc(t)}">${esc(t)}</span>`).join("")}</div></div>` : "").join("")}</div>`;
+  if (!tag) {
+    el.innerHTML = `<header class="head"><div class="kicker">Topics</div><h1 class="h-page">Topics</h1><p class="lede">Pick a topic to see all its papers over any period, from one week to all time.</p></header>${picker}`;
+    $$("[data-pick]", el).forEach((c) => (c.onclick = () => go("topic", { tag: c.dataset.pick, r: "all" })));
+    return;
+  }
+  el.innerHTML = `<header class="head"><div class="kicker">Topic</div><h1 class="h-page">${esc(tag)}</h1><div class="stats" id="tStats"><span>Loading…</span></div></header>
+    <details class="topic-pick"><summary>Change topic</summary>${picker}</details>
+    ${rangeHTML(rg, "tRange")}
+    <div class="toolbar"><div class="seg" id="tSort">${[["new", "Newest"], ["cites", "Most cited"], ["match", "Best for you"]].map(([k, l]) => `<button data-s="${k}" class="${sort === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      <div class="chips">${AREAS.map((k) => `<span class="chip ${area === k ? "on" : ""}" data-ar="${k}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}</span>`).join("")}</div>
+      <span class="grow"></span><button class="btn" id="tBib">BibTeX</button><button class="btn" id="tLink">Copy link</button></div>
+    <div id="tChart"></div><div id="tList"><div class="loading">Loading…</div></div><div class="pager" id="tPager"></div>`;
+  $$("[data-pick]", el).forEach((c) => (c.onclick = () => nav({ tag: c.dataset.pick, n: "" })));
+  wireRange(el, "tRange", rg, nav);
+  $$("#tSort [data-s]", el).forEach((b) => (b.onclick = () => nav({ sort: b.dataset.s, n: "" })));
+  $$("[data-ar]", el).forEach((c) => (c.onclick = () => nav({ area: area === c.dataset.ar ? "" : c.dataset.ar, n: "" })));
+  const days = spanDays(rg.from, rg.to), lite = days > 366;
+  const src = lite ? (await Promise.all([...new Set(monthsOf(rg.from, rg.to).map((m) => m.slice(0, 4)))].map(getYear))).flat()
+    : (await Promise.all(monthsOf(rg.from, rg.to).map(getMonth))).flat();
+  const res = src.filter((p) => p.date >= rg.from && p.date <= rg.to && (p.tags || []).includes(tag) && (!area || p.topics.includes(area)));
+  const sorters = { new: (a, b) => b.date.localeCompare(a.date), cites: (a, b) => (b.cites || 0) - (a.cites || 0), match: (a, b) => (b.match || 0) - (a.match || 0) };
+  res.sort(sorters[sort]);
+  const cites = res.reduce((n, p) => n + (p.cites || 0), 0), fy = res.filter(isMatch).length;
+  $("#tStats", el).innerHTML = `<span><b>${res.length.toLocaleString()}</b> papers</span><span><b>${fy}</b> for you</span><span><b>${cites.toLocaleString()}</b> citations</span><span>${fmtD(rg.from)} – ${fmtD(rg.to)}</span>`;
+  // chart: per year for long ranges, per month otherwise
+  const keyOf = lite ? (p) => p.date.slice(0, 4) : (p) => p.date.slice(0, 7);
+  const keys = lite ? [...new Set(monthsOf(rg.from, rg.to).map((m) => m.slice(0, 4)))] : monthsOf(rg.from, rg.to);
+  const cnt = {}; res.forEach((p) => (cnt[keyOf(p)] = (cnt[keyOf(p)] || 0) + 1));
+  const mx = Math.max(1, ...keys.map((k) => cnt[k] || 0));
+  $("#tChart", el).innerHTML = keys.length > 1 ? `<div class="bars" style="margin:.3rem 0 .8rem">${keys.map((k) => `<div class="bar" style="cursor:default"><span class="nm">${lite ? k : fmtMonth(k)}</span><span class="tr"><span class="fl" style="width:${(100 * (cnt[k] || 0)) / mx}%;--c:var(--accent)"></span></span><span class="n">${cnt[k] || 0}</span></div>`).join("")}</div>` : "";
+  const n = +q.n || (lite ? 60 : PAGE);
+  $("#tList", el).innerHTML = res.slice(0, n).map((p) => (p.lite ? briefHTML(p) : paperHTML(p))).join("") || `<div class="empty">No papers tagged ${esc(tag)} in this period.</div>`;
+  typeset($("#tList", el));
+  $("#tPager", el).innerHTML = res.length > n ? `<button class="btn" id="tMore">Show more · ${(res.length - n).toLocaleString()} left</button>` : "";
+  if ($("#tMore", el)) $("#tMore", el).onclick = () => nav({ n: n + (lite ? 60 : PAGE) });
+  $("#tBib", el).onclick = () => download(`${tag.replace(/[^\w]+/g, "_")}.bib`, res.slice(0, 3000).map(localBib).join("\n\n"));
+  $("#tLink", el).onclick = () => copy(location.href, "Link copied");
 }
 
 /* ---------------------------------------------------------------- PUBLISHED */

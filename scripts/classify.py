@@ -345,11 +345,11 @@ def short_tags(p):
         if lab not in tags and rx.search(text):
             tags.append(lab)
             break
+    for lab, rx in _EFT_ACR:  # EFT names first so they are never cut off
+        if lab not in tags and rx.search(text):
+            tags.append(lab)
     for lab in p.get("subtopics", []):
         t = SHORT.get(lab, lab)
         if t not in tags:
             tags.append(t)
-    for lab, rx in _EFT_ACR:
-        if lab not in tags and not any(lab in t for t in tags) and rx.search(text):
-            tags.append(lab)
-    return tags[:5]
+    return tags[:6]

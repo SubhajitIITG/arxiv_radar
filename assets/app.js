@@ -180,7 +180,8 @@ function paperHTML(p, { lead = false, open = false } = {}) {
     <div class="acts">
       <button class="act ${saved ? "on" : ""}" data-act="save" title="${saved ? "In your library" : "Save to library"}">${ICON.save}${saved ? "Saved" : "Save"}</button>
       <button class="act" data-act="note">${ICON.note}Note</button>
-      <button class="act ai" data-act="ai">${ICON.ai}Summarise</button>
+      <button class="act ai" data-act="ai" title="Summarise with your API key (Settings)">${ICON.ai}Summarise</button>
+      <a class="act" href="${CLAUDE_URL(paperPrompt(p))}" target="_blank" rel="noopener" title="Open in claude.ai with this paper filled in – works with any Claude account">${ICON.ai.replace("<svg", '<svg style="opacity:.6"')}Ask Claude</a>
       <button class="act" data-act="cite">${ICON.cite}Cite</button>
       ${a ? `<a class="act" href="https://arxiv.org/pdf/${a}" target="_blank" rel="noopener">${ICON.pdf}PDF</a>` : ""}
       ${p.doi ? `<a class="act" href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener" title="Journal version">${ICON.abs.replace("M5 7h14M5 12h14M5 17h9", "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6")}Journal</a>` : ""}
@@ -388,6 +389,14 @@ function renderBriefing(box, day) {
     <p>${esc(b.overview)}</p>
     <ol>${b.picks.map((x) => { const p = paper(x.id); return p ? `<li><a href="#" data-jump="${x.id}">${esc(p.title)}</a> — ${esc(x.why)}</li>` : ""; }).join("")}</ol>`;
   typeset(box);
+}
+/* "Ask Claude": open claude.ai with the question prefilled; works with any Claude account (free or paid), no API key */
+const CLAUDE_URL = (prompt) => "https://claude.ai/new?q=" + encodeURIComponent(prompt.slice(0, 6000));
+function paperPrompt(p) {
+  const a = aid(p);
+  return `Help me understand this physics paper. Give its main theme, the key results (with numbers where the abstract has them), the methods/frameworks used, and open questions it raises.\n\n` +
+    `Title: ${p.title}\nAuthors: ${(p.authors || []).slice(0, 10).join(", ") || p.au || ""}\n${a ? `arXiv: https://arxiv.org/abs/${a}\n` : ""}${p.jref ? `Published: ${p.jref}\n` : ""}` +
+    `${p.abstract ? `Abstract: ${p.abstract}` : ""}`;
 }
 const htmlEl = (h) => { const t = document.createElement("div"); t.innerHTML = h.trim(); return t.firstElementChild; };
 document.addEventListener("click", (e) => {
@@ -867,6 +876,7 @@ function renderSettings(q, el) {
   const theme = lsGet("ar-theme", "system");
   el.innerHTML = `<header class="head"><div class="kicker">Preferences</div><h1 class="h-page">Settings</h1></header>
     <div class="set"><h3>AI assistant</h3>
+      <p><b>Without an API key:</b> every paper has an <b>Ask Claude</b> button, and Ask Radar has <b>Ask in Claude.ai</b>. These open claude.ai with the paper or your question already filled in, so they work with any Claude account, free or paid.</p>
       <p>Summarise, Brief me, Trends insights and Ask Radar use Claude (${MODEL}) with your own Anthropic API key. The key is stored only in this browser and sent only to api.anthropic.com. A summary from the abstract costs about $0.02, a morning briefing about $0.05–0.10, and reading a full paper about $0.10–0.30. Get a key at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>.</p>
       <div class="row"><input class="input" id="keyIn" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(key)}"><button class="btn primary" id="keySave">Save</button>${key ? `<button class="btn" id="keyTest">Test</button><button class="btn" id="keyClear">Remove</button>` : ""}</div>
       <span class="muted small" id="keyMsg">${key ? "Key saved on this device." : "No key yet."}</span></div>

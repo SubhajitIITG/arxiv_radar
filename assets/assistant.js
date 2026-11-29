@@ -154,13 +154,35 @@ function renderChat() {
       if (text.trim() || tools.length) items.push(`<div class="msg a">${tools.length ? `<div class="tools">used: ${esc([...new Set(tools)].join(", "))}</div>` : ""}${md(text)}</div>`);
     }
   }
-  log.innerHTML = items.join("") || `<div class="msg a"><p>Ask me anything about recent hep-ph, hep-ex and hep-lat work. I can search the Radar database, read papers and look things up on the web.</p></div>
+  const hasKey = !!lsGet("ar-key", "");
+  log.innerHTML = items.join("") || `<div class="msg a"><p>Ask me anything about recent hep-ph, hep-ex and hep-lat work. I can search the Radar database, read papers and look things up on the web.</p>
+    ${hasKey ? "" : `<p class="muted small">No API key on this device: your question opens in <b>claude.ai</b> with the relevant papers attached. That works with any Claude account, free or paid.</p>`}</div>
     <div class="starters">${STARTERS.map((s) => `<button data-starter="${esc(s)}">${esc(s)}</button>`).join("")}</div>`;
   typeset(log);
   log.scrollTop = log.scrollHeight;
 }
+async function claudeHandoff(text, win) {
+  // no API key: gather the most relevant papers locally and open claude.ai with them
+  const words = text.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
+  const last = S.months.at(-1), from = S.months[Math.max(0, S.months.length - 3)];
+  const ps = await getRange(from, last);
+  const scored = ps.map((p) => ({ p, s: words.reduce((n, w) => n + ((p.title + " " + (p.tags || []).join(" ") + " " + p.abstract).toLowerCase().includes(w) ? 1 : 0), 0) + (p.match || 0) / 10 }))
+    .filter((x) => x.s > 0).sort((x, y) => y.s - x.s || y.p.date.localeCompare(x.p.date)).slice(0, 15).map((x) => x.p);
+  const ctx = scored.map((p) => `- [${p.id}] ${p.title} (${p.date}; ${(p.tags || []).join(", ")})${p.summary?.result ? " — " + p.summary.result.slice(0, 180) : ""}`).join("\n");
+  const prompt = `${text}\n\nContext: I use Flavor Radar (a daily arXiv digest for hep-ph/hep-ex/hep-lat). Recent papers that may be relevant (arXiv ids):\n${ctx || "(none found)"}\n\nUse these where helpful and cite them as arxiv.org/abs/<id>; search the web if you can for anything newer.`;
+  if (win && !win.closed) win.location.href = CLAUDE_URL(prompt); else window.open(CLAUDE_URL(prompt), "_blank", "noopener");
+}
 async function sendChat(text) {
   if (!text.trim()) return;
+  if (!lsGet("ar-key", "")) {
+    const win = window.open("", "_blank"); // open now, inside the click, so pop-up blockers allow it
+    if (win) { win.opener = null; win.document.title = "Opening Claude…"; }
+    const log = $("#chatLog");
+    log.insertAdjacentHTML("beforeend", `<div class="msg u">${esc(text)}</div><div class="msg a"><p>No API key is saved on this device, so I've opened <b>claude.ai</b> in a new tab with your question and the most relevant recent papers filled in. It works with any Claude account, free or paid. To get answers right here instead, add an API key in <a href="#settings">Settings</a>.</p></div>`);
+    log.scrollTop = log.scrollHeight;
+    claudeHandoff(text, win);
+    return;
+  }
   CHAT.push({ role: "user", content: text.trim() });
   renderChat();
   const log = $("#chatLog");

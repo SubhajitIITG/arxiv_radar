@@ -1,5 +1,5 @@
 /* Offline support: app shell cached; data fetched fresh when online, cached copy when offline. */
-const SHELL = "radar-shell-v3";
+const SHELL = "radar-shell-v4";
 const DATA = "radar-data-v1";
 const SHELL_FILES = ["./", "index.html", "assets/style.css", "assets/app.js", "assets/assistant.js", "assets/icon.svg", "manifest.webmanifest"];
 

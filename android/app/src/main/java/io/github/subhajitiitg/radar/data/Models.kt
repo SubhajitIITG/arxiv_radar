@@ -1,0 +1,117 @@
+package io.github.subhajitiitg.radar.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** One paper: an arXiv preprint / cross-list, or a journal publication. */
+data class Paper(
+    val key: String,          // unique: arXiv id, or "pub:<doi>"
+    val arxiv: String,        // arXiv id or ""
+    val title: String,
+    val authors: List<String>,
+    val date: String,         // YYYY-MM-DD
+    val primary: String,
+    val abstract: String,
+    val topics: List<String>,
+    val tags: List<String>,
+    val subtopics: List<String>,
+    val match: Double,
+    val why: List<String>,
+    val watch: List<String>,
+    val aim: String,
+    val result: String,
+    val cites: Int,
+    val inspire: Long,
+    val texkey: String,
+    val journalRef: String,   // "PRD 112, 035012" or arXiv journal_ref
+    val doi: String,
+    val pub: String,          // "PRL" | "PRD" | "JHEP" | "EPJC" | "PLB" | ""
+    val lite: Boolean = false,
+    val raw: String = "",
+) {
+    val kind: Kind
+        get() = when {
+            pub.isNotEmpty() -> Kind.PUBLISHED
+            primary.isEmpty() || primary in HEP -> Kind.PREPRINT
+            else -> Kind.CROSS
+        }
+    val area: String get() = topics.firstOrNull() ?: "other"
+    fun isMatch(threshold: Double) = match >= threshold
+    val absUrl: String get() = if (arxiv.isNotEmpty()) "https://arxiv.org/abs/$arxiv" else "https://doi.org/$doi"
+    val pdfUrl: String? get() = if (arxiv.isNotEmpty()) "https://arxiv.org/pdf/$arxiv" else null
+
+    companion object {
+        val HEP = setOf("hep-ph", "hep-ex", "hep-lat")
+
+        private fun JSONArray?.strings(): List<String> =
+            if (this == null) emptyList() else List(length()) { optString(it) }
+
+        fun fromJson(o: JSONObject): Paper {
+            val id = o.optString("id")
+            val pub = o.optString("pub")
+            val doi = o.optString("doi")
+            val arxiv = o.optString("arxiv").ifEmpty { if (id.startsWith("doi:")) "" else id }
+            val summary = o.optJSONObject("summary")
+            return Paper(
+                key = if (pub.isNotEmpty()) "pub:" + doi.ifEmpty { id } else id,
+                arxiv = arxiv,
+                title = o.optString("title"),
+                authors = o.optJSONArray("authors").strings(),
+                date = o.optString("date"),
+                primary = o.optString("primary"),
+                abstract = o.optString("abstract"),
+                topics = o.optJSONArray("topics").strings().ifEmpty { listOf("other") },
+                tags = o.optJSONArray("tags").strings(),
+                subtopics = o.optJSONArray("subtopics").strings(),
+                match = o.optDouble("match", 0.0).let { if (it.isNaN()) 0.0 else it },
+                why = o.optJSONArray("why").strings(),
+                watch = o.optJSONArray("watch").strings(),
+                aim = summary?.optString("aim") ?: "",
+                result = summary?.optString("result") ?: "",
+                cites = o.optInt("cites", 0),
+                inspire = o.optLong("inspire", 0),
+                texkey = o.optString("texkey"),
+                journalRef = o.optString("jref").ifEmpty { o.optString("journal") },
+                doi = doi,
+                pub = pub,
+                raw = o.toString(),
+            )
+        }
+
+        /** Compact row from data/index/YYYY.json: [id, date, title, authors, topics, tags, match, cites, primary, subtopics] */
+        fun fromIndexRow(r: JSONArray): Paper = Paper(
+            key = r.optString(0), arxiv = r.optString(0), title = r.optString(2),
+            authors = listOf(r.optString(3)), date = r.optString(1), primary = r.optString(8),
+            abstract = "", topics = r.optJSONArray(4).strings().ifEmpty { listOf("other") },
+            tags = r.optJSONArray(5).strings(), subtopics = r.optJSONArray(9).strings(),
+            match = r.optDouble(6, 0.0), why = emptyList(), watch = emptyList(), aim = "", result = "",
+            cites = r.optInt(7, 0), inspire = 0, texkey = "", journalRef = "", doi = "", pub = "", lite = true,
+        )
+    }
+}
+
+enum class Kind(val label: String) { PREPRINT("Preprint"), CROSS("Cross-list"), PUBLISHED("Published") }
+
+data class Citing(val title: String, val arxiv: String, val inspire: Long, val authors: List<String>, val date: String, val refers: List<String>, val self: Boolean) {
+    val url: String get() = if (arxiv.isNotEmpty()) "https://arxiv.org/abs/$arxiv" else "https://inspirehep.net/literature/$inspire"
+}
+
+val AREAS = listOf("flavor", "eft", "neutrino", "dm", "baryo")
+val AREA_NAME = mapOf("flavor" to "Flavor", "eft" to "EFT", "neutrino" to "Neutrino", "dm" to "Dark matter", "baryo" to "Baryogenesis", "other" to "Other")
+val JOURNALS = listOf("PRL", "PRD", "JHEP", "EPJC", "PLB")
+
+/** Light LaTeX clean-up for titles/abstracts shown as plain text. */
+fun tex(s: String): String {
+    var t = s
+    val map = listOf(
+        "\\to" to "→", "\\rightarrow" to "→", "\\mu" to "μ", "\\tau" to "τ", "\\nu" to "ν", "\\ell" to "ℓ", "\\gamma" to "γ",
+        "\\pi" to "π", "\\Lambda" to "Λ", "\\lambda" to "λ", "\\alpha" to "α", "\\beta" to "β", "\\chi" to "χ", "\\eta" to "η",
+        "\\psi" to "ψ", "\\phi" to "φ", "\\Upsilon" to "Υ", "\\Xi" to "Ξ", "\\Sigma" to "Σ", "\\sigma" to "σ", "\\Delta" to "Δ",
+        "\\delta" to "δ", "\\epsilon" to "ε", "\\varepsilon" to "ε", "\\theta" to "θ", "\\omega" to "ω", "\\rho" to "ρ",
+        "\\kappa" to "κ", "\\pm" to "±", "\\times" to "×", "\\simeq" to "≃", "\\sim" to "∼", "\\approx" to "≈", "\\lesssim" to "≲",
+        "\\gtrsim" to "≳", "\\leq" to "≤", "\\geq" to "≥", "\\le" to "≤", "\\ge" to "≥", "\\infty" to "∞", "\\bar" to "",
+        "\\overline" to "", "\\mathrm" to "", "\\rm" to "", "\\text" to "", "\\mathcal" to "", "\\boldsymbol" to "", "\\," to " ",
+    )
+    for ((a, b) in map) t = t.replace(a, b)
+    return t.replace("$", "").replace("{", "").replace("}", "").replace("\\", "").replace(Regex("\\s+"), " ").trim()
+}

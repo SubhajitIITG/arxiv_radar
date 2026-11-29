@@ -1,0 +1,158 @@
+package io.github.subhajitiitg.radar.data
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Reads the Flavor Radar data published on GitHub Pages (main repo + long-term archive),
+ * keeps an on-device copy for offline use, and caches parsed months in memory.
+ */
+class Repo(private val ctx: Context) {
+    companion object {
+        const val MAIN = "https://subhajitiitg.github.io/arxiv_radar/data/"
+        const val ARCH = "https://subhajitiitg.github.io/arxiv_radar_archive/data/"
+        const val SITE = "https://subhajitiitg.github.io/arxiv_radar/"
+    }
+
+    private val dir = File(ctx.filesDir, "cache").apply { mkdirs() }
+    private val months = ConcurrentHashMap<String, List<Paper>>()
+    private val pubs = ConcurrentHashMap<String, List<Paper>>()
+    private val years = ConcurrentHashMap<String, List<Paper>>()
+
+    var updated = ""; private set
+    var latestDay = ""; private set
+    var threshold = 3.5; private set
+    var mainMonths: List<String> = emptyList(); private set
+    var archMonths: Set<String> = emptySet(); private set
+    var mainYears: Set<String> = emptySet(); private set
+    var archYears: Set<String> = emptySet(); private set
+    var pubMonths: List<String> = emptyList(); private set
+    var days: List<String> = emptyList(); private set
+    var subtopicShort: Map<String, String> = emptyMap(); private set
+    var subtopicCat: Map<String, String> = emptyMap(); private set
+    var citing: List<Citing> = emptyList(); private set
+    var loaded = false; private set
+
+    val allMonths: List<String> get() = (mainMonths + archMonths).distinct().sorted()
+
+    /** Network first (bypassing HTTP caches when [fresh]); falls back to the on-device copy. */
+    private suspend fun text(url: String, fresh: Boolean): String? = withContext(Dispatchers.IO) {
+        val f = File(dir, url.substringAfter("github.io/").replace('/', '_'))
+        try {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.connectTimeout = 15000; c.readTimeout = 30000
+            if (fresh) c.setRequestProperty("Cache-Control", "no-cache")
+            c.setRequestProperty("User-Agent", "FlavorRadar-Android")
+            if (c.responseCode == 200) {
+                val body = c.inputStream.bufferedReader().use { it.readText() }
+                f.writeText(body)
+                return@withContext body
+            }
+        } catch (_: Exception) { /* offline */ }
+        if (f.exists()) f.readText() else null
+    }
+
+    /** Load the month index, stats and citations. Returns true when the data changed. */
+    suspend fun refresh(fresh: Boolean = true): Boolean {
+        val idxText = text(MAIN + "index.json", fresh) ?: return false
+        val idx = JSONObject(idxText)
+        val before = updated
+        updated = idx.optString("updated")
+        latestDay = idx.optString("latest_day")
+        threshold = idx.optJSONObject("profile")?.optDouble("threshold", 3.5) ?: 3.5
+        mainMonths = idx.optJSONArray("months")?.let { a -> List(a.length()) { a.getJSONObject(it).optString("month") } }?.sorted() ?: emptyList()
+        mainYears = idx.optJSONArray("years")?.let { a -> List(a.length()) { a.optString(it) }.toSet() } ?: emptySet()
+        pubMonths = idx.optJSONArray("published")?.let { a -> List(a.length()) { a.getJSONObject(it).optString("month") } }?.sorted() ?: emptyList()
+        idx.optJSONArray("subtopics")?.let { a ->
+            val sh = HashMap<String, String>(); val ct = HashMap<String, String>()
+            for (i in 0 until a.length()) a.getJSONObject(i).let { sh[it.optString("label")] = it.optString("short"); ct[it.optString("short")] = it.optString("cat") }
+            subtopicShort = sh; subtopicCat = ct
+        }
+        // days with papers: from stats.json (keys of "days" per month)
+        text(MAIN + "stats.json", fresh)?.let { st ->
+            val o = JSONObject(st)
+            val d = ArrayList<String>()
+            for (m in mainMonths) o.optJSONObject(m)?.optJSONObject("days")?.keys()?.forEach { d.add(it) }
+            days = d.sorted()
+        }
+        text(ARCH + "index.json", fresh)?.let { a ->
+            val o = JSONObject(a)
+            archMonths = o.optJSONArray("months")?.let { arr -> List(arr.length()) { arr.getJSONObject(it).optString("month") } }?.toSet() ?: emptySet()
+            archYears = o.optJSONArray("years")?.let { arr -> List(arr.length()) { arr.optString(it) }.toSet() } ?: emptySet()
+        }
+        text(MAIN + "citing.json", fresh)?.let { c ->
+            val arr = JSONObject(c).optJSONArray("papers") ?: JSONArray()
+            citing = List(arr.length()) { i ->
+                val o = arr.getJSONObject(i)
+                Citing(o.optString("title"), o.optString("id"), o.optLong("inspire"),
+                    o.optJSONArray("authors")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList(),
+                    o.optString("date"), o.optJSONArray("refers")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList(),
+                    o.optBoolean("self"))
+            }
+        }
+        if (before != updated) { months.clear(); pubs.clear(); years.keys.filter { it >= latestDay.take(4) }.forEach { years.remove(it) } }
+        loaded = true
+        return before.isNotEmpty() && before != updated
+    }
+
+    suspend fun month(m: String): List<Paper> = months[m] ?: run {
+        val url = if (m !in mainMonths && m in archMonths) "${ARCH}papers/$m.json" else "${MAIN}papers/$m.json"
+        val t = text(url, false) ?: return emptyList()
+        val arr = JSONArray(t)
+        List(arr.length()) { Paper.fromJson(arr.getJSONObject(it)) }.also { months[m] = it }
+    }
+
+    suspend fun published(m: String): List<Paper> = pubs[m] ?: run {
+        if (m !in pubMonths) return emptyList()
+        val t = text("${MAIN}published/$m.json", false) ?: return emptyList()
+        val arr = JSONArray(t)
+        List(arr.length()) { Paper.fromJson(arr.getJSONObject(it)) }.also { pubs[m] = it }
+    }
+
+    suspend fun year(y: String): List<Paper> = years[y] ?: run {
+        val url = if (y !in mainYears && y in archYears) "${ARCH}index/$y.json" else "${MAIN}index/$y.json"
+        val t = text(url, false) ?: return emptyList()
+        val arr = JSONArray(t)
+        List(arr.length()) { Paper.fromIndexRow(arr.getJSONArray(it)) }.also { years[y] = it }
+    }
+
+    /** Papers (and journal publications) between two dates. Long ranges use the compact yearly index. */
+    suspend fun range(from: String, to: String, withPublished: Boolean = false): List<Paper> = coroutineScope {
+        val longRange = LocalDate.parse(from).plusDays(366).isBefore(LocalDate.parse(to))
+        if (longRange) {
+            val ys = (from.take(4).toInt()..to.take(4).toInt()).map { it.toString() }
+            ys.map { async { year(it) } }.awaitAll().flatten().filter { it.date in from..to }
+        } else {
+            val ms = allMonths.filter { it >= from.take(7) && it <= to.take(7) }
+            val a = ms.map { async { month(it) } }
+            val p = if (withPublished) ms.map { async { published(it) } } else emptyList()
+            (a.awaitAll().flatten() + p.awaitAll().flatten()).filter { it.date in from..to }
+        }
+    }
+
+    /** Full record for a paper key (loads its month when only the index row is known). */
+    suspend fun full(p: Paper): Paper {
+        if (!p.lite) return p
+        return month(p.date.take(7)).firstOrNull { it.key == p.key } ?: p
+    }
+
+    fun allTags(): List<Pair<String, List<String>>> {
+        val groups = LinkedHashMap<String, MutableList<String>>()
+        for (a in AREAS) groups[a] = mutableListOf()
+        subtopicCat.forEach { (short, cat) -> groups.getOrPut(cat) { mutableListOf() }.add(short) }
+        groups["eft"]?.addAll(0, listOf("SMEFT", "LEFT", "HEFT", "HQET", "NRQCD", "SCET", "ChPT"))
+        groups["method"] = mutableListOf("exp", "lattice", "global fit", "2-loop", "LCSR", "ML")
+        return groups.map { (k, v) -> k to v.distinct() }.filter { it.second.isNotEmpty() }
+    }
+}

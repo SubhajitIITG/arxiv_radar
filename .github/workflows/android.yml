@@ -25,26 +25,25 @@ jobs:
         with:
           gradle-version: "8.7"
 
-      - name: Signing key (optional, from repository secrets)
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-        run: |
-          if [[ -n "$KEYSTORE_B64" ]]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/radar.jks"
-            echo "KEYSTORE_FILE=$RUNNER_TEMP/radar.jks" >> "$GITHUB_ENV"
-          fi
-
       - name: Build APK
         working-directory: android
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: "1.${{ github.run_number }}"
+          VERSION_NAME: "2.${{ github.run_number }}"
         run: |
-          gradle assembleRelease --no-daemon
+          set -o pipefail
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/FlavorRadar.apk"
+
+      - name: Publish build log on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -E "^e: |error:|What went wrong|FAILURE|Could not|> " "$RUNNER_TEMP/build.log" | head -150 > "$RUNNER_TEMP/build-errors.txt" || true
+          tail -120 "$RUNNER_TEMP/build.log" >> "$RUNNER_TEMP/build-errors.txt"
+          gh release delete android-build-log --yes --cleanup-tag || true
+          gh release create android-build-log "$RUNNER_TEMP/build-errors.txt" --prerelease --title "Android build log (failed build ${{ github.run_number }})" --notes "Last failed build"
 
       - name: Publish release
         env:
@@ -53,5 +52,5 @@ jobs:
           gh release delete android-latest --yes --cleanup-tag || true
           gh release create android-latest "$RUNNER_TEMP/FlavorRadar.apk" \
             --title "Flavor Radar for Android (build ${{ github.run_number }})" \
-            --notes "Install: download FlavorRadar.apk on your phone and open it (allow 'install unknown apps' for your browser). The app shows the live site, so papers and features update automatically." \
+            --notes "Native Android app (Kotlin + Jetpack Compose). Install: download FlavorRadar.apk on your phone and open it (allow install unknown apps for your browser). New versions install over old ones." \
             --latest

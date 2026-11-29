@@ -398,3 +398,5 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 .
 .pmeta { font-size: .8rem; color: var(--ink-3); }
 .pmeta b { color: var(--ink-2); }
 @media (max-width: 860px) { .rail { justify-content: flex-start; overflow-x: auto; scrollbar-width: none; } .rail a[data-tab] { min-width: 3.9rem; } }
+button.link { background: none; border: 0; padding: .15rem .35rem; color: var(--accent); font: inherit; font-size: .88rem; cursor: pointer; border-radius: 6px; }
+button.link:hover { background: var(--accent-soft); }

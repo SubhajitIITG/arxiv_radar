@@ -128,7 +128,8 @@ fun TodayScreen(app: AppState, nav: NavHostController) {
     }
     val th = app.repo.threshold
     val inTab = when (tab) { "foryou" -> all.filter { it.isMatch(th) }; "all" -> all; else -> all.filter { tab in it.topics } }
-    val shown = inTab.filter { kind.isEmpty() || it.kind.name == kind }.sortedWith(compareByDescending<Paper> { it.match }.thenByDescending { it.scoreOf(tab) })
+    val shown = inTab.filter { kind.isEmpty() || it.kind.name == kind }.sortedWith(
+        compareBy<Paper> { if (tab == "all") io.github.subhajitiitg.radar.data.areaPriority(it.area) else 0 }.thenByDescending { it.match }.thenByDescending { it.scoreOf(tab) })
     val kc = Kind.entries.associateWith { k -> inTab.count { it.kind == k } }
 
     val np = all.count { it.kind == Kind.PREPRINT }; val nc = all.count { it.kind == Kind.CROSS }; val nj = all.count { it.kind == Kind.PUBLISHED }

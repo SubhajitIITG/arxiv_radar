@@ -197,10 +197,12 @@ def reclassify_all():
 
 
 # ------------------------------------------------------------- INSPIRE
-def refresh_citations(months):
+def refresh_citations(months, only_missing=False):
     for m in months:
         ps = load_month(m)
-        ids = list(ps)
+        ids = [i for i, p in ps.items() if not only_missing or "cites" not in p]
+        if not ids:
+            continue
         log(f"  INSPIRE {m}: {len(ids)} papers")
         for i in range(0, len(ids), 40):
             chunk = ids[i:i + 40]
@@ -484,6 +486,7 @@ def main():
     ap.add_argument("--chunk-days", type=int, default=7, help="arXiv query window per request batch")
     ap.add_argument("--pub-start", type=dt.date.fromisoformat, help="backfill start for the journal tracker")
     ap.add_argument("--pub-end", type=dt.date.fromisoformat)
+    ap.add_argument("--cite-missing", action="store_true", help="only look up papers without a citation count")
     ap.add_argument("--no-citing", action="store_true", help="skip the 'citing your work' refresh")
     ap.add_argument("--reclassify", action="store_true", help="re-run classifier on stored papers")
     ap.add_argument("--cite-months", type=int, default=3,
@@ -514,7 +517,9 @@ def main():
             log(f"  ! journal tracker failed: {e}")
 
     months = sorted(f.stem for f in PAPERS.glob("*.json"))
-    if a.cite_months >= 0:
+    if a.cite_missing:
+        refresh_citations(months, only_missing=True)
+    elif a.cite_months >= 0:
         sel = months if a.cite_months == 0 else months[-a.cite_months:]
         refresh_citations(sel)
     if not a.no_citing:

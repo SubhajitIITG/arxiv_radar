@@ -13,7 +13,7 @@ const RADAR_TOOLS = [
       required: ["query", "area", "from_month", "to_month", "experimental_only", "include_outside_areas", "sort_by_citations", "limit"],
       properties: {
         query: { type: "string", description: "Words that must all appear in title/abstract/authors/tags; empty string for no text filter." },
-        area: { type: "string", enum: ["any", "flavor", "eft", "neutrino", "dm", "baryo"] },
+        area: { type: "string", enum: ["any", "flavor", "eft", "collider", "neutrino", "cosmo", "ml"] },
         from_month: { type: "string", description: "YYYY-MM, or empty for the last 2 months" },
         to_month: { type: "string", description: "YYYY-MM, or empty for the latest month" },
         experimental_only: { type: "boolean", description: "Only experimental papers (hep-ex primary)." },

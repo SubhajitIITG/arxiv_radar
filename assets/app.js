@@ -1,8 +1,10 @@
 /* Flavor Radar – reading app. Static; data in data/*.json written daily by scripts/update.py. */
 "use strict";
 
-const AREAS = ["flavor", "eft", "neutrino", "dm", "baryo"];
-const AREA_NAME = { flavor: "Flavor", eft: "EFT", neutrino: "Neutrino", dm: "Dark matter", baryo: "Baryogenesis", other: "Other" };
+// research areas in priority order (main label of a paper = highest-priority area it clearly belongs to)
+const AREAS = ["flavor", "eft", "collider", "neutrino", "cosmo", "ml"];
+const AREA_NAME = { flavor: "Flavor", eft: "EFT", collider: "Collider", neutrino: "Neutrino", cosmo: "DM & Cosmo", ml: "AI/ML", dm: "DM & Cosmo", baryo: "DM & Cosmo", other: "Other" };
+const prio = (p) => { const i = AREAS.indexOf(p.topics?.[0]); return i < 0 ? 99 : i; };
 const ARCH = "https://subhajitiitg.github.io/arxiv_radar_archive/data/"; // long-term archive repository
 const SDK_URL = "https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.8.0/+esm";
 const MODEL = "claude-opus-5-5";
@@ -545,7 +547,7 @@ async function renderToday(q, el) {
   else inTab.forEach((p) => (p.tags || []).forEach((t) => (subc[t] = (subc[t] || 0) + 1)));
   const sub = q.t && subc[q.t] ? q.t : "";
   const list = inTab.filter((p) => !sub || (tab === "full" ? p.primary === sub : (p.tags || []).includes(sub)))
-    .sort((a, b) => (b.match || 0) - (a.match || 0) || (tab in (b.scores || {}) ? b.scores[tab] - a.scores[tab] : 0));
+    .sort((a, b) => (tab === "all" || tab === "full" ? prio(a) - prio(b) : 0) || (b.match || 0) - (a.match || 0) || (tab in (b.scores || {}) ? b.scores[tab] - a.scores[tab] : 0));
   // best paper per area: suggestions beyond the main interest
   const used = new Set();
   const picks = AREAS.map((k) => {

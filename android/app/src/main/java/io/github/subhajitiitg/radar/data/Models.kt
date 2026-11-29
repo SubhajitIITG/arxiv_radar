@@ -96,8 +96,11 @@ data class Citing(val title: String, val arxiv: String, val inspire: Long, val a
     val url: String get() = if (arxiv.isNotEmpty()) "https://arxiv.org/abs/$arxiv" else "https://inspirehep.net/literature/$inspire"
 }
 
-val AREAS = listOf("flavor", "eft", "neutrino", "dm", "baryo")
-val AREA_NAME = mapOf("flavor" to "Flavor", "eft" to "EFT", "neutrino" to "Neutrino", "dm" to "Dark matter", "baryo" to "Baryogenesis", "other" to "Other")
+/** Research areas in priority order. */
+val AREAS = listOf("flavor", "eft", "collider", "neutrino", "cosmo", "ml")
+val AREA_NAME = mapOf("flavor" to "Flavor", "eft" to "EFT", "collider" to "Collider", "neutrino" to "Neutrino", "cosmo" to "DM & Cosmo", "ml" to "AI/ML",
+    "dm" to "DM & Cosmo", "baryo" to "DM & Cosmo", "other" to "Other")
+fun areaPriority(a: String) = AREAS.indexOf(a).let { if (it < 0) 99 else it }
 val JOURNALS = listOf("PRL", "PRD", "JHEP", "EPJC", "PLB")
 
 /** Light LaTeX clean-up for titles/abstracts shown as plain text. */

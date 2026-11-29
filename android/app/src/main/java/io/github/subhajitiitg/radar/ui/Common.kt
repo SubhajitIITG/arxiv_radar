@@ -81,8 +81,8 @@ fun RadarTheme(content: @Composable () -> Unit) =
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, typography = Type, content = content)
 
 fun areaColor(area: String): Color = when (area) {
-    "flavor" -> Color(0xFF3A5BD9); "eft" -> Color(0xFF0F8B7A); "neutrino" -> Color(0xFFB7791F)
-    "dm" -> Color(0xFF7C4DCC); "baryo" -> Color(0xFFC2414B); else -> Color(0xFF868B93)
+    "flavor" -> Color(0xFF4F6BE8); "eft" -> Color(0xFF14A08C); "neutrino" -> Color(0xFFD08B1E); "collider" -> Color(0xFFD9651F)
+    "cosmo", "dm", "baryo" -> Color(0xFF8C5CE0); "ml" -> Color(0xFFD6337A); else -> Color(0xFF868B93)
 }
 
 val Muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant

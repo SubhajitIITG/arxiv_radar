@@ -91,6 +91,7 @@ def main():
     ap.add_argument("--end", type=dt.date.fromisoformat, default=dt.date(2026, 5, 31))
     ap.add_argument("--finalize-only", action="store_true")
     ap.add_argument("--cite", action="store_true", help="refresh INSPIRE citations for archive papers")
+    ap.add_argument("--cite-missing", action="store_true", help="only papers without a citation count")
     a = ap.parse_args()
     U.DATA = a.archive.resolve() / "data"
     U.PAPERS = U.DATA / "papers"
@@ -103,8 +104,8 @@ def main():
             s, e = dt.date(y, 1, 1), min(dt.date(y, 12, 31), a.end)
             U.log(f"=== {y}")
             route_and_save(U.fetch(s, e))
-    if a.cite:
-        U.refresh_citations(sorted(f.stem for f in U.PAPERS.glob("*.json")))
+    if a.cite or a.cite_missing:
+        U.refresh_citations(sorted(f.stem for f in U.PAPERS.glob("*.json")), only_missing=a.cite_missing)
     finalize()
 
 

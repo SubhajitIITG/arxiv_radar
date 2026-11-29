@@ -89,9 +89,25 @@ CATEGORIES = {
             R(r"oscillations?", 1), R(r"right[-\s]handed neutrinos?|heavy neutral leptons?|\bHNLs?\b", 3),
         ],
     },
-    "dm": {
-        "name": "Dark matter",
+    "collider": {
+        "name": "Collider",
         "rules": [
+            R(r"\b(LHC|HL-LHC|LHCb?|FCC(-ee|-hh)?|CEPC|SppC|ILC|CLIC|Tevatron|LEP|EIC)\b", 2.5, cs=True),
+            R(r"\b(ATLAS|CMS)\b", 3, cs=True),
+            R(r"(muon|hadron|lepton|e\+e-|electron-positron|future) colliders?|colliders?\b", 2.5),
+            R(r"Higgs (boson )?(production|decays?|couplings?|self-coupling|pair)|di-?Higgs|triple-Higgs|\bHiggs boson\b", 2.5),
+            R(r"top[-\s]quarks?( pair)?( production)?|\bt\\bar\{?t\}?|t\bar t|ttbar|single[-\s]top", 1.5),
+            R(r"Drell-?Yan|di-?jets?|di-?bosons?|vector[-\s]boson (fusion|scattering)|\bVBF\b|\bVBS\b|missing transverse", 2),
+            R(r"(searches|search) for .{0,60}(resonances?|bosons?|particles?|partners?|leptoquarks?|\bW'|\bZ'|supersymmetr)", 2),
+            R(r"parton (shower|distribution)|\bPDFs?\b|NNLO|N3LO|next-to-next-to-leading|jet (substructure|algorithms?)|event generator", 1.5),
+            R(r"(?-i:\\sqrt\{?s\}?)\s*=?\s*\d+|\d+(\.\d+)?\s*TeV|integrated luminosity|fb\^\{?-1", 1.5),
+            R(r"heavy[-\s]ion|quark[-\s]gluon plasma|nucleus[-\s]nucleus|\b(PbPb|AuAu)\b", -2),
+        ],
+    },
+    "cosmo": {
+        "name": "DM & Cosmo",
+        "rules": [
+            # dark matter
             R(r"dark matter", 4), R(r"\bDM\b", 3, cs=True),
             R(r"\bWIMPs?\b|\bFIMPs?\b|\bSIMPs?\b", 3),
             R(r"axions?|axion[-\s]like|\bALPs?\b", 2.5),
@@ -101,21 +117,35 @@ CATEGORIES = {
             R(r"primordial black holes?|\bPBHs?\b", 2),
             R(r"self-?interacting dark|fuzzy dark|ultralight (dark|scalar|boson)", 3),
             R(r"portal", 1), R(r"Sommerfeld", 1.5),
-        ],
-    },
-    "baryo": {
-        "name": "Baryogenesis",
-        "rules": [
+            # baryogenesis / leptogenesis
             R(r"baryogenesis", 5), R(r"leptogenesis", 5),
             R(r"baryon asymmetry|matter[-\s]antimatter asymmetry|baryon[-\s]to[-\s]photon", 4),
             R(r"sphaleron", 3), R(r"Affleck-?Dine", 4), R(r"Sakharov", 3),
             R(r"(strong )?first[-\s]order (electroweak )?phase transitions?", 2),
             R(r"electroweak phase transition|\bEWPT\b|bubble (nucleation|wall)", 2.5),
             R(r"lepton (number )?asymmetry|\bB\s*-\s*L\b", 1.5, cs=True),
-            R(r"wash-?out|asymmetry generation", 1.5),
+            # gravitational waves / early universe
+            R(r"gravitational[-\s]waves?", 3), R(r"\b(PTAs?|NANOGrav|LISA|EPTA|DECIGO|Einstein Telescope)\b", 3, cs=True),
+            R(r"stochastic (gravitational[-\s]wave )?background|pulsar timing", 3),
+            R(r"\binflation(ary)?\b|reheating|early universe|\bBBN\b|big[-\s]bang nucleosynthesis|cosmic microwave", 1.5),
+        ],
+    },
+    "ml": {
+        "name": "AI/ML",
+        "rules": [
+            R(r"machine[-\s]learning|deep[-\s]learning|artificial intelligence", 4),
+            R(r"(?-i:\bAI\b)|(?-i:\bML\b)|(?-i:\bLLMs?\b)|large language models?|foundation models?", 3),
+            R(r"neural (networks?|net|operators?)|transformers?\b|graph neural|\bGNNs?\b|autoencoders?|normali[sz]ing flows?|diffusion models?", 3),
+            R(r"generative (models?|adversarial)|\bGANs?\b|simulation[-\s]based inference|likelihood[-\s]free|anomaly detection", 3),
+            R(r"reinforcement learning|symbolic regression|boosted decision trees?|\bBDTs?\b|XGBoost|Bayesian (optimi[sz]ation|neural)|active learning|AI agents?", 2.5),
+            R(r"training (data|set|sample)|trained (on|with)|supervised|unsupervised", 1),
         ],
     },
 }
+
+# Area priority (user preference): the main label of a paper is the highest-priority area
+# whose score is at least half of its best score.
+PRIORITY = ["flavor", "eft", "collider", "neutrino", "cosmo", "ml"]
 
 # Fine-grained sub-topics for the monthly "Hot topics" analysis.
 # (label, parent category, pattern)
@@ -154,21 +184,29 @@ SUBTOPICS = [
     ("Neutrino NSI & CEvNS", "neutrino", r"{\bNSIs?\b}|non-?standard (neutrino )?interactions?|{CEvNS}|{CE\\nu NS}|coherent elastic"),
     ("Astro / cosmic neutrinos", "neutrino", r"{IceCube}|{KM3NeT}|supernova neutrino|solar neutrino|high-?energy neutrino|astrophysical neutrino|neutrino telescope|{N_\{?\\?(rm\s*)?eff}|{\\Sigma m_\\nu}|sum of neutrino masses|cosmic neutrino"),
     ("Flavor symmetries (modular / discrete)", "neutrino", r"modular (symmetry|invarian|flavou?r|forms?)|{\bA_\{?4\b}|{\bS_\{?4\b}|{\bA_\{?5\b}|discrete flavou?r symmetr|texture zeros?|Froggatt-?Nielsen"),
-    ("WIMPs & freeze-out", "dm", r"{\bWIMPs?\b}|freeze-?out|thermal relic|weakly interacting massive"),
-    ("Freeze-in / FIMP", "dm", r"freeze-?in|{\bFIMPs?\b}|feebly"),
-    ("Axions & ALPs", "dm", r"axions?\b|axion-like|{\bALPs?\b}"),
-    ("Dark photons & dark sectors", "dm", r"dark photons?|dark sectors?|hidden sector|kinetic mixing|dark Higgs|Higgs portal|vector portal"),
-    ("Direct detection", "dm", r"direct detection|nuclear recoil|electron recoil|{XENON}|{\bLZ\b}|{PandaX}|{DarkSide}|{CRESST}|{SuperCDMS}|neutrino fog|neutrino floor"),
-    ("Indirect detection & signals", "dm", r"indirect detection|gamma-?ray|annihilation signal|Galactic Cent(er|re) excess|antiproton|positron excess|21[-\s]?cm"),
-    ("Ultralight / wave DM", "dm", r"ultralight|ultra-light|fuzzy dark|wave dark|scalar field dark matter|boson stars?"),
-    ("Primordial black holes", "dm", r"primordial black holes?|{\bPBHs?\b}"),
-    ("Self-interacting / small-scale", "dm", r"self-?interacting dark|{SIDM}|small-scale (structure|problem)|core-cusp"),
-    ("Leptogenesis", "baryo", r"leptogenesis"),
-    ("Thermal EFT / dimensional reduction", "baryo", r"dimensional reduction|high-temperature effective|{3d} (EFT|effective)|thermal (effective|field theory|resummation)"),
-    ("Electroweak baryogenesis & phase transitions", "baryo", r"electroweak baryogenesis|electroweak phase transition|first[-\s]order phase transition|bubble wall|{EWPT}|sphaleron"),
-    ("GWs from phase transitions", "baryo", r"gravitational[-\s]waves?.{0,80}(phase transition|bubble)|(phase transition|bubble).{0,80}gravitational[-\s]waves?|stochastic gravitational|{\bPTAs?\b}|{NANOGrav}|{\bLISA\b}"),
-    ("Future colliders", "eft", r"{FCC-?ee}|{FCC}|{CEPC}|{\bILC\b}|{CLIC}|muon collider|{MUonE}|{HL-LHC}|Tera-?Z|{EIC}\b"),
-    ("Affleck-Dine & other mechanisms", "baryo", r"Affleck-?Dine|Q-?balls?|cogenesis|asymmetric dark matter|darkogenesis|baryogenesis (via|from|through)"),
+    ("WIMPs & freeze-out", "cosmo", r"{\bWIMPs?\b}|freeze-?out|thermal relic|weakly interacting massive"),
+    ("Freeze-in / FIMP", "cosmo", r"freeze-?in|{\bFIMPs?\b}|feebly"),
+    ("Axions & ALPs", "cosmo", r"axions?\b|axion-like|{\bALPs?\b}"),
+    ("Dark photons & dark sectors", "cosmo", r"dark photons?|dark sectors?|hidden sector|kinetic mixing|dark Higgs|Higgs portal|vector portal"),
+    ("Direct detection", "cosmo", r"direct detection|nuclear recoil|electron recoil|{XENON}|{\bLZ\b}|{PandaX}|{DarkSide}|{CRESST}|{SuperCDMS}|neutrino fog|neutrino floor"),
+    ("Indirect detection & signals", "cosmo", r"indirect detection|gamma-?ray|annihilation signal|Galactic Cent(er|re) excess|antiproton|positron excess|21[-\s]?cm"),
+    ("Ultralight / wave DM", "cosmo", r"ultralight|ultra-light|fuzzy dark|wave dark|scalar field dark matter|boson stars?"),
+    ("Primordial black holes", "cosmo", r"primordial black holes?|{\bPBHs?\b}"),
+    ("Self-interacting / small-scale", "cosmo", r"self-?interacting dark|{SIDM}|small-scale (structure|problem)|core-cusp"),
+    ("Leptogenesis", "cosmo", r"leptogenesis"),
+    ("Thermal EFT / dimensional reduction", "cosmo", r"dimensional reduction|high-temperature effective|{3d} (EFT|effective)|thermal (effective|field theory|resummation)"),
+    ("Electroweak baryogenesis & phase transitions", "cosmo", r"electroweak baryogenesis|electroweak phase transition|first[-\s]order phase transition|bubble wall|{EWPT}|sphaleron"),
+    ("GWs from phase transitions", "cosmo", r"gravitational[-\s]waves?.{0,80}(phase transition|bubble)|(phase transition|bubble).{0,80}gravitational[-\s]waves?|stochastic gravitational|{\bPTAs?\b}|{NANOGrav}|{\bLISA\b}"),
+    ("Future colliders", "collider", r"{FCC-?ee}|{FCC}|{CEPC}|{\bILC\b}|{CLIC}|muon collider|{MUonE}|{HL-LHC}|Tera-?Z|{EIC}\b"),
+    ("Higgs physics", "collider", r"Higgs (boson )?(production|decays?|couplings?|self-coupling|pair|width)|di-?Higgs|triple-Higgs|{\bhh\b}|trilinear"),
+    ("Top quark at colliders", "collider", r"top[-\s]quarks?.{0,40}(production|pair|collider|{LHC})|{\bt\\bar\{?t}|ttbar|single[-\s]top|toponium|four[-\s]top"),
+    ("BSM searches (ATLAS/CMS)", "collider", r"(searches|search) for|{ATLAS}|{CMS}|exclusion limits?|leptoquarks?|{\bW'}|{\bZ'}|vector-?like (quarks?|leptons?)|supersymmetr|{SUSY}"),
+    ("QCD precision & PDFs", "collider", r"{NNLO}|{N3LO}|next-to-next-to-leading|parton (shower|distribution)|{\bPDFs?\b}|resummation|jet (substructure|algorithms?)|event generator"),
+    ("ML for event analysis & tagging", "ml", r"(jet|flavou?r|top|event|particle) tagg(ing|er)|classif(ier|ication)|anomaly detection|event selection|reconstruction"),
+    ("Simulation-based inference", "ml", r"simulation[-\s]based inference|likelihood[-\s]free|neural (posterior|likelihood|ratio) estimation|amortized"),
+    ("Generative models & fast simulation", "ml", r"generative|normali[sz]ing flows?|diffusion models?|{\bGANs?\b}|fast simulation|surrogate|emulat(or|ion)"),
+    ("LLMs & AI agents", "ml", r"large language models?|{\bLLMs?\b}|AI agents?|foundation models?|agentic"),
+    ("Affleck-Dine & other mechanisms", "cosmo", r"Affleck-?Dine|Q-?balls?|cogenesis|asymmetric dark matter|darkogenesis|baryogenesis (via|from|through)"),
 ]
 
 
@@ -193,7 +231,7 @@ SUBTOPICS = [(lab, cat, re.compile(_cs(p), re.I)) for lab, cat, p in SUBTOPICS]
 
 # Subtopic labels count only if the paper is also in their parent area,
 # except these "bridge" topics which are also useful on their own.
-BRIDGE = {"Muon g-2", "EDMs", "Future colliders", "Dark-matter EFT", "Invisible / dark states in meson decays", "Exotic hadrons / quarkonium", "GWs from phase transitions",
+BRIDGE = {"Muon g-2", "EDMs", "Future colliders", "Dark-matter EFT", "Higgs physics", "Invisible / dark states in meson decays", "Exotic hadrons / quarkonium", "GWs from phase transitions",
           "Flavor symmetries (modular / discrete)"}
 
 
@@ -215,6 +253,10 @@ def classify(title, abstract):
         if s >= THRESHOLD:
             scores[key] = round(s, 1)
     cats = sorted(scores, key=lambda k: -scores[k])
+    if cats:  # main label: highest-priority area with at least half of the best score
+        best = scores[cats[0]]
+        main = next((k for k in PRIORITY if k in scores and scores[k] >= 0.5 * best), cats[0])
+        cats = [main] + [k for k in cats if k != main]
     text = title + " \n " + abstract
     subs = []
     for lab, parent, rx in SUBTOPICS:
@@ -317,7 +359,10 @@ SHORT = {
     "Self-interacting / small-scale": "SIDM", "Leptogenesis": "leptogenesis",
     "Thermal EFT / dimensional reduction": "thermal EFT",
     "Electroweak baryogenesis & phase transitions": "EWPT", "GWs from phase transitions": "GW",
-    "Future colliders": "future collider", "Affleck-Dine & other mechanisms": "AD/cogenesis",
+    "Future colliders": "future collider", "Higgs physics": "Higgs", "Top quark at colliders": "top",
+    "BSM searches (ATLAS/CMS)": "BSM search", "QCD precision & PDFs": "QCD/NNLO",
+    "ML for event analysis & tagging": "ML tagging", "Simulation-based inference": "SBI",
+    "Generative models & fast simulation": "generative", "LLMs & AI agents": "LLM/AI", "Affleck-Dine & other mechanisms": "AD/cogenesis",
 }
 _EFT_ACR = [("SMEFT", re.compile(r"(?-i:SMEFT)|standard model effective", re.I)),
             ("LEFT", re.compile(r"(?-i:\bLEFT\b|\bWET\b)|low[-\s]energy effective field|weak effective theory", re.I)),
@@ -330,7 +375,7 @@ _METHOD = [("lattice", re.compile(r"\blattice (QCD|calculation|simulation|study|
            ("global fit", re.compile(r"global (fit|analysis)|Bayesian (fit|analysis)", re.I)),
            ("2-loop", re.compile(r"two-loop|2-loop|three-loop|NNLO|N3LO", re.I)),
            ("LCSR", re.compile(r"light[-\s]cone sum rules?|(?-i:LCSR)", re.I)),
-           ("ML", re.compile(r"machine learning|neural network|deep learning", re.I))]
+           ("AI/ML", re.compile(r"machine[-\s]learning|neural network|deep learning|artificial intelligence|(?-i:\bAI\b)|(?-i:\bML\b)|transformer|large language model|(?-i:\bLLMs?\b)|generative model|normali[sz]ing flow|simulation-based inference", re.I))]
 
 
 def short_tags(p):

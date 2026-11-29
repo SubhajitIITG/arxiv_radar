@@ -116,7 +116,7 @@ def main():
     insts = sorted({v["inst"] for v in keep.values() if v["inst"]})
     country = {}
     for i in range(0, len(insts), 40):
-        for h in inspire("institutions", " or ".join(f"control_number:{x}" for x in insts[i:i + 40]), "control_number,addresses,legacy_ICN"):
+        for h in inspire("institutions", "control_number:(" + " OR ".join(str(x) for x in insts[i:i + 40]) + ")", "control_number,addresses,legacy_ICN"):
             md = h["metadata"]
             ad = (md.get("addresses") or [{}])[0]
             country[md["control_number"]] = (ad.get("country") or "", ad.get("country_code") or "", md.get("legacy_ICN") or "")
@@ -127,8 +127,10 @@ def main():
     rank = {}
     ids = sorted(keep)
     for i in range(0, len(ids), 40):
-        for h in inspire("authors", " or ".join(f"control_number:{x}" for x in ids[i:i + 40]), "control_number,positions,name,ids"):
+        for h in inspire("authors", "control_number:(" + " OR ".join(str(x) for x in ids[i:i + 40]) + ")", "control_number,positions,name,ids"):
             md = h["metadata"]
+            if md["control_number"] not in keep:
+                continue
             nm = md.get("name", {})
             keep[md["control_number"]]["name"] = nm.get("preferred_name") or nm.get("value", "")
             keep[md["control_number"]]["bai"] = next((x["value"] for x in md.get("ids", []) if x.get("schema") == "INSPIRE BAI"), "")

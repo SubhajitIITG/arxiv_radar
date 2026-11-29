@@ -30,7 +30,7 @@ MIN_PAPERS = 3
 API = "https://inspirehep.net/api/"
 CACHE = U.DATA / "cache" / "people_papers.json.gz"
 ROLE = {"SENIOR": "Faculty", "STAFF": "Faculty", "JUNIOR": "Junior faculty", "VISITOR": "Visitor",
-        "PD": "Postdoc", "PHD": "PhD", "MASTER": "Student", "UNDERGRADUATE": "Student"}
+        "PD": "Postdoc", "POSTDOC": "Postdoc", "PHD": "PhD", "MASTER": "Student", "UNDERGRADUATE": "Student"}
 
 
 def rid(ref):
@@ -136,18 +136,31 @@ def main():
             keep[md["control_number"]]["bai"] = next((x["value"] for x in md.get("ids", []) if x.get("schema") == "INSPIRE BAI"), "")
             pos = [p for p in md.get("positions", []) if p.get("current")] or md.get("positions", [])[:1]
             if pos:
-                rank[md["control_number"]] = (ROLE.get(pos[0].get("rank", ""), "Other" if pos[0].get("rank") else ""), pos[0].get("institution", ""))
+                rank[md["control_number"]] = (ROLE.get(pos[0].get("rank", ""), "Researcher" if pos[0].get("rank") else ""), pos[0].get("institution", ""),
+                                            rid(pos[0].get("record", {}).get("$ref")))
         if i % 2000 == 0:
             U.log(f"  profiles {i}/{len(ids)}")
         time.sleep(0.5)
 
+    # the country follows the current position (INSPIRE profile) when known, else the latest paper's affiliation
+    extra = sorted({v[2] for v in rank.values() if v[2] and v[2] not in country})
+    for i in range(0, len(extra), 40):
+        for h in inspire("institutions", "control_number:(" + " OR ".join(str(x) for x in extra[i:i + 40]) + ")", "control_number,addresses,legacy_ICN"):
+            md = h["metadata"]
+            ad = (md.get("addresses") or [{}])[0]
+            country[md["control_number"]] = (ad.get("country") or "", ad.get("country_code") or "", md.get("legacy_ICN") or "")
+        time.sleep(0.5)
+    U.log(f"  {len(extra)} more institutions from current positions")
+
     rows, by_country = [], collections.Counter()
     for aid, v in keep.items():
-        cn, cc, icn = country.get(v["inst"], ("", "", ""))
-        role, cur_inst = rank.get(aid, ("", ""))
-        by_country[cn or "Unknown"] += 1
+        role, cur_inst, cur_rec = rank.get(aid, ("", "", None))
+        cn, cc, icn = country.get(cur_rec) if cur_rec in country and country[cur_rec][0] else country.get(v["inst"], ("", "", ""))
+        if cur_rec in country and country[cur_rec][0]:
+            cur_inst = cur_inst or country[cur_rec][2]
         if not v["name"]:
             continue  # profile not found on INSPIRE
+        by_country[cn or "Unknown"] += 1
         nm = v["name"] if "," not in v["name"] else name_of(v["name"])
         rows.append([aid, nm, v["bai"], cur_inst or icn, cn, cc, role, v["n"], v["cites"],
                      dict(v["areas"].most_common()), [t for t, _ in v["tags"].most_common(6)], v["last"]])

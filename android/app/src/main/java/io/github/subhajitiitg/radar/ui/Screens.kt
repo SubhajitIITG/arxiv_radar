@@ -103,7 +103,7 @@ private fun PaperList(app: AppState, nav: NavHostController, papers: List<Paper>
             item { header() }
             if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
             else if (papers.isEmpty()) item { Empty(empty) }
-            items(papers, key = { it.key }) { p ->
+            items(papers.distinctBy { it.key }, key = { it.key }) { p ->
                 if (p.lite) BriefRow(p) { nav.openPaper(app, it) } else PaperCard(p, app) { nav.openPaper(app, it) }
             }
         }
@@ -320,7 +320,7 @@ fun LibraryScreen(app: AppState, nav: NavHostController) {
         ChipsLine(listOf("" to "All ${items.size}") + Status.entries.map { s -> s.name to "${s.label} ${items.count { it.status == s }}" }, st) { st = it }
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             if (shown.isEmpty()) item { Empty(if (items.isEmpty()) "Tap ♥ on a paper to save it here." else "Nothing here.") }
-            items(shown, key = { it.key }) { p -> PaperCard(p, app) { nav.openPaper(app, it) } }
+            items(shown.distinctBy { it.key }, key = { it.key }) { p -> PaperCard(p, app) { nav.openPaper(app, it) } }
         }
     }
 }

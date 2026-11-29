@@ -109,22 +109,19 @@ class Repo(private val ctx: Context) {
     suspend fun month(m: String): List<Paper> = months[m] ?: run {
         val url = if (m !in mainMonths && m in archMonths) "${ARCH}papers/$m.json" else "${MAIN}papers/$m.json"
         val t = text(url, false) ?: return emptyList()
-        val arr = JSONArray(t)
-        List(arr.length()) { Paper.fromJson(arr.getJSONObject(it)) }.also { months[m] = it }
+        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { Paper.fromJson(arr.getJSONObject(it)) } }.also { months[m] = it }
     }
 
     suspend fun published(m: String): List<Paper> = pubs[m] ?: run {
         if (m !in pubMonths) return emptyList()
         val t = text("${MAIN}published/$m.json", false) ?: return emptyList()
-        val arr = JSONArray(t)
-        List(arr.length()) { Paper.fromJson(arr.getJSONObject(it)) }.also { pubs[m] = it }
+        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { Paper.fromJson(arr.getJSONObject(it)) } }.also { pubs[m] = it }
     }
 
     suspend fun year(y: String): List<Paper> = years[y] ?: run {
         val url = if (y !in mainYears && y in archYears) "${ARCH}index/$y.json" else "${MAIN}index/$y.json"
         val t = text(url, false) ?: return emptyList()
-        val arr = JSONArray(t)
-        List(arr.length()) { Paper.fromIndexRow(arr.getJSONArray(it)) }.also { years[y] = it }
+        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { Paper.fromIndexRow(arr.getJSONArray(it)) } }.also { years[y] = it }
     }
 
     /** Papers (and journal publications) between two dates. Long ranges use the compact yearly index. */

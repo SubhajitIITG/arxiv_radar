@@ -732,7 +732,11 @@ function applyTheme() {
 /* ---------------------------------------------------------------- boot */
 applyTheme();
 updateLibCount();
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js").then((r) => r.update()).catch(() => {});
+  let reloaded = false; // a new version took over: reload once so the page and its scripts match
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloaded && navigator.serviceWorker.controller) { reloaded = true; location.reload(); } });
+}
 (async function boot() {
   try { [S.index, S.stats] = await Promise.all([getJSON("data/index.json"), getJSON("data/stats.json")]); }
   catch { $("#v-today").innerHTML = `<div class="empty">Couldn't load data. Check your connection, or run the “Update arXiv data” workflow once.</div>`; return; }

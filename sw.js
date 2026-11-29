@@ -1,5 +1,5 @@
 /* Offline support: app shell cached; data fetched fresh when online, cached copy when offline. */
-const SHELL = "radar-shell-v2";
+const SHELL = "radar-shell-v3";
 const DATA = "radar-data-v1";
 const SHELL_FILES = ["./", "index.html", "assets/style.css", "assets/app.js", "assets/assistant.js", "assets/icon.svg", "manifest.webmanifest"];
 
@@ -14,7 +14,8 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   if (url.origin === location.origin) {
     // network first, fall back to cache (keeps daily data fresh)
-    e.respondWith(fetch(e.request).then((r) => {
+    // always revalidate with the server (cheap ETag check) so new releases appear at once
+    e.respondWith(fetch(e.request, { cache: "no-cache" }).then((r) => {
       const copy = r.clone();
       caches.open(url.pathname.includes("/data/") ? DATA : SHELL).then((c) => c.put(e.request, copy));
       return r;

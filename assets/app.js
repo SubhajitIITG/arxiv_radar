@@ -80,6 +80,9 @@ function getPub(m) {
 const aid = (p) => p.arxiv || (p.id && !p.id.startsWith("doi:") && !p.id.startsWith("pub:") ? p.id : "");
 const JNAME = { PRL: "Phys. Rev. Lett.", PRD: "Phys. Rev. D", JHEP: "JHEP", EPJC: "Eur. Phys. J. C", PLB: "Phys. Lett. B" };
 const jShort = (ref) => (/Phys\.?\s*Rev\.?\s*Lett/.test(ref) ? "PRL" : /Phys\.?\s*Rev\.?\s*D\b/.test(ref) ? "PRD" : /JHEP|High\s*Energy\s*Phys/.test(ref) ? "JHEP" : /Eur\.?\s*Phys\.?\s*J\.?\s*C/.test(ref) ? "EPJC" : /Phys\.?\s*Lett\.?\s*B/.test(ref) ? "PLB" : "");
+const HEP = new Set(["hep-ph", "hep-ex", "hep-lat"]);
+const kindOf = (p) => (p.pub ? "published" : !p.primary || HEP.has(p.primary) ? "preprint" : "cross");
+const KIND_LABEL = { preprint: "Preprint", cross: "Cross-list", published: "Published" };
 const monthsBetween = (a, b) => { if (a > b) [a, b] = [b, a]; return S.months.filter((m) => m >= a && m <= b); };
 const getRange = async (a, b) => (await Promise.all(monthsBetween(a, b).map(getMonth))).flat();
 const paper = (id) => (id?.startsWith("pub:") ? S.pubById.get(id) : S.byId.get(id)) || LIB[id]?.p || S.idx.get(id);
@@ -154,7 +157,8 @@ function noteViewHTML(id) {
 function tagsHTML(p) {
   const main = p.topics[0];
   const jb = p.pub || jShort(p.journal || "");
-  const parts = [];
+  const kd = kindOf(p);
+  const parts = [`<span class="kind kind-${kd}" title="${kd === "cross" ? "Cross-listed from " + esc(p.primary) : KIND_LABEL[kd]}">${KIND_LABEL[kd]}${kd === "cross" ? ` · ${esc(p.primary)}` : ""}</span>`];
   if (jb) parts.push(`<span class="jbadge" title="${esc(p.jref || p.journal || JNAME[jb])}">${jb}</span>`);
   parts.push(`<span class="area" style="--c:${ac(main)}"><span class="dot" style="--c:${ac(main)}"></span>${esc(AREA_NAME[main] || main)}</span>`);
   if (p.pub && p.jref) parts[0] += ` <span class="jref nomath">${esc(p.jref.replace(/^\S+\s*/, ""))}</span>`;
@@ -437,16 +441,20 @@ function pickHTML(p, label, area) {
 async function renderToday(q, el) {
   const day = S.days.includes(q.d) ? q.d : S.days.at(-1);
   if (!day) { el.innerHTML = `<div class="empty">No data yet. Run the “Update arXiv data” workflow once.</div>`; return; }
-  const papers = (await getMonth(day.slice(0, 7))).filter((p) => p.date === day);
+  const arx = (await getMonth(day.slice(0, 7))).filter((p) => p.date === day);
   const i = S.days.indexOf(day);
-  const fy = papers.filter(isMatch).sort((a, b) => b.match - a.match);
   const citing = (S.citing?.papers || []).filter((c) => !c.self && c.date >= addDays(day, -6) && c.date <= day);
   const pubAll = S.pubMonths.includes(day.slice(0, 7)) ? await getPub(day.slice(0, 7)) : [];
   const pubDay = pubAll.filter((x) => x.date === day).sort((a, b) => (b.match || 0) - (a.match || 0));
+  const kind = ["preprint", "cross", "published"].includes(q.k) ? q.k : "";
+  const everything = [...arx, ...pubDay];
+  const kcount = { preprint: 0, cross: 0, published: 0 }; everything.forEach((p) => kcount[kindOf(p)]++);
+  const papers = everything.filter((p) => !kind || kindOf(p) === kind);
+  const fy = papers.filter(isMatch).sort((a, b) => b.match - a.match);
   const counts = {}; papers.forEach((p) => p.topics.forEach((t) => (counts[t] = (counts[t] || 0) + 1)));
   const tab = q.a || (fy.length ? "foryou" : "all");
   const otherN = S.stats[day.slice(0, 7)]?.other_days?.[day] || S.arch?.other_days?.[day] || 0;
-  const full = tab === "full" ? [...papers, ...(await getOther(day.slice(0, 7))).filter((p) => p.date === day)] : [];
+  const full = tab === "full" ? [...papers, ...(await getOther(day.slice(0, 7))).filter((p) => p.date === day && (!kind || kindOf(p) === kind))] : [];
   const inTab = tab === "foryou" ? fy : tab === "all" ? papers : tab === "full" ? full : papers.filter((p) => p.topics.includes(tab));
   const subc = {};
   if (tab === "full") inTab.forEach((p) => (subc[p.primary] = (subc[p.primary] || 0) + 1));
@@ -461,14 +469,14 @@ async function renderToday(q, el) {
     if (p) used.add(p.id);
     return p ? { p, k } : null;
   }).filter(Boolean);
-  const nav = (o) => go("today", { d: day, a: tab, t: sub, ...o });
+  const nav = (o) => go("today", { d: day, a: tab, t: sub, k: kind, ...o });
   const tabBtn = (k, label, n, dot) => `<button data-a="${k}" class="${tab === k ? "on" : ""}">${dot ? `<span class="dot" style="--c:${ac(k)}"></span>` : ""}${label}<span class="c">${n}</span></button>`;
 
   el.innerHTML = `
     <header class="head"><div class="head-row">
       <div><div class="kicker">Daily feed · hep-ph · hep-ex · hep-lat</div>
         <h1 class="h-date">${fmtDay(day)} ${day.slice(0, 4)}</h1>
-        <div class="stats"><span><b>${papers.length}</b> relevant</span><span><b>${fy.length}</b> for you</span>${citing.length ? `<span><b>${citing.length}</b> citing you</span>` : ""}${pubDay.length ? `<span><b>${pubDay.length}</b> published</span>` : ""}</div></div>
+        <div class="stats"><span><b>${kcount.preprint}</b> preprints</span><span><b>${kcount.cross}</b> cross-lists</span><span><b>${kcount.published}</b> published</span><span><b>${fy.length}</b> for you</span>${citing.length ? `<span><b>${citing.length}</b> citing you</span>` : ""}</div></div>
       <div class="toolbar" style="margin:0">
         <button class="icon-btn" data-day="${S.days[i - 1] || ""}" ${i > 0 ? "" : "disabled"} aria-label="Previous day">${ICON.left}</button>
         <select class="input" id="daySel" aria-label="Choose day">${[...S.days].reverse().slice(0, 150).map((d) => `<option value="${d}" ${d === day ? "selected" : ""}>${d}</option>`).join("")}</select>
@@ -478,6 +486,8 @@ async function renderToday(q, el) {
     <div class="layout">
       <div>
         <div class="tabs-area" id="areaTabs">${tabBtn("foryou", "For you", fy.length)}${tabBtn("all", "All", papers.length)}${AREAS.map((k) => tabBtn(k, AREA_NAME[k], counts[k] || 0, true)).join("")}${tabBtn("full", "Full arXiv", papers.length + otherN)}</div>
+        <div class="kindbar" id="kindBar">${[["", "All", everything.length], ["preprint", "Preprints", kcount.preprint], ["cross", "Cross-lists", kcount.cross], ["published", "Published", kcount.published]]
+          .map(([k, l, n]) => `<button data-k="${k}" class="${kind === k ? "on" : ""}">${k ? `<span class="kind kind-${k}"></span>` : ""}${l}<span class="c">${n}</span></button>`).join("")}</div>
         ${tab === "full" ? `<p class="feedhead">Every hep-ph, hep-ex and hep-lat submission of the day, cross-lists included. Your suggestions stay in “For you”.</p>` : ""}
         ${Object.keys(subc).length > 1 ? `<div class="subchips">${Object.entries(subc).sort((a, b) => b[1] - a[1]).slice(0, 16).map(([t, n]) => `<span class="chip ${sub === t ? "on" : ""}" data-sub="${esc(t)}">${esc(t)} <span class="c">${n}</span></span>`).join("")}</div>` : ""}
         <div class="briefing" id="briefBox" hidden></div>
@@ -490,9 +500,10 @@ async function renderToday(q, el) {
       </aside>
     </div>`;
   typeset(el);
-  $$("[data-day]", el).forEach((b) => (b.onclick = () => b.dataset.day && go("today", { d: b.dataset.day, a: tab })));
-  $("#daySel", el).onchange = (e) => go("today", { d: e.target.value, a: tab });
+  $$("[data-day]", el).forEach((b) => (b.onclick = () => b.dataset.day && go("today", { d: b.dataset.day, a: tab, k: kind })));
+  $("#daySel", el).onchange = (e) => go("today", { d: e.target.value, a: tab, k: kind });
   $$("#areaTabs button", el).forEach((b) => (b.onclick = () => nav({ a: b.dataset.a, t: "" })));
+  $$("#kindBar button", el).forEach((b) => (b.onclick = () => nav({ k: b.dataset.k, t: "" })));
   $$(".subchips [data-sub]", el).forEach((c) => (c.onclick = (e) => { e.stopPropagation(); nav({ t: sub === c.dataset.sub ? "" : c.dataset.sub }); }));
   $$(".pick[data-jump]", el).forEach((pk) => (pk.onclick = (e) => {
     e.preventDefault(); e.stopPropagation();

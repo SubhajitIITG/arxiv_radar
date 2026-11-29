@@ -360,3 +360,15 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 .
 .topic-pick summary { cursor: pointer; color: var(--accent); font-size: .86rem; }
 @media (max-width: 640px) { .tg { grid-template-columns: 1fr; gap: .3rem; } }
 @media (max-width: 860px) { .rail a[data-tab] { padding: .3rem .15rem; font-size: .6rem; } .rail a[data-tab] svg { width: 20px; height: 20px; } }
+
+/* Preprint / Cross-list / Published */
+.kind { font: 600 .66rem/1 var(--sans); letter-spacing: .04em; text-transform: uppercase; border-radius: 4px; padding: .24rem .4rem; border: 1px solid var(--rule); color: var(--ink-2); background: var(--surface); }
+.kind-cross { color: #a15c00; border-color: color-mix(in srgb, #d98a06 45%, var(--rule)); background: color-mix(in srgb, #d98a06 10%, var(--surface)); }
+.kind-published { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, var(--rule)); background: color-mix(in srgb, var(--good) 10%, var(--surface)); }
+:root[data-theme="dark"] .kind-cross { color: #fbbf24; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .kind-cross { color: #fbbf24; } }
+.kindbar { display: inline-flex; flex-wrap: wrap; gap: 2px; background: var(--soft); border-radius: 9px; padding: 3px; margin: -.2rem 0 .8rem; }
+.kindbar button { display: inline-flex; align-items: center; gap: .4rem; border: 0; background: none; padding: .35rem .7rem; border-radius: 7px; font-size: .82rem; color: var(--ink-2); cursor: pointer; }
+.kindbar button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.kindbar button .kind { padding: 0; width: 8px; height: 8px; border-radius: 50%; }
+.kindbar button .c { color: var(--ink-3); font-weight: 400; font-variant-numeric: tabular-nums; }

@@ -3,7 +3,7 @@ name: Update arXiv data
 on:
   schedule:
     # arXiv announces new papers ~00:00-01:00 UTC (Sun-Thu); run a bit later every day.
-    - cron: "17 3 * * *"
+    - cron: "17 3,9,15,21 * * *"   # 4 times a day: arXiv announcements are irregular
   workflow_dispatch:
     inputs:
       start:
@@ -51,10 +51,13 @@ jobs:
           [[ -n "$END" ]] && ARGS+=(--end "$END")
           [[ "$RECLASSIFY" == "true" ]] && ARGS+=(--reclassify)
           # citations: last 3 months daily, last 2 years on Sundays, everything on the 1st or on request
-          if [[ "$CITE_ALL" == "true" || "$(date -u +%d)" == "01" ]]; then
+          EARLY=$([[ "$(date -u +%H)" == "03" ]] && echo yes || echo no)   # heavy refreshes only on the 03:17 run
+          if [[ "$CITE_ALL" == "true" || ( "$EARLY" == "yes" && "$(date -u +%d)" == "01" ) ]]; then
             ARGS+=(--cite-months 0)
-          elif [[ "$(date -u +%u)" == "7" ]]; then
+          elif [[ "$EARLY" == "yes" && "$(date -u +%u)" == "7" ]]; then
             ARGS+=(--cite-months 24)
+          elif [[ "$EARLY" == "no" ]]; then
+            ARGS+=(--cite-months 1)
           fi
           python scripts/update.py "${ARGS[@]}"
 

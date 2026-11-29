@@ -90,6 +90,20 @@ const paper = (id) => (id?.startsWith("pub:") ? S.pubById.get(id) : S.byId.get(i
 const isMatch = (p) => (p.match || 0) >= (S.profile?.threshold ?? 1e9);
 const fmtMonth = (m) => new Date(m + "-15").toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 const fmtMon = (m) => new Date(m + "-15").toLocaleDateString("en-GB", { month: "short" });
+// arXiv lists a paper the evening after the 14:00 ET cutoff following its submission:
+// Mon–Thu submissions appear in the next day's listing, Fri–Sun submissions in Monday's or Tuesday's.
+function listingOf(d) {
+  const wd = new Date(d + "T12:00").getDay(); // 0 Sun .. 6 Sat
+  if (wd >= 1 && wd <= 4) return { d: addDays(d, 1), approx: false };
+  if (wd === 5) return { d: addDays(d, 3), approx: true, alt: addDays(d, 4) };
+  return { d: addDays(d, wd === 6 ? 3 : 2), approx: false };
+}
+function ago(iso) {
+  const t = Date.parse(iso.replace(" UTC", "Z").replace(" ", "T"));
+  if (!t) return iso;
+  const h = (Date.now() - t) / 36e5;
+  return h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`;
+}
 const fmtD = (d) => new Date(d + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const fmtDay = (d) => new Date(d + "T12:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 const addDays = (d, n) => new Date(new Date(d + "T12:00").getTime() + n * 864e5).toISOString().slice(0, 10);
@@ -481,11 +495,13 @@ async function renderToday(q, el) {
     <header class="head"><div class="head-row">
       <div><div class="kicker">Daily feed · hep-ph · hep-ex · hep-lat</div>
         <h1 class="h-date">${fmtDay(day)} ${day.slice(0, 4)}</h1>
+        <p class="feedhead" style="margin:-.3rem 0 .5rem">Submitted on this day · ${(() => { const L = listingOf(day); return `mostly in the arXiv listing of ${fmtDay(L.d).split(" ").slice(0, 3).join(" ")}${L.approx ? ` or ${fmtDay(L.alt).split(" ").slice(0, 3).join(" ")}` : ""}`; })()} · data updated ${esc(ago(S.index.updated))}</p>
         <div class="stats"><span><b>${dayK.preprint}</b> preprints</span><span><b>${dayK.cross}</b> cross-lists</span><span><b>${dayK.published}</b> published</span><span><b>${fy.length}</b> for you</span>${citing.length ? `<span><b>${citing.length}</b> citing you</span>` : ""}</div></div>
       <div class="toolbar" style="margin:0">
         <button class="icon-btn" data-day="${S.days[i - 1] || ""}" ${i > 0 ? "" : "disabled"} aria-label="Previous day">${ICON.left}</button>
         <select class="input" id="daySel" aria-label="Choose day">${[...S.days].reverse().slice(0, 150).map((d) => `<option value="${d}" ${d === day ? "selected" : ""}>${d}</option>`).join("")}</select>
         <button class="icon-btn" data-day="${S.days[i + 1] || ""}" ${i < S.days.length - 1 ? "" : "disabled"} aria-label="Next day">${ICON.right}</button>
+        <button class="btn" id="syncBtn" title="Get the newest data">↻ Sync</button>
         <button class="btn accent" id="briefBtn">${ICON.ai}Brief me</button>
       </div></div></header>
     <div class="layout">
@@ -518,6 +534,7 @@ async function renderToday(q, el) {
     if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
     else { const p = paper(id); nav({ a: p.topics[0], t: "" }); setTimeout(() => $(`.p[data-id="${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 350); }
   }));
+  $("#syncBtn", el).onclick = () => syncNow();
   const box = $("#briefBox", el);
   renderBriefing(box, day);
   const ordered = [...papers].sort((a, b) => (b.match || 0) - (a.match || 0));
@@ -887,6 +904,34 @@ async function renderSearch(q, el) {
   $("#sLink", el).onclick = () => copy(location.href, "Link copied");
 }
 
+/* ---------------------------------------------------------------- SYNC */
+const WORKFLOW_URL = "https://github.com/SubhajitIITG/arxiv_radar/actions/workflows/update.yml";
+async function syncNow() {
+  toast("Checking for new data…");
+  const before = S.index.updated;
+  try {
+    const [idx, st] = await Promise.all([fetch("data/index.json", { cache: "reload" }).then((r) => r.json()), fetch("data/stats.json", { cache: "reload" }).then((r) => r.json())]);
+    if (idx.updated !== before) {
+      for (const k of Object.keys(S.cache)) if (!k.startsWith("idx:") || k.endsWith(String(new Date().getUTCFullYear()))) delete S.cache[k];
+      S.index = idx; Object.assign(S.stats, st);
+      S.months = [...new Set([...S.months, ...idx.months.map((m) => m.month)])].sort();
+      S.days = S.months.flatMap((m) => Object.keys(S.stats[m]?.days || {})).sort();
+      S.pubMonths = (idx.published || []).map((x) => x.month).sort();
+      toast("Updated to the newest data");
+      route();
+      return;
+    }
+  } catch { /* offline */ }
+  sheet("Sync", `You already have the newest data (updated ${ago(before)}).
+
+The site updates itself 4 times a day (03:17, 09:17, 15:17, 21:17 UTC).
+arXiv announces new papers Sunday–Thursday around 20:00 US Eastern time.
+
+Owner: to fetch arXiv right now, open
+${WORKFLOW_URL}
+and press “Run workflow” (needs your GitHub login). New papers appear here after 3–5 minutes; press Sync again then.`);
+}
+
 /* ---------------------------------------------------------------- SETTINGS */
 let installEvt = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; if (location.hash.startsWith("#settings")) route(); });
@@ -905,6 +950,8 @@ function renderSettings(q, el) {
     <div class="set"><h3>Install as an app</h3>
       <p>On Android or desktop Chrome: ${installEvt ? "use the button below." : "open the browser menu and choose “Install app” or “Add to Home screen”."} On iPhone: Safari → Share → “Add to Home Screen”. The app works offline with the papers you've already opened.</p>
       ${installEvt ? `<div class="row"><button class="btn accent" id="installBtn">Install Flavor Radar</button></div>` : ""}</div>
+    <div class="set"><h3>Updates</h3><p>New papers are fetched automatically 4 times a day. Data last updated ${esc(S.index.updated)} (${esc(ago(S.index.updated))}).</p>
+      <div class="row"><button class="btn" id="syncSet">↻ Sync now</button><a class="btn" href="${WORKFLOW_URL}" target="_blank" rel="noopener">Run an update on GitHub (owner)</a></div></div>
     <div class="set"><h3>Your data</h3><p>${Object.keys(LIB).length} saved papers, ${Object.keys(LIB).filter((k) => LIB[k].note).length} with notes, ${Object.keys(AI).length} AI summaries. Back them up to move to another device.</p>
       <div class="row"><button class="btn" id="bk">Backup</button><button class="btn" id="rs">Restore</button></div></div>
     <div class="set"><h3>About</h3><p>Every morning a GitHub Action fetches new hep-ph, hep-ex and hep-lat papers from arXiv, sorts them, matches them to your profile (<code>scripts/my_profile.py</code>) and refreshes INSPIRE citations. Data last updated ${esc(S.index.updated)}.</p>
@@ -920,6 +967,7 @@ function renderSettings(q, el) {
   $$("#themeSeg button", el).forEach((b) => (b.onclick = () => { lsSet("ar-theme", b.dataset.t); applyTheme(); route(); }));
   if ($("#installBtn", el)) $("#installBtn", el).onclick = async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; route(); };
   $("#bk", el).onclick = backup;
+  $("#syncSet", el).onclick = () => syncNow();
   $("#rs", el).onclick = () => $("#importFile").click();
 }
 function applyTheme() {

@@ -175,7 +175,7 @@ function tagsHTML(p) {
   const main = p.topics[0];
   const jb = p.pub || jShort(p.journal || "");
   const kd = kindOf(p);
-  const parts = [`<span class="kind kind-${kd}" title="${kd === "cross" ? "Cross-listed from " + esc(p.primary) : KIND_LABEL[kd]}">${KIND_LABEL[kd]}${kd === "cross" ? ` · ${esc(p.primary)}` : ""}</span>`];
+  const parts = [`<span class="kind kind-${kd}" title="${kd === "cross" ? "Cross-listed from " + esc(p.primary) + " into hep-ph/ex/lat" : kd === "preprint" ? "New arXiv submission in " + esc(p.primary || "hep") : KIND_LABEL[kd]}">${KIND_LABEL[kd]}${kd !== "published" && p.primary ? ` · ${esc(p.primary)}` : ""}</span>`];
   if (jb) parts.push(`<span class="jbadge" title="${esc(p.jref || p.journal || JNAME[jb])}">${jb}</span>`);
   parts.push(`<span class="area" style="--c:${ac(main)}"><span class="dot" style="--c:${ac(main)}"></span>${esc(AREA_NAME[main] || main)}</span>`);
   if (p.pub && p.jref) parts[0] += ` <span class="jref nomath">${esc(p.jref.replace(/^\S+\s*/, ""))}</span>`;

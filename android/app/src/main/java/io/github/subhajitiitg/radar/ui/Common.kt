@@ -142,7 +142,7 @@ fun KindPill(p: Paper) {
     val label = when (p.kind) {
         Kind.CROSS -> "Cross-list · ${p.primary}"
         Kind.PUBLISHED -> if (p.journalRef.isNotEmpty()) p.journalRef else "Published"
-        else -> "Preprint"
+        else -> if (p.primary.isNotEmpty()) "Preprint · ${p.primary}" else "Preprint"
     }
     Pill(label.uppercase().takeIf { p.kind != Kind.PUBLISHED } ?: label, fg, bg, bold = true)
 }
@@ -271,7 +271,7 @@ fun ScreenHeader(kicker: String, title: String, subtitle: String = "", actions: 
 fun kindLabel(p: Paper): String = when (p.kind) {
     Kind.PUBLISHED -> p.pub.ifEmpty { "Published" }
     Kind.CROSS -> "Cross-list · ${p.primary}"
-    Kind.PREPRINT -> "Preprint"
+    Kind.PREPRINT -> if (p.primary.isNotEmpty()) "Preprint · ${p.primary}" else "Preprint"
 }
 
 @Composable

@@ -2,6 +2,7 @@ package io.github.subhajitiitg.radar.ui
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -24,6 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -82,7 +85,7 @@ fun RadarApp(app: AppState) {
     Scaffold(
         snackbarHost = { SnackbarHost(snack) },
         bottomBar = {
-            if (route in TABS.map { it.route }) NavigationBar {
+            if (route in TABS.map { it.route }) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                 TABS.forEach { t ->
                     NavigationBarItem(
                         selected = route == t.route,
@@ -93,14 +96,15 @@ fun RadarApp(app: AppState) {
                             }
                         },
                         icon = { Icon(t.icon, t.label) },
-                        label = { Text(t.label) },
+                        label = { Text(t.label, fontSize = 12.sp) },
                     )
                 }
             }
         },
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0), // screens handle the status bar themselves (no double gap)
     ) { pad ->
-        NavHost(nav, startDestination = "today", modifier = Modifier.padding(pad)) {
+        NavHost(nav, startDestination = "today", modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
             composable("today") { TodayScreen(app, nav) }
             composable("foryou") { ForYouScreen(app, nav) }
             composable("explore") { ExploreScreen(app, nav) }

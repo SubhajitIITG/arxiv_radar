@@ -85,11 +85,7 @@ private fun Bar(title: String, nav: NavHostController? = null, back: Boolean = f
 private fun SettingsAction(nav: NavHostController) = IconButton(onClick = { nav.navigate("settings") }) { Icon(Icons.Filled.Settings, "Settings") }
 
 @Composable
-private fun <T> ChipsLine(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items(options) { (v, label) -> FilterChip(selected = v == selected, onClick = { onSelect(v) }, label = { Text(label) }) }
-    }
-}
+private fun <T> ChipsLine(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) = PillRow(options, selected, onSelect = onSelect)
 
 private fun since(daysBack: Long, latest: String): String =
     runCatching { LocalDate.parse(latest).minusDays(daysBack - 1).toString() }.getOrDefault(latest)
@@ -133,26 +129,29 @@ fun TodayScreen(app: AppState, nav: NavHostController) {
     val shown = inTab.filter { kind.isEmpty() || it.kind.name == kind }.sortedWith(compareByDescending<Paper> { it.match }.thenByDescending { it.scoreOf(tab) })
     val kc = Kind.entries.associateWith { k -> inTab.count { it.kind == k } }
 
+    val np = all.count { it.kind == Kind.PREPRINT }; val nc = all.count { it.kind == Kind.CROSS }; val nj = all.count { it.kind == Kind.PUBLISHED }
     Column {
-        Bar("Today", actions = { SettingsAction(nav) })
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        ScreenHeader(
+            kicker = if (i == days.size - 1) "Today · arXiv" else "arXiv",
+            title = if (day.isEmpty()) "Loading…" else fmtDay(day).substringBeforeLast(" "),
+            subtitle = "${plural(np, "preprint")} · ${plural(nc, "cross-list")} · $nj published",
+        ) {
             IconButton(enabled = i > 0, onClick = { idx = i - 1 }) { Icon(Icons.Filled.KeyboardArrowLeft, "Previous day") }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (day.isEmpty()) "Loading…" else fmtDay(day), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                Text("${all.count { it.kind == Kind.PREPRINT }} preprints · ${all.count { it.kind == Kind.CROSS }} cross-lists · ${all.count { it.kind == Kind.PUBLISHED }} published", color = Muted, fontSize = 12.sp)
-            }
             IconButton(enabled = i in 0 until days.size - 1, onClick = { idx = i + 1 }) { Icon(Icons.Filled.KeyboardArrowRight, "Next day") }
+            SettingsAction(nav)
         }
         val tabs = listOf("foryou" to "For you", "all" to "All") + AREAS.map { it to (AREA_NAME[it] ?: it) }
-        ScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == tab }.coerceAtLeast(0), edgePadding = 8.dp, containerColor = MaterialTheme.colorScheme.background) {
-            tabs.forEach { (k, label) -> Tab(selected = tab == k, onClick = { tab = k }, text = { Text(label) }) }
-        }
+        PillRow(tabs, tab, dots = AREAS.associateWith { areaColor(it) }) { tab = it }
+        Spacer(Modifier.height(10.dp))
+        Segmented(listOf(Triple("", "All", inTab.size), Triple("PREPRINT", "Preprint", kc[Kind.PREPRINT] ?: 0),
+            Triple("CROSS", "Cross-list", kc[Kind.CROSS] ?: 0), Triple("PUBLISHED", "Published", kc[Kind.PUBLISHED] ?: 0)), kind) { kind = it }
         Spacer(Modifier.height(6.dp))
-        ChipsLine(listOf("" to "All ${inTab.size}") + Kind.entries.map { it.name to "${it.label}s ${kc[it] ?: 0}" }, kind) { kind = it }
         PaperList(app, nav, shown, loading,
             empty = if (tab == "foryou" && kind.isEmpty()) "Nothing matched your profile on this day. Try All." else "No papers here on this day.")
     }
 }
+
+private fun plural(n: Int, w: String) = "$n $w" + if (n == 1) "" else "s"
 
 private fun Paper.scoreOf(tab: String) = if (tab in AREAS) (if (tab in topics) 1.0 else 0.0) else 0.0
 
@@ -173,14 +172,13 @@ fun ForYouScreen(app: AppState, nav: NavHostController) {
         loading = false
     }
     Column {
-        Bar("For you", actions = { SettingsAction(nav) })
-        ChipsLine(listOf("matches" to "Matches", "cited" to "Cited you"), mode) { mode = it }
+        ScreenHeader("Your radar", "For you", if (mode == "matches") "${papers.size} papers match your research" else "${app.repo.citing.count { !it.self }} new citations by others") { SettingsAction(nav) }
+        Segmented(listOf(Triple("matches", "Matches", papers.size), Triple("cited", "Cited you", app.repo.citing.size)), mode) { mode = it }
         if (mode == "matches") {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
             ChipsLine(RANGES, range) { range = it }
-            PaperList(app, nav, papers, loading, "No matches in this period.") {
-                Text("${papers.size} papers match your research", Modifier.padding(16.dp, 8.dp), color = Muted, fontSize = 13.sp)
-            }
+            Spacer(Modifier.height(6.dp))
+            PaperList(app, nav, papers, loading, "No matches in this period.")
         } else {
             val cites = app.repo.citing
             LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -208,13 +206,14 @@ fun ExploreScreen(app: AppState, nav: NavHostController) {
     var q by rememberSaveable { mutableStateOf("") }
     val groups = remember(app.tick) { app.repo.allTags() }
     Column {
-        Bar("Explore", actions = { SettingsAction(nav) })
+        ScreenHeader("Discover", "Explore", "Search 2000–today · topics · journals") { SettingsAction(nav) }
         OutlinedTextField(
             value = q, onValueChange = { q = it }, singleLine = true,
             placeholder = { Text("Search titles, authors, tags…") },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { if (q.isNotBlank()) nav.navigate("search/" + Uri.encode(q.trim())) }),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -316,7 +315,7 @@ fun LibraryScreen(app: AppState, nav: NavHostController) {
     val items = app.library.items.values.sortedByDescending { it.updated }
     val shown = items.filter { st.isEmpty() || it.status.name == st }.map { it.paper }
     Column {
-        Bar("Library", actions = { SettingsAction(nav) })
+        ScreenHeader("Your papers", "Library", "${items.size} saved · ${items.count { it.note.isNotBlank() }} with notes") { SettingsAction(nav) }
         ChipsLine(listOf("" to "All ${items.size}") + Status.entries.map { s -> s.name to "${s.label} ${items.count { it.status == s }}" }, st) { st = it }
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             if (shown.isEmpty()) item { Empty(if (items.isEmpty()) "Tap ♥ on a paper to save it here." else "Nothing here.") }

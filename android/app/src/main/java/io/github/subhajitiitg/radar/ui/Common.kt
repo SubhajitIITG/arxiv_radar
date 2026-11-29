@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,21 +57,28 @@ import java.time.format.DateTimeFormatter
 
 // ---------------------------------------------------------------- theme
 private val Light: ColorScheme = lightColorScheme(
-    primary = Color(0xFF2A49D6), onPrimary = Color.White, primaryContainer = Color(0xFFE6EAFC),
-    background = Color(0xFFF5F6F3), surface = Color.White, surfaceVariant = Color(0xFFECEEE9),
-    onBackground = Color(0xFF16181B), onSurface = Color(0xFF16181B), onSurfaceVariant = Color(0xFF4B5058),
-    outline = Color(0xFFE2E4DF), secondaryContainer = Color(0xFFE6EAFC),
+    primary = Color(0xFF3346C8), onPrimary = Color.White, primaryContainer = Color(0xFFE4E8FD), onPrimaryContainer = Color(0xFF1B2A8F),
+    background = Color(0xFFF4F4F1), surface = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFECECE8),
+    onBackground = Color(0xFF14161A), onSurface = Color(0xFF14161A), onSurfaceVariant = Color(0xFF5C616B),
+    outline = Color(0xFFE3E3DE), secondaryContainer = Color(0xFFE4E8FD), onSecondaryContainer = Color(0xFF1B2A8F),
 )
 private val Dark: ColorScheme = darkColorScheme(
-    primary = Color(0xFF93A6FF), onPrimary = Color(0xFF101215), primaryContainer = Color(0xFF1D2440),
-    background = Color(0xFF101215), surface = Color(0xFF16191D), surfaceVariant = Color(0xFF1D2126),
-    onBackground = Color(0xFFE9EBEE), onSurface = Color(0xFFE9EBEE), onSurfaceVariant = Color(0xFFB4B9C1),
-    outline = Color(0xFF262A30), secondaryContainer = Color(0xFF1D2440),
+    primary = Color(0xFFAAB6FF), onPrimary = Color(0xFF0E1116), primaryContainer = Color(0xFF232B52), onPrimaryContainer = Color(0xFFDDE2FF),
+    background = Color(0xFF0E1116), surface = Color(0xFF171B22), surfaceVariant = Color(0xFF1F242D),
+    onBackground = Color(0xFFECEEF2), onSurface = Color(0xFFECEEF2), onSurfaceVariant = Color(0xFF9AA2B1),
+    outline = Color(0xFF262C36), secondaryContainer = Color(0xFF232B52), onSecondaryContainer = Color(0xFFDDE2FF),
 )
+val Serif = androidx.compose.ui.text.font.FontFamily.Serif
+private val Type = androidx.compose.material3.Typography().let { t ->
+    t.copy(
+        headlineSmall = t.headlineSmall.copy(fontFamily = Serif, fontWeight = FontWeight.Medium, fontSize = 26.sp, lineHeight = 32.sp),
+        titleLarge = t.titleLarge.copy(fontFamily = Serif, fontWeight = FontWeight.Medium),
+    )
+}
 
 @Composable
 fun RadarTheme(content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, typography = Type, content = content)
 
 fun areaColor(area: String): Color = when (area) {
     "flavor" -> Color(0xFF3A5BD9); "eft" -> Color(0xFF0F8B7A); "neutrino" -> Color(0xFFB7791F)
@@ -158,40 +167,110 @@ fun <T> ChipRow(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Un
     }
 }
 
-// ---------------------------------------------------------------- paper card (list): kept minimal
+// ---------------------------------------------------------------- paper card (list): calm and minimal
 @Composable
 fun PaperCard(p: Paper, app: AppState, onOpen: (Paper) -> Unit) {
     val saved = app.library.has(p.key)
+    val mine = p.isMatch(app.repo.threshold)
     Card(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clickable { onOpen(p) },
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(RoundedCornerShape(18.dp)).clickable { onOpen(p) },
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
-        Row(Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Dot(areaColor(p.area))
-                    Text(
-                        listOf(kindLabel(p), AREA_NAME[p.area] ?: p.area, p.tags.take(2).joinToString(" · ")).filter { it.isNotEmpty() }.joinToString("  ·  "),
-                        fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (p.isMatch(app.repo.threshold)) Text("for you", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.padding(start = 16.dp, end = 6.dp, top = 14.dp, bottom = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Dot(areaColor(p.area), 7)
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    listOf(kindLabel(p), AREA_NAME[p.area] ?: p.area).joinToString("  ·  ").uppercase(),
+                    fontSize = 10.5.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.Medium, color = Muted,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                if (mine) Text("FOR YOU", Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 8.dp, vertical = 2.dp),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 9.5.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(4.dp))
+                IconButton(onClick = { app.library.toggle(p) }, modifier = Modifier.size(32.dp)) {
+                    Icon(if (saved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (saved) "Saved" else "Save",
+                        tint = if (saved) MaterialTheme.colorScheme.primary else Muted.copy(alpha = 0.7f), modifier = Modifier.size(19.dp))
                 }
-                Text(tex(p.title), style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, lineHeight = 21.sp), fontWeight = FontWeight.SemiBold,
-                    maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text(authorsLine(p) + if (p.cites > 0) "  ·  ${p.cites} cites" else "", color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = { app.library.toggle(p) }) {
-                Icon(if (saved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (saved) "Saved" else "Save",
-                    tint = if (saved) MaterialTheme.colorScheme.primary else Muted)
+            Spacer(Modifier.height(6.dp))
+            Text(tex(p.title), Modifier.padding(end = 10.dp), fontFamily = Serif, fontSize = 17.5.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium,
+                maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                listOf(authorsLine(p), p.tags.take(2).joinToString(" · "), if (p.cites > 0) "${p.cites} cites" else "").filter { it.isNotEmpty() }.joinToString("   ·   "),
+                Modifier.padding(end = 10.dp), color = Muted, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Single-choice row of soft pills (horizontally scrollable). */
+@Composable
+fun <T> PillRow(options: List<Pair<T, String>>, selected: T, dots: Map<T, Color> = emptyMap(), onSelect: (T) -> Unit) {
+    androidx.compose.foundation.lazy.LazyRow(
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(options.size) { i ->
+            val (v, label) = options[i]
+            val on = v == selected
+            Row(
+                Modifier.clip(RoundedCornerShape(50))
+                    .background(if (on) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.surface)
+                    .clickable { onSelect(v) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                dots[v]?.let { Dot(it, 7); Spacer(Modifier.width(6.dp)) }
+                Text(label, fontSize = 13.5.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (on) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurface)
             }
         }
     }
 }
 
+/** Compact segmented control with counts. */
+@Composable
+fun <T> Segmented(options: List<Triple<T, String, Int>>, selected: T, onSelect: (T) -> Unit) {
+    Row(
+        Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(3.dp),
+    ) {
+        options.forEach { (v, label, n) ->
+            val on = v == selected
+            Row(
+                Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                    .background(if (on) MaterialTheme.colorScheme.surface else Color.Transparent)
+                    .clickable { onSelect(v) }.padding(vertical = 7.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label, fontSize = 12.5.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1,
+                    color = if (on) MaterialTheme.colorScheme.onSurface else Muted)
+                Text(" $n", fontSize = 12.sp, color = Muted, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Screen header: small kicker, serif title, optional subtitle and actions; sits right under the status bar. */
+@Composable
+fun ScreenHeader(kicker: String, title: String, subtitle: String = "", actions: @Composable () -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(kicker.uppercase(), fontSize = 11.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+            Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotEmpty()) Text(subtitle, fontSize = 12.5.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        actions()
+    }
+}
+
 fun kindLabel(p: Paper): String = when (p.kind) {
-    Kind.PUBLISHED -> p.journalRef.ifEmpty { "Published" }
-    Kind.CROSS -> "Cross-list (${p.primary})"
+    Kind.PUBLISHED -> p.pub.ifEmpty { "Published" }
+    Kind.CROSS -> "Cross-list · ${p.primary}"
     Kind.PREPRINT -> "Preprint"
 }
 

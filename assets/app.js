@@ -83,6 +83,7 @@ const jShort = (ref) => (/Phys\.?\s*Rev\.?\s*Lett/.test(ref) ? "PRL" : /Phys\.?\
 const HEP = new Set(["hep-ph", "hep-ex", "hep-lat"]);
 const kindOf = (p) => (p.pub ? "published" : !p.primary || HEP.has(p.primary) ? "preprint" : "cross");
 const KIND_LABEL = { preprint: "Preprint", cross: "Cross-list", published: "Published" };
+const KIND_PLURAL = { preprint: "preprints", cross: "cross-lists", published: "published papers" };
 const monthsBetween = (a, b) => { if (a > b) [a, b] = [b, a]; return S.months.filter((m) => m >= a && m <= b); };
 const getRange = async (a, b) => (await Promise.all(monthsBetween(a, b).map(getMonth))).flat();
 const paper = (id) => (id?.startsWith("pub:") ? S.pubById.get(id) : S.byId.get(id)) || LIB[id]?.p || S.idx.get(id);
@@ -448,14 +449,18 @@ async function renderToday(q, el) {
   const pubDay = pubAll.filter((x) => x.date === day).sort((a, b) => (b.match || 0) - (a.match || 0));
   const kind = ["preprint", "cross", "published"].includes(q.k) ? q.k : "";
   const everything = [...arx, ...pubDay];
-  const kcount = { preprint: 0, cross: 0, published: 0 }; everything.forEach((p) => kcount[kindOf(p)]++);
+  const dayK = { preprint: 0, cross: 0, published: 0 }; everything.forEach((p) => dayK[kindOf(p)]++);
   const papers = everything.filter((p) => !kind || kindOf(p) === kind);
   const fy = papers.filter(isMatch).sort((a, b) => b.match - a.match);
   const counts = {}; papers.forEach((p) => p.topics.forEach((t) => (counts[t] = (counts[t] || 0) + 1)));
-  const tab = q.a || (fy.length ? "foryou" : "all");
+  const tab = q.a || (everything.some(isMatch) ? "foryou" : "all");
   const otherN = S.stats[day.slice(0, 7)]?.other_days?.[day] || S.arch?.other_days?.[day] || 0;
-  const full = tab === "full" ? [...papers, ...(await getOther(day.slice(0, 7))).filter((p) => p.date === day && (!kind || kindOf(p) === kind))] : [];
-  const inTab = tab === "foryou" ? fy : tab === "all" ? papers : tab === "full" ? full : papers.filter((p) => p.topics.includes(tab));
+  const fullAll = tab === "full" ? [...everything, ...(await getOther(day.slice(0, 7))).filter((p) => p.date === day)] : [];
+  // kind counts follow the selected tab, so an empty combination shows 0 instead of looking broken
+  const inTabOf = (p) => (tab === "foryou" ? isMatch(p) : tab === "all" || tab === "full" ? true : p.topics.includes(tab));
+  const base = (tab === "full" ? fullAll : everything).filter(inTabOf);
+  const kcount = { preprint: 0, cross: 0, published: 0 }; base.forEach((p) => kcount[kindOf(p)]++);
+  const inTab = base.filter((p) => !kind || kindOf(p) === kind);
   const subc = {};
   if (tab === "full") inTab.forEach((p) => (subc[p.primary] = (subc[p.primary] || 0) + 1));
   else inTab.forEach((p) => (p.tags || []).forEach((t) => (subc[t] = (subc[t] || 0) + 1)));
@@ -476,7 +481,7 @@ async function renderToday(q, el) {
     <header class="head"><div class="head-row">
       <div><div class="kicker">Daily feed · hep-ph · hep-ex · hep-lat</div>
         <h1 class="h-date">${fmtDay(day)} ${day.slice(0, 4)}</h1>
-        <div class="stats"><span><b>${kcount.preprint}</b> preprints</span><span><b>${kcount.cross}</b> cross-lists</span><span><b>${kcount.published}</b> published</span><span><b>${fy.length}</b> for you</span>${citing.length ? `<span><b>${citing.length}</b> citing you</span>` : ""}</div></div>
+        <div class="stats"><span><b>${dayK.preprint}</b> preprints</span><span><b>${dayK.cross}</b> cross-lists</span><span><b>${dayK.published}</b> published</span><span><b>${fy.length}</b> for you</span>${citing.length ? `<span><b>${citing.length}</b> citing you</span>` : ""}</div></div>
       <div class="toolbar" style="margin:0">
         <button class="icon-btn" data-day="${S.days[i - 1] || ""}" ${i > 0 ? "" : "disabled"} aria-label="Previous day">${ICON.left}</button>
         <select class="input" id="daySel" aria-label="Choose day">${[...S.days].reverse().slice(0, 150).map((d) => `<option value="${d}" ${d === day ? "selected" : ""}>${d}</option>`).join("")}</select>
@@ -486,12 +491,14 @@ async function renderToday(q, el) {
     <div class="layout">
       <div>
         <div class="tabs-area" id="areaTabs">${tabBtn("foryou", "For you", fy.length)}${tabBtn("all", "All", papers.length)}${AREAS.map((k) => tabBtn(k, AREA_NAME[k], counts[k] || 0, true)).join("")}${tabBtn("full", "Full arXiv", papers.length + otherN)}</div>
-        <div class="kindbar" id="kindBar">${[["", "All", everything.length], ["preprint", "Preprints", kcount.preprint], ["cross", "Cross-lists", kcount.cross], ["published", "Published", kcount.published]]
+        <div class="kindbar" id="kindBar">${[["", "All", base.length], ["preprint", "Preprints", kcount.preprint], ["cross", "Cross-lists", kcount.cross], ["published", "Published", kcount.published]]
           .map(([k, l, n]) => `<button data-k="${k}" class="${kind === k ? "on" : ""}">${k ? `<span class="kind kind-${k}"></span>` : ""}${l}<span class="c">${n}</span></button>`).join("")}</div>
         ${tab === "full" ? `<p class="feedhead">Every hep-ph, hep-ex and hep-lat submission of the day, cross-lists included. Your suggestions stay in “For you”.</p>` : ""}
         ${Object.keys(subc).length > 1 ? `<div class="subchips">${Object.entries(subc).sort((a, b) => b[1] - a[1]).slice(0, 16).map(([t, n]) => `<span class="chip ${sub === t ? "on" : ""}" data-sub="${esc(t)}">${esc(t)} <span class="c">${n}</span></span>`).join("")}</div>` : ""}
         <div class="briefing" id="briefBox" hidden></div>
-        ${list.map((p) => paperHTML(p)).join("") || `<div class="empty">${tab === "foryou" ? "Nothing matched your profile today. Try another area." : "No papers here today."}</div>`}
+        ${list.map((p) => paperHTML(p)).join("") || `<div class="empty">${kind
+          ? `No ${KIND_PLURAL[kind]} ${tab === "foryou" ? "match your profile" : tab === "all" ? "" : "in " + esc(AREA_NAME[tab] || "Full arXiv")} on this day.${dayK[kind] ? ` <a href="#" data-goto="today?d=${day}&a=all&k=${kind}">Show all ${dayK[kind]} ${KIND_PLURAL[kind]} of the day</a>` : ""}`
+          : tab === "foryou" ? "Nothing matched your profile today. Try another area." : "No papers here today."}</div>`}
       </div>
       <aside>
         ${picks.length ? `<div class="panel"><h2>Suggested across your areas</h2>${picks.map(({ p, k }) => pickHTML(p, AREA_NAME[k], k)).join("")}</div>` : ""}

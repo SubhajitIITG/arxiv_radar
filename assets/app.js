@@ -906,8 +906,10 @@ async function renderSearch(q, el) {
 
 /* ---------------------------------------------------------------- SYNC */
 const WORKFLOW_URL = "https://github.com/SubhajitIITG/arxiv_radar/actions/workflows/update.yml";
-async function syncNow() {
-  toast("Checking for new data…");
+let lastCheck = Date.now();
+async function syncNow(quiet = false) {
+  lastCheck = Date.now();
+  if (!quiet) toast("Checking for new data…");
   const before = S.index.updated;
   try {
     const [idx, st] = await Promise.all([fetch("data/index.json", { cache: "reload" }).then((r) => r.json()), fetch("data/stats.json", { cache: "reload" }).then((r) => r.json())]);
@@ -917,11 +919,12 @@ async function syncNow() {
       S.months = [...new Set([...S.months, ...idx.months.map((m) => m.month)])].sort();
       S.days = S.months.flatMap((m) => Object.keys(S.stats[m]?.days || {})).sort();
       S.pubMonths = (idx.published || []).map((x) => x.month).sort();
-      toast("Updated to the newest data");
-      route();
+      toast("New papers loaded");
+      const y = window.scrollY; route(); if (quiet) setTimeout(() => window.scrollTo(0, y), 300);
       return;
     }
   } catch { /* offline */ }
+  if (quiet) return;
   sheet("Sync", `You already have the newest data (updated ${ago(before)}).
 
 The site updates itself 4 times a day (03:17, 09:17, 15:17, 21:17 UTC).
@@ -931,6 +934,11 @@ Owner: to fetch arXiv right now, open
 ${WORKFLOW_URL}
 and press “Run workflow” (needs your GitHub login). New papers appear here after 3–5 minutes; press Sync again then.`);
 }
+
+// automatic sync: when the app/tab comes back to the foreground (at most every 15 min) and hourly while open
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.index && Date.now() - lastCheck > 15 * 60e3) syncNow(true); });
+window.addEventListener("online", () => { if (S.index) syncNow(true); });
+setInterval(() => { if (S.index && document.visibilityState === "visible" && !$("#chat:not([hidden])")) syncNow(true); }, 60 * 60e3);
 
 /* ---------------------------------------------------------------- SETTINGS */
 let installEvt = null;

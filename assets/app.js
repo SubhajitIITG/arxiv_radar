@@ -86,6 +86,7 @@ const paper = (id) => (id?.startsWith("pub:") ? S.pubById.get(id) : S.byId.get(i
 const isMatch = (p) => (p.match || 0) >= (S.profile?.threshold ?? 1e9);
 const fmtMonth = (m) => new Date(m + "-15").toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 const fmtMon = (m) => new Date(m + "-15").toLocaleDateString("en-GB", { month: "short" });
+const fmtD = (d) => new Date(d + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const fmtDay = (d) => new Date(d + "T12:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 const addDays = (d, n) => new Date(new Date(d + "T12:00").getTime() + n * 864e5).toISOString().slice(0, 10);
 
@@ -500,18 +501,44 @@ function citeRow(c) {
     <div class="mm">${esc(c.authors.slice(0, 3).map((a) => a.split(",")[0]).join(", "))}${c.n_authors > 3 ? " et al." : ""} · ${c.date} · cites ${c.refers.map((r) => `<a href="https://arxiv.org/abs/${r}" target="_blank" rel="noopener" title="${esc(S.citing.titles[r] || "")}">${r}</a>`).join(", ")}</div></div>`;
 }
 
+/* ---------------------------------------------------------------- date range control */
+const RANGES = [["7", "1 week"], ["14", "2 weeks"], ["30", "1 month"], ["90", "3 months"], ["180", "6 months"], ["365", "1 year"], ["custom", "Custom"]];
+function readRange(q, latest, def = "14") {
+  const r = RANGES.some(([k]) => k === q.r) ? q.r : def;
+  const isDate = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x || "");
+  if (r === "custom") {
+    let from = isDate(q.from) ? q.from : addDays(latest, -29), to = isDate(q.to) ? q.to : latest;
+    if (from > to) [from, to] = [to, from];
+    return { r, from, to };
+  }
+  return { r, from: addDays(latest, -(+r - 1)), to: latest };
+}
+function rangeHTML(rg, id) {
+  return `<div class="range" id="${id}"><div class="seg">${RANGES.map(([k, l]) => `<button data-r="${k}" class="${rg.r === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    ${rg.r === "custom" ? `<span class="custom"><label class="field">From<input class="input" type="date" data-f="from" value="${rg.from}"></label><label class="field">To<input class="input" type="date" data-f="to" value="${rg.to}"></label></span>` : ""}</div>`;
+}
+function wireRange(el, id, rg, nav) {
+  $$(`#${id} [data-r]`, el).forEach((b) => (b.onclick = () => nav(b.dataset.r === "custom" ? { r: "custom", from: rg.from, to: rg.to, n: "" } : { r: b.dataset.r, from: "", to: "", n: "" })));
+  $$(`#${id} [data-f]`, el).forEach((i) => (i.onchange = () => nav({ r: "custom", from: $(`#${id} [data-f="from"]`, el).value, to: $(`#${id} [data-f="to"]`, el).value, n: "" })));
+}
+const spanDays = (a, b) => Math.round((new Date(b + "T12:00") - new Date(a + "T12:00")) / 864e5) + 1;
+const monthsOf = (a, b) => S.months.filter((m) => m >= a.slice(0, 7) && m <= b.slice(0, 7));
+
 /* ---------------------------------------------------------------- FOR YOU */
 async function renderForYou(q, el) {
   const tab = ["matches", "cited", "people"].includes(q.tab) ? q.tab : "matches";
-  const win = [7, 14, 30, 60, 120].includes(+q.win) ? +q.win : 14;
   const theme = q.theme || "";
-  const last = S.days.at(-1), since = addDays(last, -(win - 1));
-  const all = (await Promise.all(S.months.filter((m) => m >= since.slice(0, 7)).map(getMonth))).flat().filter((p) => p.date >= since);
+  const rg = readRange(q, S.days.at(-1), q.win ? String(q.win) : "14");
+  const since = rg.from, until = rg.to;
+  const lite = spanDays(since, until) > 366; // long ranges: use the yearly index
+  const all = lite
+    ? (await Promise.all([...new Set(monthsOf(since, until).map((m) => m.slice(0, 4)))].map(getYear))).flat().filter((p) => p.date >= since && p.date <= until)
+    : (await Promise.all(monthsOf(since, until).map(getMonth))).flat().filter((p) => p.date >= since && p.date <= until);
   const matches = all.filter(isMatch);
   const people = all.filter((p) => (p.watch || []).length).sort((a, b) => b.date.localeCompare(a.date));
   const cited = S.citing?.papers || [];
   const tcount = {}; matches.forEach((p) => (p.why || []).forEach((w) => (tcount[w] = (tcount[w] || 0) + 1)));
-  const nav = (o) => go("foryou", { tab, win, theme, ...o });
+  const nav = (o) => go("foryou", { tab, r: rg.r, from: rg.r === "custom" ? rg.from : "", to: rg.r === "custom" ? rg.to : "", theme, ...o });
 
   let body = "";
   if (tab === "matches") {
@@ -519,14 +546,14 @@ async function renderForYou(q, el) {
     const n = +q.n || PAGE;
     body = `<div class="chips" style="margin:.4rem 0 .4rem">${(S.profile?.clusters || []).filter((c) => tcount[c]).sort((a, b) => tcount[b] - tcount[a])
       .map((c) => `<span class="chip ${theme === c ? "on" : ""}" data-theme="${esc(c)}" title="${esc(c)}">${esc(THEME_SHORT(c))} <span class="c">${tcount[c]}</span></span>`).join("")}</div>` +
-      (list.slice(0, n).map((p) => paperHTML(p)).join("") || `<div class="empty">Nothing matched in this window.</div>`) +
+      (list.slice(0, n).map((p) => (p.lite ? briefHTML(p) : paperHTML(p))).join("") || `<div class="empty">Nothing matched in this period.</div>`) +
       (list.length > n ? `<div class="pager"><button class="btn" id="more">Show more · ${list.length - n} left</button></div>` : "");
   } else if (tab === "cited") {
     body = `<p class="lede small" style="margin:.6rem 0">Papers since ${S.citing?.since || "—"} that cite your group's ${S.citing?.n_tracked || ""} papers on INSPIRE. Self-citations are marked.</p>` +
       (cited.map(citeRow).join("") || `<div class="empty">No new citations in this period.</div>`);
   } else {
     body = `<p class="lede small" style="margin:.6rem 0">New papers by people in <code>WATCH_AUTHORS</code> (scripts/my_profile.py).</p>` +
-      (people.map((p) => paperHTML(p)).join("") || `<div class="empty">No papers from people you follow in this window.</div>`);
+      (people.slice(0, 60).map((p) => (p.lite ? briefHTML(p) : paperHTML(p))).join("") || `<div class="empty">${lite ? "Followed authors are tracked for ranges up to one year." : "No papers from people you follow in this period."}</div>`);
   }
   el.innerHTML = `<header class="head"><div class="kicker">Your radar</div><h1 class="h-page">For you</h1>
       <p class="lede">Papers matched to the research themes from your statement and INSPIRE record.</p></header>
@@ -535,11 +562,12 @@ async function renderForYou(q, el) {
       <button data-t="cited" class="${tab === "cited" ? "on" : ""}">Cited you<span class="c">${cited.filter((c) => !c.self).length}</span></button>
       <button data-t="people" class="${tab === "people" ? "on" : ""}">People<span class="c">${people.length}</span></button></div>
       <span class="grow"></span>
-      ${tab === "cited" ? "" : `<select class="input" id="fyWin" aria-label="Time window">${[7, 14, 30, 60, 120].map((w) => `<option value="${w}" ${w === win ? "selected" : ""}>Last ${w} days</option>`).join("")}</select>`}
-    </div>${body}`;
+    </div>
+    ${tab === "cited" ? "" : `${rangeHTML(rg, "fyRange")}<p class="feedhead">${fmtD(since)} – ${fmtD(until)}${lite ? " · long range: compact list, open a paper for details" : ""}</p>`}
+    ${body}`;
   typeset(el);
-  $$("#fyTabs button", el).forEach((b) => (b.onclick = () => go("foryou", { tab: b.dataset.t, win })));
-  if ($("#fyWin", el)) $("#fyWin", el).onchange = (e) => nav({ win: e.target.value });
+  $$("#fyTabs button", el).forEach((b) => (b.onclick = () => nav({ tab: b.dataset.t, theme: "", n: "" })));
+  wireRange(el, "fyRange", rg, nav);
   $$("[data-theme]", el).forEach((c) => (c.onclick = () => nav({ theme: theme === c.dataset.theme ? "" : c.dataset.theme })));
   if ($("#more", el)) $("#more", el).onclick = () => nav({ n: (+q.n || PAGE) + PAGE });
 }
@@ -548,14 +576,17 @@ async function renderForYou(q, el) {
 async function renderPublished(q, el) {
   const J = ["PRL", "PRD", "JHEP", "EPJC", "PLB"];
   const j = J.includes(q.j) ? q.j : "";
-  const win = [7, 14, 30, 90].includes(+q.win) ? +q.win : 14;
   const mine = q.mine === "1";
   if (!S.pubMonths.length) { el.innerHTML = `<header class="head"><h1 class="h-page">Published</h1></header><div class="empty">No journal data yet. It arrives with the next daily update.</div>`; return; }
   const lastM = S.pubMonths.at(-1);
-  const all = (await Promise.all(S.pubMonths.map(getPub))).flat();
-  const latest = all.reduce((m, x) => (x.date > m ? x.date : m), "");
-  const since = addDays(latest || new Date().toISOString().slice(0, 10), -(win - 1));
-  const inWin = all.filter((x) => x.date >= since);
+  const pubIdx = S.index.published || [];
+  const latestM = S.pubMonths.at(-1);
+  const recent = await getPub(latestM);
+  const latest = recent.reduce((m, x) => (x.date > m ? x.date : m), "") || new Date().toISOString().slice(0, 10);
+  const rg = readRange(q, latest, q.win ? String(q.win) : "14");
+  const since = rg.from, until = rg.to;
+  const all = (await Promise.all(S.pubMonths.filter((m) => m >= since.slice(0, 7) && m <= until.slice(0, 7)).map(getPub))).flat();
+  const inWin = all.filter((x) => x.date >= since && x.date <= until);
   const cnt = { "": inWin.length }; inWin.forEach((x) => (cnt[x.pub] = (cnt[x.pub] || 0) + 1));
   const list = inWin.filter((x) => (!j || x.pub === j) && (!mine || isMatch(x))).sort((a, b) => b.date.localeCompare(a.date) || (b.match || 0) - (a.match || 0));
   const n = +q.n || PAGE;
@@ -564,18 +595,19 @@ async function renderPublished(q, el) {
     if (p.date !== lastDate) { body += `<div class="daygroup">${fmtDay(p.date)}</div>`; lastDate = p.date; }
     body += paperHTML(p);
   }
-  const nav = (o) => go("published", { j, win, mine: mine ? "1" : "", ...o });
+  const nav = (o) => go("published", { j, r: rg.r, from: rg.r === "custom" ? rg.from : "", to: rg.r === "custom" ? rg.to : "", mine: mine ? "1" : "", ...o });
   el.innerHTML = `<header class="head"><div class="kicker">Journals · ${esc(lastM)}</div><h1 class="h-page">Published</h1>
       <p class="lede">New papers in your areas from Phys. Rev. Lett., Phys. Rev. D, JHEP, Eur. Phys. J. C and Phys. Lett. B, checked daily against what each journal published, plus arXiv papers that gained one of these journal references.</p></header>
     <div class="toolbar"><div class="seg" id="jSeg">${["", ...J].map((k) => `<button data-j="${k}" class="${j === k ? "on" : ""}">${k || "All"}<span class="c">${cnt[k] || 0}</span></button>`).join("")}</div>
-      <span class="grow"></span><span class="chip ${mine ? "on" : ""}" id="pMine">For you only</span>
-      <select class="input" id="pWin" aria-label="Time window">${[7, 14, 30, 90].map((w) => `<option value="${w}" ${w === win ? "selected" : ""}>Last ${w} days</option>`).join("")}</select></div>
+      <span class="grow"></span><span class="chip ${mine ? "on" : ""}" id="pMine">For you only</span></div>
+    ${rangeHTML(rg, "pRange")}
+    <p class="feedhead">${fmtD(since)} – ${fmtD(until)}${S.pubMonths.length && since.slice(0, 7) < S.pubMonths[0] ? ` · journal tracking starts ${fmtMonth(S.pubMonths[0])}` : ""}</p>
     ${body || `<div class="empty">Nothing in this window.</div>`}
     ${list.length > n ? `<div class="pager"><button class="btn" id="pMore">Show more · ${list.length - n} left</button></div>` : ""}`;
   typeset(el);
   $$("#jSeg button", el).forEach((b) => (b.onclick = () => nav({ j: b.dataset.j })));
   $("#pMine", el).onclick = () => nav({ mine: mine ? "" : "1" });
-  $("#pWin", el).onchange = (e) => nav({ win: e.target.value });
+  wireRange(el, "pRange", rg, nav);
   if ($("#pMore", el)) $("#pMore", el).onclick = () => nav({ n: n + PAGE });
 }
 

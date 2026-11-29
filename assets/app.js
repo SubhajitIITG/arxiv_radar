@@ -162,7 +162,7 @@ function aiHTML(id) {
     ${a.key_points?.length ? `<ul>${a.key_points.map((k) => `<li>${hl(k, a.highlights)}</li>`).join("")}</ul>` : ""}
     ${a.methods?.length ? `<div class="row"><b>Methods</b>${esc(a.methods.join(" · "))}</div>` : ""}
     ${a.relevance ? `<div class="row"><b>For you</b>${esc(a.relevance)}</div>` : ""}
-    <div class="foot"><span>Claude · ${a.deep ? "read the full paper" : "from the abstract"}</span>
+    <div class="foot"><span>${esc(a.by || "Claude")} · ${a.deep ? "read the full paper" : "from the abstract"}</span>
       ${a.deep || id.startsWith("pub:doi") ? "" : `<button data-act="deep">Read full paper</button>`}<button data-act="ai-hide">Hide</button></div></div>`;
 }
 function noteViewHTML(id) {
@@ -310,12 +310,12 @@ async function openBib(p) {
 let SDK = null;
 async function claude() {
   const key = lsGet("ar-key", "");
-  if (!key) { const e = new Error("Add your Claude API key in Settings to use the AI assistant."); e.nokey = true; throw e; }
+  if (!key) { const e = new Error("Add your API key in Settings to use the AI assistant."); e.nokey = true; throw e; }
   if (!SDK) SDK = (await import(SDK_URL)).default;
   return new SDK({ apiKey: key, dangerouslyAllowBrowser: true });
 }
 function aiError(err) {
-  if (err.nokey) return err.message;
+  if (err.nokey || err.gemini) return err.message;
   if (SDK && err instanceof SDK.AuthenticationError) return "Your API key was rejected. Check it in Settings.";
   if (SDK && err instanceof SDK.PermissionDeniedError) return "This API key isn't allowed to use this model.";
   if (SDK && err instanceof SDK.RateLimitError) return "Rate limited by the API. Try again in a minute.";
@@ -323,7 +323,72 @@ function aiError(err) {
   if (SDK && err instanceof SDK.APIError) return `API error ${err.status ?? ""}: ${err.message}`;
   return err.message || String(err);
 }
-async function ask({ system, user, schema, effort = "low", fetchUrls = false }) {
+/* ---- provider choice: Claude (own Anthropic key) or Gemini (free Google AI Studio key) ---- */
+const provider = () => (lsGet("ar-provider", "claude") === "gemini" ? "gemini" : "claude");
+const aiReady = () => !!lsGet(provider() === "gemini" ? "ar-gkey" : "ar-key", "");
+const aiName = () => (provider() === "gemini" ? "Gemini" : "Claude");
+const GEMINI = "https://generativelanguage.googleapis.com/v1beta/";
+function gErr(status, msg) {
+  const e = new Error(status === 400 && /API key/i.test(msg || "") ? "Your Gemini key was rejected. Check it in Settings."
+    : status === 403 ? "This Gemini key isn't allowed to use the model (" + (msg || "403") + ")."
+    : status === 429 ? "Gemini free-tier limit reached. Wait a minute and try again."
+    : `Gemini error ${status}: ${msg || "unknown"}`);
+  e.gemini = true; return e;
+}
+async function geminiModels(key) {
+  const r = await fetch(GEMINI + "models?pageSize=200", { headers: { "x-goog-api-key": key } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw gErr(r.status, d.error?.message);
+  return (d.models || []).filter((m) => (m.supportedGenerationMethods || []).includes("generateContent")).map((m) => m.name.replace(/^models\//, ""));
+}
+async function geminiModel() {
+  let m = lsGet("ar-gmodel", "");
+  if (m) return m;
+  const key = lsGet("ar-gkey", "");
+  const ms = await geminiModels(key);
+  const ver = (n) => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
+  const flash = ms.filter((n) => /^gemini-[\d.]+-flash$/.test(n) || /^gemini-[\d.]+-flash-\d{3}$/.test(n) || /^gemini-flash-latest$/.test(n));
+  flash.sort((a, b) => ver(b) - ver(a) || a.length - b.length);
+  m = flash[0] || ms.find((n) => /flash/.test(n) && !/lite|image|tts|live|audio/.test(n)) || "gemini-2.5-flash";
+  lsSet("ar-gmodel", m);
+  return m;
+}
+async function gemini(body) {
+  const key = lsGet("ar-gkey", "");
+  if (!key) { const e = new Error("Add your Gemini key in Settings to use the AI assistant."); e.nokey = true; throw e; }
+  const model = await geminiModel();
+  const r = await fetch(`${GEMINI}models/${model}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { if (r.status === 404) lsSet("ar-gmodel", ""); throw gErr(r.status, d.error?.message); }
+  const c = d.candidates?.[0];
+  if (!c) throw new Error(d.promptFeedback?.blockReason ? "Gemini blocked this request." : "No answer from Gemini.");
+  return c;
+}
+// Gemini's response schema is an OpenAPI subset: no additionalProperties, upper-case types
+function gSchema(x) {
+  if (Array.isArray(x)) return x.map(gSchema);
+  if (x && typeof x === "object") { const o = {}; for (const [k, v] of Object.entries(x)) { if (k === "additionalProperties" || k === "strict") continue; o[k] = k === "type" ? String(v).toUpperCase() : gSchema(v); } return o; }
+  return x;
+}
+function parseJSONLoose(t) {
+  try { return JSON.parse(t); } catch { /* fall through */ }
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a >= 0 && b > a) return JSON.parse(t.slice(a, b + 1));
+  throw new Error("Could not read the AI answer. Try again.");
+}
+async function geminiAsk({ system, user, schema, fetchUrls }) {
+  const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: user }] }] };
+  if (fetchUrls) { // URL context tool cannot be combined with a response schema
+    body.tools = [{ url_context: {} }];
+    body.contents[0].parts[0].text += `\n\nAnswer with only a JSON object with these keys: ${Object.keys(schema.properties).join(", ")} (${JSON.stringify(gSchema(schema).properties)}).`;
+  } else body.generationConfig = { responseMimeType: "application/json", responseSchema: gSchema(schema) };
+  const c = await gemini(body);
+  return parseJSONLoose((c.content?.parts || []).map((p) => p.text || "").join(""));
+}
+async function ask(opts) {
+  return provider() === "gemini" ? geminiAsk(opts) : claudeAsk(opts);
+}
+async function claudeAsk({ system, user, schema, effort = "low", fetchUrls = false }) {
   const c = await claude();
   const messages = [{ role: "user", content: user }];
   for (let turn = 0; turn < 4; turn++) {
@@ -374,7 +439,7 @@ async function summarise(card, p, deep) {
       (p.comment ? `\nComment: ${p.comment}` : "") +
       (deep ? `\n\nRead the paper itself before answering: fetch https://arxiv.org/html/${a} (or https://arxiv.org/abs/${a} if the HTML version is missing). Base key_points on the body of the paper.` : "");
     const out = await ask({ system: systemPrompt(), user, schema: SUMMARY_SCHEMA, effort: deep ? "medium" : "low", fetchUrls: deep });
-    AI[key] = { ...out, deep, at: Date.now() }; saveAI();
+    AI[key] = { ...out, deep, by: aiName(), at: Date.now() }; saveAI();
     const nu = htmlEl(aiHTML(key)); box.replaceWith(nu); typeset(nu);
   } catch (err) {
     box.className = "ai-box err"; box.innerHTML = esc(aiError(err)) + (err.nokey ? ` <a href="#settings">Open Settings</a>` : "");
@@ -395,7 +460,7 @@ async function briefMe(day, papers, box) {
     const list = papers.slice(0, 60).map((p) => `[${p.id}] ${p.title} | tags: ${(p.tags || []).join(", ")} | match ${p.match || 0}\n  Aim: ${p.summary.aim}\n  Result: ${p.summary.result}`).join("\n");
     const out = await ask({ system: systemPrompt(), effort: "low", schema: BRIEF_SCHEMA,
       user: `Give me a morning briefing for the arXiv papers submitted on ${day}. Favour papers that match my research.\n\n${list}` });
-    AI["brief:" + day] = out; saveAI();
+    AI["brief:" + day] = { ...out, by: aiName() }; saveAI();
     renderBriefing(box, day);
   } catch (err) {
     box.innerHTML = `<span style="color:var(--bad)">${esc(aiError(err))}</span>${err.nokey ? ` <a href="#settings">Open Settings</a>` : ""}`;
@@ -405,7 +470,7 @@ function renderBriefing(box, day) {
   const b = AI["brief:" + day];
   if (!b) return;
   box.hidden = false;
-  box.innerHTML = `<div class="bh"><span class="kicker">Morning briefing · Claude</span><button class="act" data-rebrief>Refresh</button></div>
+  box.innerHTML = `<div class="bh"><span class="kicker">Morning briefing · ${esc(b.by || "Claude")}</span><button class="act" data-rebrief>Refresh</button></div>
     <p>${esc(b.overview)}</p>
     <ol>${b.picks.map((x) => { const p = paper(x.id); return p ? `<li><a href="#" data-jump="${x.id}">${esc(p.title)}</a> — ${esc(x.why)}</li>` : ""; }).join("")}</ol>`;
   typeset(box);
@@ -944,15 +1009,20 @@ setInterval(() => { if (S.index && document.visibilityState === "visible" && !$(
 let installEvt = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; if (location.hash.startsWith("#settings")) route(); });
 function renderSettings(q, el) {
-  const key = lsGet("ar-key", "");
+  const prov = provider();
+  const keyName = prov === "gemini" ? "ar-gkey" : "ar-key";
+  const key = lsGet(keyName, "");
   const theme = lsGet("ar-theme", "system");
   el.innerHTML = `<header class="head"><div class="kicker">Preferences</div><h1 class="h-page">Settings</h1></header>
     <div class="set"><h3>AI assistant</h3>
-      <p><b>Without an API key:</b> every paper has an <b>Ask Claude</b> button, and Ask Radar has <b>Ask in Claude.ai</b>. These open claude.ai with the paper or your question already filled in, so they work with any Claude account, free or paid.</p>
-      <p>Summarise, Brief me, Trends insights and Ask Radar use Claude (${MODEL}) with your own Anthropic API key. The key is stored only in this browser and sent only to api.anthropic.com. A summary from the abstract costs about $0.02, a morning briefing about $0.05–0.10, and reading a full paper about $0.10–0.30. Get a key at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>.</p>
-      <div class="row"><input class="input" id="keyIn" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(key)}"><button class="btn primary" id="keySave">Save</button>${key ? `<button class="btn" id="keyTest">Test</button><button class="btn" id="keyClear">Remove</button>` : ""}</div>
-      <span class="muted small" id="keyMsg">${key ? "Key saved on this device." : "No key yet."}</span></div>
-    <div class="set"><h3>Automatic insights</h3><p>When a key is saved, Claude analyses each month on the Trends page the first time you open it (about $0.05–0.15 per month, saved afterwards). Ask Radar (the button at the bottom right) answers questions using your papers and the web.</p>
+      <p>Choose which AI powers Summarise, Brief me, Trends insights and the Ask Radar chat. Keys are stored only in this browser and sent only to that provider.</p>
+      <div class="row"><div class="seg" id="provSeg"><button data-p="gemini" class="${prov === "gemini" ? "on" : ""}">Gemini (free)</button><button data-p="claude" class="${prov === "claude" ? "on" : ""}">Claude</button></div></div>
+      ${prov === "gemini" ? `<p><b>Gemini:</b> free key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (starts with <code>AIza</code>). Free tier: no cost, rate-limited; Google may use free-tier prompts to improve its models (only public arXiv data is sent). The model is picked automatically${lsGet("ar-gmodel", "") ? ` – now <code>${esc(lsGet("ar-gmodel", ""))}</code>` : ""}.</p>`
+        : `<p><b>Claude</b> (${MODEL}) with your Anthropic API key from <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>: about $0.02 per summary, $0.05–0.10 per briefing, $0.10–0.30 per full-paper read.</p>`}
+      <div class="row"><input class="input" id="keyIn" type="password" autocomplete="off" placeholder="${prov === "gemini" ? "AIza…" : "sk-ant-…"}" value="${esc(key)}"><button class="btn primary" id="keySave">Save</button>${key ? `<button class="btn" id="keyTest">Test</button><button class="btn" id="keyClear">Remove</button>` : ""}</div>
+      <span class="muted small" id="keyMsg">${key ? `${prov === "gemini" ? "Gemini" : "Claude"} key saved on this device.` : "No key yet."}</span>
+      <p class="muted small">Without any key, every paper still has an <b>Ask Claude</b> button that opens claude.ai with the paper filled in (any Claude account, free or paid).</p></div>
+    <div class="set"><h3>Automatic insights</h3><p>When a key is saved, the AI analyses each month on the Trends page the first time you open it (about $0.05–0.15 per month, saved afterwards). Ask Radar (the button at the bottom right) answers questions using your papers and the web.</p>
       <div class="row"><div class="seg" id="autoSeg"><button data-v="1" class="${lsGet("ar-auto", true) ? "on" : ""}">On</button><button data-v="0" class="${lsGet("ar-auto", true) ? "" : "on"}">Off</button></div></div></div>
     <div class="set"><h3>Appearance</h3><div class="row"><div class="seg" id="themeSeg">${["system", "light", "dark"].map((t) => `<button data-t="${t}" class="${theme === t ? "on" : ""}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</div></div></div>
     <div class="set"><h3>Install as an app</h3>
@@ -964,12 +1034,22 @@ function renderSettings(q, el) {
       <div class="row"><button class="btn" id="bk">Backup</button><button class="btn" id="rs">Restore</button></div></div>
     <div class="set"><h3>About</h3><p>Every morning a GitHub Action fetches new hep-ph, hep-ex and hep-lat papers from arXiv, sorts them, matches them to your profile (<code>scripts/my_profile.py</code>) and refreshes INSPIRE citations. Data last updated ${esc(S.index.updated)}.</p>
       <p>Maintained by <a href="https://sites.google.com/view/subhajitkala" target="_blank" rel="noopener">Subhajit Kala</a> · <a href="https://inspirehep.net/authors/2704894" target="_blank" rel="noopener">INSPIRE</a> · <a href="https://github.com/SubhajitIITG/arxiv_radar" target="_blank" rel="noopener">source</a></p></div>`;
-  $("#keySave", el).onclick = () => { const v = $("#keyIn", el).value.trim(); lsSet("ar-key", v); toast(v ? "Key saved" : "Key removed"); route(); };
-  if ($("#keyClear", el)) $("#keyClear", el).onclick = () => { localStorage.removeItem("ar-key"); toast("Key removed"); route(); };
+  $$("#provSeg [data-p]", el).forEach((b) => (b.onclick = () => { lsSet("ar-provider", b.dataset.p); route(); }));
+  $("#keySave", el).onclick = () => {
+    const v = $("#keyIn", el).value.trim(); lsSet(keyName, v); if (prov === "gemini") lsSet("ar-gmodel", "");
+    toast(v ? "Key saved" : "Key removed"); route();
+  };
+  if ($("#keyClear", el)) $("#keyClear", el).onclick = () => { localStorage.removeItem(keyName); toast("Key removed"); route(); };
   if ($("#keyTest", el)) $("#keyTest", el).onclick = async () => {
     $("#keyMsg", el).textContent = "Testing…";
-    try { const c = await claude(); await c.models.retrieve(MODEL); $("#keyMsg", el).textContent = "Key works."; }
-    catch (err) { $("#keyMsg", el).textContent = aiError(err); }
+    try {
+      if (prov === "gemini") {
+        lsSet("ar-gmodel", "");
+        const m = await geminiModel();
+        const c = await gemini({ contents: [{ role: "user", parts: [{ text: "Reply with the single word: ok" }] }] });
+        $("#keyMsg", el).textContent = `Key works · model ${m} · replied “${(c.content?.parts || []).map((p) => p.text || "").join("").trim().slice(0, 20)}”`;
+      } else { const c = await claude(); await c.models.retrieve(MODEL); $("#keyMsg", el).textContent = "Key works."; }
+    } catch (err) { $("#keyMsg", el).textContent = aiError(err); }
   };
   $$("#autoSeg button", el).forEach((b) => (b.onclick = () => { lsSet("ar-auto", b.dataset.v === "1"); route(); }));
   $$("#themeSeg button", el).forEach((b) => (b.onclick = () => { lsSet("ar-theme", b.dataset.t); applyTheme(); route(); }));

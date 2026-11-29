@@ -39,6 +39,7 @@ const RADAR_TOOLS = [
 const mini = (p) => ({ id: aid(p) || p.doi, date: p.date, title: p.title, area: p.topics?.[0], tags: p.tags, match: p.match || 0, ...(p.cites ? { citations: p.cites } : {}),
   aim: p.summary?.aim?.slice(0, 260), result: p.summary?.result?.slice(0, 260), ...(p.pub ? { journal: p.jref } : {}) });
 async function runTool(name, input) {
+  input = { query: "", area: "any", from_month: "", to_month: "", experimental_only: false, include_outside_areas: false, sort_by_citations: false, limit: 10, month: "", ...(input || {}) };
   if (name === "search_papers") {
     const to = S.months.includes(input.to_month) ? input.to_month : S.months.at(-1);
     const from = S.months.includes(input.from_month) ? input.from_month : S.months[Math.max(0, S.months.indexOf(to) - 1)];
@@ -111,6 +112,34 @@ async function askWithTools(messages, { effort = "medium", onTool } = {}) {
   throw new Error("Too many steps. Try a narrower question.");
 }
 
+/* ---------------------------------------------------------------- Gemini chat loop (function calling) */
+const G_TOOLS = [{ functionDeclarations: RADAR_TOOLS.map((t) => ({ name: t.name, description: t.description, parameters: gSchema(t.input_schema) })) }];
+async function geminiChat(history, { onTool } = {}) {
+  const system = systemPrompt() + ` Today is ${S.days.at(-1)} (latest arXiv day in the database). ` +
+    "You are the user's research companion inside the Flavor Radar app. Use search_papers / get_paper / monthly_trends for anything about recent papers instead of relying on memory. " +
+    "Cite papers by arXiv id in square brackets, e.g. [2611.12345]. Be concrete and brief; say when the data is thin.";
+  for (let step = 0; step < 10; step++) {
+    const c = await gemini({ systemInstruction: { parts: [{ text: system }] }, contents: history, tools: G_TOOLS });
+    const content = c.content || { role: "model", parts: [] };
+    content.role = "model";
+    history.push(content);
+    const calls = (content.parts || []).filter((p) => p.functionCall);
+    if (calls.length) {
+      const parts = [];
+      for (const p of calls) {
+        onTool?.(p.functionCall.name);
+        let res;
+        try { res = await runTool(p.functionCall.name, p.functionCall.args || {}); } catch (e) { res = { error: String(e.message || e) }; }
+        parts.push({ functionResponse: { name: p.functionCall.name, response: { result: res } } });
+      }
+      history.push({ role: "user", parts });
+      continue;
+    }
+    return (content.parts || []).map((p) => p.text || "").join("");
+  }
+  throw new Error("Too many steps. Try a narrower question.");
+}
+
 /* ---------------------------------------------------------------- markdown-lite */
 function md(text) {
   const lines = esc(text).split("\n");
@@ -135,7 +164,8 @@ function md(text) {
 }
 
 /* ---------------------------------------------------------------- chat UI */
-let CHAT = lsGet("ar-chat", []); // full API message history (content blocks kept unchanged)
+let CHAT = lsGet("ar-chat", []); // Claude API message history (content blocks kept unchanged)
+let GCHAT = lsGet("ar-chat-g", []); // Gemini history (contents with parts)
 const STARTERS = [
   "What did I miss this week that is close to my work?",
   "Any new experimental results (LHCb, Belle II, BESIII, NA62) relevant to me?",
@@ -146,7 +176,15 @@ const STARTERS = [
 function renderChat() {
   const log = $("#chatLog");
   const items = [];
-  for (const m of CHAT) {
+  if (provider() === "gemini") {
+    for (const m of GCHAT) {
+      const text = (m.parts || []).map((p) => p.text || "").join("\n");
+      const tools = (m.parts || []).filter((p) => p.functionCall).map((p) => p.functionCall.name.replace("_", " "));
+      if (m.role === "user" && text.trim()) items.push(`<div class="msg u">${esc(text)}</div>`);
+      if (m.role === "model" && (text.trim() || tools.length)) items.push(`<div class="msg a">${tools.length ? `<div class="tools">used: ${esc([...new Set(tools)].join(", "))}</div>` : ""}${md(text)}</div>`);
+    }
+  }
+  for (const m of provider() === "gemini" ? [] : CHAT) {
     if (m.role === "user" && typeof m.content === "string") items.push(`<div class="msg u">${esc(m.content)}</div>`);
     if (m.role === "assistant") {
       const text = m.content.filter((b) => b.type === "text").map((b) => b.text).join("\n");
@@ -154,7 +192,7 @@ function renderChat() {
       if (text.trim() || tools.length) items.push(`<div class="msg a">${tools.length ? `<div class="tools">used: ${esc([...new Set(tools)].join(", "))}</div>` : ""}${md(text)}</div>`);
     }
   }
-  const hasKey = !!lsGet("ar-key", "");
+  const hasKey = aiReady();
   log.innerHTML = items.join("") || `<div class="msg a"><p>Ask me anything about recent hep-ph, hep-ex and hep-lat work. I can search the Radar database, read papers and look things up on the web.</p>
     ${hasKey ? "" : `<p class="muted small">No API key on this device: your question opens in <b>claude.ai</b> with the relevant papers attached. That works with any Claude account, free or paid.</p>`}</div>
     <div class="starters">${STARTERS.map((s) => `<button data-starter="${esc(s)}">${esc(s)}</button>`).join("")}</div>`;
@@ -174,7 +212,7 @@ async function claudeHandoff(text, win) {
 }
 async function sendChat(text) {
   if (!text.trim()) return;
-  if (!lsGet("ar-key", "")) {
+  if (!aiReady()) {
     const win = window.open("", "_blank"); // open now, inside the click, so pop-up blockers allow it
     if (win) { win.opener = null; win.document.title = "Opening Claude…"; }
     const log = $("#chatLog");
@@ -183,6 +221,7 @@ async function sendChat(text) {
     claudeHandoff(text, win);
     return;
   }
+  if (provider() === "gemini") return sendGemini(text.trim());
   CHAT.push({ role: "user", content: text.trim() });
   renderChat();
   const log = $("#chatLog");
@@ -210,9 +249,33 @@ async function sendChat(text) {
   $("#chatSend").disabled = false;
   renderChat();
 }
+async function sendGemini(text) {
+  GCHAT.push({ role: "user", parts: [{ text }] });
+  renderChat();
+  const log = $("#chatLog");
+  const status = htmlEl(`<div class="msg a"><span class="pulse"></span><span class="muted" data-s>Thinking…</span></div>`);
+  log.appendChild(status); log.scrollTop = log.scrollHeight;
+  $("#chatSend").disabled = true;
+  try {
+    let start = Math.max(0, GCHAT.length - 30);
+    while (start > 0 && !(GCHAT[start].role === "user" && (GCHAT[start].parts || []).some((p) => p.text))) start--;
+    const work = GCHAT.slice(start), n0 = work.length;
+    await geminiChat(work, { onTool: (n) => { const s = $("[data-s]", status); if (s) s.textContent = n === "search_papers" ? "Searching papers…" : n === "get_paper" ? "Reading a paper…" : "Checking trends…"; } });
+    GCHAT = GCHAT.slice(0, GCHAT.length - n0).concat(work).slice(-60);
+    while (GCHAT.length && !(GCHAT[0].role === "user" && (GCHAT[0].parts || []).some((p) => p.text))) GCHAT.shift();
+    if (!lsSet("ar-chat-g", GCHAT)) { GCHAT = GCHAT.slice(-10); lsSet("ar-chat-g", GCHAT); }
+  } catch (err) {
+    status.outerHTML = `<div class="msg a err">${esc(aiError(err))}${err.nokey ? ' <a href="#settings">Open Settings</a>' : ""}</div>`;
+    GCHAT.pop(); lsSet("ar-chat-g", GCHAT);
+    $("#chatSend").disabled = false;
+    return;
+  }
+  $("#chatSend").disabled = false;
+  renderChat();
+}
 $("#askFab").onclick = () => { $("#chat").hidden = false; $("#askFab").hidden = true; renderChat(); $("#chatIn").focus(); };
 $("#chatClose").onclick = () => { $("#chat").hidden = true; $("#askFab").hidden = false; };
-$("#chatClear").onclick = () => { CHAT = []; lsSet("ar-chat", CHAT); renderChat(); };
+$("#chatClear").onclick = () => { CHAT = []; GCHAT = []; lsSet("ar-chat", CHAT); lsSet("ar-chat-g", GCHAT); renderChat(); };
 $("#chatForm").onsubmit = (e) => { e.preventDefault(); const v = $("#chatIn").value; $("#chatIn").value = ""; sendChat(v); };
 $("#chatIn").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#chatForm").requestSubmit(); } };
 $("#chatLog").onclick = (e) => { const s = e.target.closest("[data-starter]"); if (s) sendChat(s.dataset.starter); };
@@ -231,7 +294,7 @@ const INSIGHT_SCHEMA = {
 async function runInsights(m, box, force = false) {
   const key = "insight:" + m;
   if (AI[key] && !force) return showInsights(m, box);
-  box.innerHTML = `<span class="pulse"></span><span class="muted">Claude is reading ${fmtMonth(m)}…</span>`;
+  box.innerHTML = `<span class="pulse"></span><span class="muted">${aiName()} is reading ${fmtMonth(m)}…</span>`;
   try {
     const ps = await getMonth(m);
     const exp = ps.filter((p) => p.primary === "hep-ex").sort((a, b) => (b.match || 0) - (a.match || 0)).slice(0, 40);
@@ -240,7 +303,7 @@ async function runInsights(m, box, force = false) {
     const user = `Monthly research briefing for ${m}.\n\nSTATISTICS (JSON):\n${JSON.stringify(trendDigest(m))}\n\nEXPERIMENTAL PAPERS:\n${exp.map(line).join("\n")}\n\nBEST-MATCHING THEORY PAPERS:\n${top.map(line).join("\n")}\n\n` +
       "Tell me where people are moving, which experimental results I may have missed, and concrete openings close to my work. Use only ids from the lists.";
     const out = await ask({ system: systemPrompt(), user, schema: INSIGHT_SCHEMA, effort: "medium" });
-    AI[key] = { ...out, at: Date.now() }; saveAI();
+    AI[key] = { ...out, by: aiName(), at: Date.now() }; saveAI();
     showInsights(m, box);
   } catch (err) {
     box.innerHTML = `<span style="color:var(--bad)">${esc(aiError(err))}</span>${err.nokey ? ' <a href="#settings">Open Settings</a>' : ""}`;
@@ -249,7 +312,7 @@ async function runInsights(m, box, force = false) {
 function showInsights(m, box) {
   const x = AI["insight:" + m];
   const link = (id) => { const p = paper(id); return `<a href="https://arxiv.org/abs/${esc(id)}" target="_blank" rel="noopener">${esc(p ? p.title : id)}</a>`; };
-  box.innerHTML = `<div class="ih"><span class="kicker">AI insights · Claude</span><span class="grow"></span><button class="act" data-reinsight>Refresh</button><button class="act" data-askmore>Discuss in chat</button></div>
+  box.innerHTML = `<div class="ih"><span class="kicker">AI insights · ${esc(x.by || "Claude")}</span><span class="grow"></span><button class="act" data-reinsight>Refresh</button><button class="act" data-askmore>Discuss in chat</button></div>
     <h3>${esc(x.headline)}</h3>
     <h4>Where people are moving</h4><ul>${x.shifts.map((s) => `<li><b>${esc(s.topic)}</b> · ${esc(s.note)}</li>`).join("")}</ul>
     ${x.experiments.length ? `<h4>Experimental results you may have missed</h4><ul>${x.experiments.map((e) => `<li>${link(e.id)} · ${esc(e.why)}</li>`).join("")}</ul>` : ""}
@@ -263,10 +326,10 @@ VIEWS.trends = (q, el) => {
   const m = S.months.includes(q.m) ? q.m : S.months.at(-1);
   const box = htmlEl(`<div class="insights" id="insights"></div>`);
   $(".head", el).after(box);
-  const hasKey = !!lsGet("ar-key", "");
+  const hasKey = aiReady();
   if (AI["insight:" + m]) showInsights(m, box);
   else if (hasKey && lsGet("ar-auto", true)) runInsights(m, box);
-  else box.innerHTML = `<div class="ih"><span class="kicker">AI insights</span></div><p class="muted small" style="margin:0">${hasKey ? "" : 'Add your Claude API key in <a href="#settings">Settings</a> and '}Claude will tell you where people are moving, which experimental results you may have missed, and openings close to your work.</p>
+  else box.innerHTML = `<div class="ih"><span class="kicker">AI insights</span></div><p class="muted small" style="margin:0">${hasKey ? "" : 'Add a free Gemini key or a Claude key in <a href="#settings">Settings</a> and '}the AI will tell you where people are moving, which experimental results you may have missed, and openings close to your work.</p>
     ${hasKey ? `<div class="toolbar" style="margin-bottom:0"><button class="btn accent" data-runinsight>Analyse ${fmtMonth(m)}</button></div>` : ""}`;
   box.onclick = (e) => {
     if (e.target.closest("[data-reinsight]")) runInsights(m, box, true);

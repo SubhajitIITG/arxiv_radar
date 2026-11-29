@@ -17,11 +17,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
-<link rel="stylesheet" href="assets/style.css?v=10">
+<link rel="stylesheet" href="assets/style.css?v=11">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
-<script defer src="assets/app.js?v=10"></script>
-<script defer src="assets/assistant.js?v=10"></script>
+<script defer src="assets/app.js?v=11"></script>
+<script defer src="assets/assistant.js?v=11"></script>
 </head>
 <body>
 <div class="shell">
@@ -66,7 +66,7 @@
 </div>
 <button class="ask-fab" id="askFab" aria-label="Ask Radar"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/></svg><span>Ask Radar</span></button>
 <aside class="chat" id="chat" hidden aria-label="Ask Radar">
-  <div class="chat-head"><b>Ask Radar</b><span class="muted small">Claude · your papers + the web</span><span class="grow"></span>
+  <div class="chat-head"><b>Ask Radar</b><span class="muted small" id="chatBy">AI · your papers</span><span class="grow"></span>
     <button class="icon-btn" id="chatClear" title="New conversation"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
     <button class="icon-btn" id="chatClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div class="chat-log" id="chatLog"></div>

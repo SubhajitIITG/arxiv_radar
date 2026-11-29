@@ -24,7 +24,7 @@ const ICON = {
 };
 
 /* ---------------------------------------------------------------- state */
-const S = { index: null, stats: null, months: [], days: [], cache: {}, byId: new Map(), citing: null, profile: null, shortOf: {} };
+const S = { index: null, stats: null, months: [], days: [], cache: {}, byId: new Map(), pubCache: {}, pubById: new Map(), pubMonths: [], citing: null, profile: null, shortOf: {} };
 function lsGet(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
 let LIB = lsGet("ar-lib", null);
@@ -43,9 +43,23 @@ function getMonth(m) {
   if (!S.cache[m]) S.cache[m] = getJSON(`data/papers/${m}.json`).then((ps) => { ps.forEach((p) => S.byId.set(p.id, p)); return ps; }).catch(() => []);
   return S.cache[m];
 }
+function getOther(m) {
+  const k = "other:" + m;
+  if (!S.cache[k]) S.cache[k] = getJSON(`data/other/${m}.json`).then((ps) => { ps.forEach((p) => S.byId.has(p.id) || S.byId.set(p.id, p)); return ps; }).catch(() => []);
+  return S.cache[k];
+}
+function getPub(m) {
+  if (!S.pubCache[m]) S.pubCache[m] = getJSON(`data/published/${m}.json`).then((ps) => {
+    ps.forEach((p) => { p.key = "pub:" + (p.doi || p.id); S.pubById.set(p.key, p); }); return ps;
+  }).catch(() => []);
+  return S.pubCache[m];
+}
+const aid = (p) => p.arxiv || (p.id && !p.id.startsWith("doi:") && !p.id.startsWith("pub:") ? p.id : "");
+const JNAME = { PRL: "Phys. Rev. Lett.", PRD: "Phys. Rev. D", JHEP: "JHEP", EPJC: "Eur. Phys. J. C", PLB: "Phys. Lett. B" };
+const jShort = (ref) => (/Phys\.?\s*Rev\.?\s*Lett/.test(ref) ? "PRL" : /Phys\.?\s*Rev\.?\s*D\b/.test(ref) ? "PRD" : /JHEP|High\s*Energy\s*Phys/.test(ref) ? "JHEP" : /Eur\.?\s*Phys\.?\s*J\.?\s*C/.test(ref) ? "EPJC" : /Phys\.?\s*Lett\.?\s*B/.test(ref) ? "PLB" : "");
 const monthsBetween = (a, b) => { if (a > b) [a, b] = [b, a]; return S.months.filter((m) => m >= a && m <= b); };
 const getRange = async (a, b) => (await Promise.all(monthsBetween(a, b).map(getMonth))).flat();
-const paper = (id) => S.byId.get(id) || LIB[id]?.p;
+const paper = (id) => (id?.startsWith("pub:") ? S.pubById.get(id) : S.byId.get(id)) || LIB[id]?.p;
 const isMatch = (p) => (p.match || 0) >= (S.profile?.threshold ?? 1e9);
 const fmtMonth = (m) => new Date(m + "-15").toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 const fmtMon = (m) => new Date(m + "-15").toLocaleDateString("en-GB", { month: "short" });
@@ -106,7 +120,7 @@ function aiHTML(id) {
     ${a.methods?.length ? `<div class="row"><b>Methods</b>${esc(a.methods.join(" · "))}</div>` : ""}
     ${a.relevance ? `<div class="row"><b>For you</b>${esc(a.relevance)}</div>` : ""}
     <div class="foot"><span>Claude · ${a.deep ? "read the full paper" : "from the abstract"}</span>
-      ${a.deep ? "" : `<button data-act="deep">Read full paper</button>`}<button data-act="ai-hide">Hide</button></div></div>`;
+      ${a.deep || id.startsWith("pub:doi") ? "" : `<button data-act="deep">Read full paper</button>`}<button data-act="ai-hide">Hide</button></div></div>`;
 }
 function noteViewHTML(id) {
   const n = LIB[id]?.note;
@@ -114,42 +128,50 @@ function noteViewHTML(id) {
 }
 function tagsHTML(p) {
   const main = p.topics[0];
-  const parts = [`<span class="area"><span class="dot" style="--c:${ac(main)}"></span>${esc(AREA_NAME[main] || main)}</span>`];
+  const jb = p.pub || jShort(p.journal || "");
+  const parts = [];
+  if (jb) parts.push(`<span class="jbadge" title="${esc(p.jref || p.journal || JNAME[jb])}">${jb}</span>`);
+  parts.push(`<span class="area" style="--c:${ac(main)}"><span class="dot" style="--c:${ac(main)}"></span>${esc(AREA_NAME[main] || main)}</span>`);
+  if (p.pub && p.jref) parts[0] += ` <span class="jref nomath">${esc(p.jref.replace(/^\S+\s*/, ""))}</span>`;
   (p.tags || []).forEach((t) => parts.push(`<span class="t" data-tag="${esc(t)}">${esc(t)}</span>`));
   if (isMatch(p)) parts.push(`<span class="match" title="Match to your research profile: ${esc((p.why || []).join(", "))}">for you ${p.match}</span>`);
   return parts.join('<span class="sep">·</span>');
 }
 function paperHTML(p, { lead = false, open = false } = {}) {
-  const saved = !!LIB[p.id];
+  const key = p.key || p.id, a = aid(p);
+  const href = a ? `https://arxiv.org/abs/${a}` : `https://doi.org/${p.doi}`;
+  const saved = !!LIB[key];
   const cites = p.cites ?? null;
   const whyParts = [...(isMatch(p) ? (p.why || []).slice(0, 3).map(THEME_SHORT) : []), ...(p.watch || [])];
   const why = whyParts.length ? `<div class="why">${esc(whyParts.join(" · "))}</div>` : "";
-  return `<article class="p ${lead ? "lead" : ""}" data-id="${p.id}">
+  return `<article class="p ${lead ? "lead" : ""}" data-id="${key}">
     <div class="p-tags">${tagsHTML(p)}</div>
-    <h3><a href="https://arxiv.org/abs/${p.id}" target="_blank" rel="noopener">${esc(p.title)}</a></h3>
+    <h3><a href="${href}" target="_blank" rel="noopener">${esc(p.title)}</a></h3>
     <div class="au">${authorsHTML(p)}</div>
     ${why}
-    <dl class="ar"><div><dt>Aim</dt><dd>${esc(p.summary.aim)}</dd></div>${p.summary.result ? `<div><dt>Result</dt><dd>${esc(p.summary.result)}</dd></div>` : ""}</dl>
-    ${noteViewHTML(p.id)}
-    ${aiHTML(p.id)}
-    <div class="abs" ${open ? "" : "hidden"}>${esc(p.abstract)}${p.comment ? `<div class="muted small" style="margin-top:.4rem">${esc(p.comment)}</div>` : ""}</div>
+    ${p.summary?.aim ? `<dl class="ar"><div><dt>Aim</dt><dd>${esc(p.summary.aim)}</dd></div>${p.summary.result ? `<div><dt>Result</dt><dd>${esc(p.summary.result)}</dd></div>` : ""}</dl>` : ""}
+    ${noteViewHTML(key)}
+    ${aiHTML(key)}
+    <div class="abs" ${open ? "" : "hidden"}>${esc(p.abstract || "No abstract available yet.")}${p.comment ? `<div class="muted small" style="margin-top:.4rem">${esc(p.comment)}</div>` : ""}</div>
     <div class="acts">
       <button class="act ${saved ? "on" : ""}" data-act="save" title="${saved ? "In your library" : "Save to library"}">${ICON.save}${saved ? "Saved" : "Save"}</button>
       <button class="act" data-act="note">${ICON.note}Note</button>
       <button class="act ai" data-act="ai">${ICON.ai}Summarise</button>
       <button class="act" data-act="cite">${ICON.cite}Cite</button>
-      <a class="act" href="https://arxiv.org/pdf/${p.id}" target="_blank" rel="noopener">${ICON.pdf}PDF</a>
+      ${a ? `<a class="act" href="https://arxiv.org/pdf/${a}" target="_blank" rel="noopener">${ICON.pdf}PDF</a>` : ""}
+      ${p.doi ? `<a class="act" href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener" title="Journal version">${ICON.abs.replace("M5 7h14M5 12h14M5 17h9", "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6")}Journal</a>` : ""}
       <button class="act" data-act="abs">${ICON.abs}Abstract</button>
       <span class="grow"></span>
-      ${cites ? `<a class="cites" href="https://inspirehep.net/literature/${p.inspire}" target="_blank" rel="noopener" title="INSPIRE citations">${cites} cite${cites === 1 ? "" : "s"}</a>` : ""}
-      <span class="meta nomath">${p.id}</span>
+      ${cites && p.inspire ? `<a class="cites" href="https://inspirehep.net/literature/${p.inspire}" target="_blank" rel="noopener" title="INSPIRE citations">${cites} cite${cites === 1 ? "" : "s"}</a>` : ""}
+      <span class="meta nomath">${a || ""}</span>
     </div>
   </article>`;
 }
 function briefHTML(p) {
-  return `<div class="brief" data-id="${p.id}" data-act="expand" role="button" tabindex="0">
+  const jb = p.pub ? `<b style="color:var(--ink)">${esc(p.jref || p.pub)}</b> · ` : "";
+  return `<div class="brief" data-id="${p.key || p.id}" data-act="expand" role="button" tabindex="0">
     <h4>${esc(p.title)}</h4><span class="chev">${ICON.chev}</span>
-    <div class="bt">${esc((p.tags || []).slice(0, 4).join(" · ") || p.primary)}${isMatch(p) ? ` · <span style="color:var(--accent)">for you</span>` : ""}</div></div>`;
+    <div class="bt">${jb}${esc((p.tags || []).slice(0, 4).join(" · ") || p.primary)}${isMatch(p) ? ` · <span style="color:var(--accent)">for you</span>` : ""}</div></div>`;
 }
 function rerender(id) {
   $$(`.p[data-id="${id}"]`).forEach((el) => {
@@ -169,6 +191,7 @@ document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-act]");
   if (!b) return;
   const card = b.closest("[data-id]"), id = card?.dataset.id, p = id && paper(id);
+  if (id && !p && b.dataset.act !== "expand") return;
   switch (b.dataset.act) {
     case "expand": {
       const tmp = document.createElement("div"); tmp.innerHTML = paperHTML(p);
@@ -214,28 +237,31 @@ function openNote(card, p) {
 function localBib(p) {
   const key = p.texkey || `arXiv:${p.id}`;
   const au = p.authors.length > 15 ? p.authors.slice(0, 15).join(" and ") + " and others" : p.authors.join(" and ");
-  const L = [`@article{${key},`, `    author = "${au}",`, `    title = "{${p.title.replace(/"/g, "''")}}",`, `    eprint = "${p.id}",`,
-    `    archivePrefix = "arXiv",`, `    primaryClass = "${p.primary}",`];
+  const a = aid(p);
+  const L = [`@article{${a || p.texkey ? key : "doi:" + p.doi},`, `    author = "${au}",`, `    title = "{${p.title.replace(/"/g, "''")}}",`];
+  if (p.pub) L.push(`    journal = "${JNAME[p.pub]}",`);
+  if (a) L.push(`    eprint = "${a}",`, `    archivePrefix = "arXiv",`, `    primaryClass = "${p.primary || (p.cats || [])[0] || "hep-ph"}",`);
   if (p.doi) L.push(`    doi = "${p.doi}",`);
-  if (p.journal) L.push(`    note = "${p.journal}",`);
+  if (p.journal || p.jref) L.push(`    note = "${p.journal || p.jref}",`);
   L.push(`    year = "${p.date.slice(0, 4)}"`, "}");
   return L.join("\n");
 }
 async function openBib(p) {
-  sheet(`Cite arXiv:${p.id}`, "Fetching from INSPIRE…");
+  const a = aid(p);
+  sheet(`Cite ${a ? "arXiv:" + a : p.doi}`, "Fetching from INSPIRE…");
   try {
-    const r = await fetch(`https://inspirehep.net/api/literature?q=arxiv:${p.id}&format=bibtex`);
+    const r = await fetch(`https://inspirehep.net/api/literature?q=${encodeURIComponent(a ? "arxiv:" + a : `doi:"${p.doi}"`)}&format=bibtex`);
     const t = (await r.text()).trim();
     if (r.ok && t.startsWith("@")) { $("#sheetBody").textContent = t; return; }
   } catch { /* fall back */ }
-  $("#sheetBody").textContent = localBib(p) + "\n\n% Not on INSPIRE yet – built from arXiv data";
+  $("#sheetBody").textContent = localBib(p) + "\n\n% Not on INSPIRE yet – built from arXiv/journal data";
 }
 
 /* ---------------------------------------------------------------- Claude */
 let SDK = null;
 async function claude() {
   const key = lsGet("ar-key", "");
-  if (!key) { const e = new Error("Add your Claude API key in Settings to use summaries."); e.nokey = true; throw e; }
+  if (!key) { const e = new Error("Add your Claude API key in Settings to use the AI assistant."); e.nokey = true; throw e; }
   if (!SDK) SDK = (await import(SDK_URL)).default;
   return new SDK({ apiKey: key, dangerouslyAllowBrowser: true });
 }
@@ -287,17 +313,20 @@ function systemPrompt() {
     "Never invent numbers that are not in the provided text or the paper.";
 }
 async function summarise(card, p, deep) {
-  if (AI[p.id] && !deep && !$("[data-ai]", card)) { $(".acts", card).before(htmlEl(aiHTML(p.id))); typeset(card); return; }
+  const key = p.key || p.id, a = aid(p);
+  if (deep && !a) { toast("No arXiv version to read"); return; }
+  if (!p.abstract && !deep) { toast("No abstract yet – try Read full paper"); }
+  if (AI[key] && !deep && !$("[data-ai]", card)) { $(".acts", card).before(htmlEl(aiHTML(key))); typeset(card); return; }
   $("[data-ai]", card)?.remove();
   const box = htmlEl(`<div class="ai-box loading" data-ai><span class="pulse"></span>${deep ? "Reading the full paper on arXiv…" : "Summarising…"}</div>`);
   $(".acts", card).before(box);
   try {
-    const user = `Summarise this paper.\n\nTitle: ${p.title}\nAuthors: ${p.authors.slice(0, 12).join(", ")}\narXiv: ${p.id} [${p.cats.join(", ")}]\nAbstract: ${p.abstract}` +
+    const user = `Summarise this paper.\n\nTitle: ${p.title}\nAuthors: ${p.authors.slice(0, 12).join(", ")}\n${a ? `arXiv: ${a} [${(p.cats || []).join(", ")}]` : ""}${p.jref ? `\nPublished: ${p.jref}` : ""}\nAbstract: ${p.abstract || "(not available)"}` +
       (p.comment ? `\nComment: ${p.comment}` : "") +
-      (deep ? `\n\nRead the paper itself before answering: fetch https://arxiv.org/html/${p.id} (or https://arxiv.org/abs/${p.id} if the HTML version is missing). Base key_points on the body of the paper.` : "");
+      (deep ? `\n\nRead the paper itself before answering: fetch https://arxiv.org/html/${a} (or https://arxiv.org/abs/${a} if the HTML version is missing). Base key_points on the body of the paper.` : "");
     const out = await ask({ system: systemPrompt(), user, schema: SUMMARY_SCHEMA, effort: deep ? "medium" : "low", fetchUrls: deep });
-    AI[p.id] = { ...out, deep, at: Date.now() }; saveAI();
-    const nu = htmlEl(aiHTML(p.id)); box.replaceWith(nu); typeset(nu);
+    AI[key] = { ...out, deep, at: Date.now() }; saveAI();
+    const nu = htmlEl(aiHTML(key)); box.replaceWith(nu); typeset(nu);
   } catch (err) {
     box.className = "ai-box err"; box.innerHTML = esc(aiError(err)) + (err.nokey ? ` <a href="#settings">Open Settings</a>` : "");
   }
@@ -348,7 +377,7 @@ function go(tab, q) {
   const h = "#" + tab + (qs ? "?" + qs : "");
   if (location.hash === h) route(); else location.hash = h;
 }
-const VIEWS = { today: renderToday, foryou: renderForYou, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings };
+const VIEWS = { today: renderToday, foryou: renderForYou, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings };
 let lastTab = null;
 function route() {
   const { tab, q } = parseHash();
@@ -362,6 +391,11 @@ function route() {
 window.addEventListener("hashchange", route);
 
 /* ---------------------------------------------------------------- TODAY */
+function pickHTML(p, label, area) {
+  const k = area || p.topics[0];
+  return `<div class="pick" data-jump="${p.key || p.id}"><span class="dot" style="--c:${ac(k)}"></span><span class="pt">${esc(p.title)}</span>
+    <span class="pm">${esc(label || AREA_NAME[k])}${(p.tags || []).length ? " · " + esc(p.tags.slice(0, 2).join(" · ")) : ""}${isMatch(p) ? " · for you" : ""}</span></div>`;
+}
 async function renderToday(q, el) {
   const day = S.days.includes(q.d) ? q.d : S.days.at(-1);
   if (!day) { el.innerHTML = `<div class="empty">No data yet. Run the “Update arXiv data” workflow once.</div>`; return; }
@@ -369,47 +403,70 @@ async function renderToday(q, el) {
   const i = S.days.indexOf(day);
   const fy = papers.filter(isMatch).sort((a, b) => b.match - a.match);
   const citing = (S.citing?.papers || []).filter((c) => !c.self && c.date >= addDays(day, -6) && c.date <= day);
-  const hidden = new Set(lsGet("ar-hide-areas", []));
-  const shown = new Set(fy.slice(0, 9).map((p) => p.id));
-  const counts = {}; papers.forEach((p) => (counts[p.topics[0]] = (counts[p.topics[0]] || 0) + 1));
+  const pubAll = S.pubMonths.includes(day.slice(0, 7)) ? await getPub(day.slice(0, 7)) : [];
+  const pubDay = pubAll.filter((x) => x.date === day).sort((a, b) => (b.match || 0) - (a.match || 0));
+  const counts = {}; papers.forEach((p) => p.topics.forEach((t) => (counts[t] = (counts[t] || 0) + 1)));
+  const tab = q.a || (fy.length ? "foryou" : "all");
+  const otherN = S.stats[day.slice(0, 7)]?.other_days?.[day] || 0;
+  const full = tab === "full" ? [...papers, ...(await getOther(day.slice(0, 7))).filter((p) => p.date === day)] : [];
+  const inTab = tab === "foryou" ? fy : tab === "all" ? papers : tab === "full" ? full : papers.filter((p) => p.topics.includes(tab));
+  const subc = {};
+  if (tab === "full") inTab.forEach((p) => (subc[p.primary] = (subc[p.primary] || 0) + 1));
+  else inTab.forEach((p) => (p.tags || []).forEach((t) => (subc[t] = (subc[t] || 0) + 1)));
+  const sub = q.t && subc[q.t] ? q.t : "";
+  const list = inTab.filter((p) => !sub || (tab === "full" ? p.primary === sub : (p.tags || []).includes(sub)))
+    .sort((a, b) => (b.match || 0) - (a.match || 0) || (tab in (b.scores || {}) ? b.scores[tab] - a.scores[tab] : 0));
+  // best paper per area: suggestions beyond the main interest
+  const used = new Set();
+  const picks = AREAS.map((k) => {
+    const p = papers.filter((x) => x.topics.includes(k) && !used.has(x.id)).sort((a, b) => (b.match || 0) - (a.match || 0) || (b.scores[k] || 0) - (a.scores[k] || 0))[0];
+    if (p) used.add(p.id);
+    return p ? { p, k } : null;
+  }).filter(Boolean);
+  const nav = (o) => go("today", { d: day, a: tab, t: sub, ...o });
+  const tabBtn = (k, label, n, dot) => `<button data-a="${k}" class="${tab === k ? "on" : ""}">${dot ? `<span class="dot" style="--c:${ac(k)}"></span>` : ""}${label}<span class="c">${n}</span></button>`;
 
   el.innerHTML = `
-    <header class="head">
-      <div class="head-row">
-        <div>
-          <div class="kicker">${day === S.days.at(-1) ? "Latest edition" : "Edition"} · hep-ph · hep-ex · hep-lat</div>
-          <h1 class="h-date">${fmtDay(day)}</h1>
-          <div class="stats"><span><b>${papers.length}</b> papers</span><span><b>${fy.length}</b> for you</span>${citing.length ? `<span><b>${citing.length}</b> new citing your work</span>` : ""}</div>
-        </div>
-        <div class="toolbar" style="margin:0">
-          <button class="icon-btn" data-day="${S.days[i - 1] || ""}" ${i > 0 ? "" : "disabled"} aria-label="Previous day">${ICON.left}</button>
-          <select class="input" id="daySel" aria-label="Choose day">${[...S.days].reverse().slice(0, 120).map((d) => `<option value="${d}" ${d === day ? "selected" : ""}>${d}</option>`).join("")}</select>
-          <button class="icon-btn" data-day="${S.days[i + 1] || ""}" ${i < S.days.length - 1 ? "" : "disabled"} aria-label="Next day">${ICON.right}</button>
-        </div>
+    <header class="head"><div class="head-row">
+      <div><div class="kicker">Daily feed · hep-ph · hep-ex · hep-lat</div>
+        <h1 class="h-date">${fmtDay(day)} ${day.slice(0, 4)}</h1>
+        <div class="stats"><span><b>${papers.length}</b> relevant</span><span><b>${fy.length}</b> for you</span>${citing.length ? `<span><b>${citing.length}</b> citing you</span>` : ""}${pubDay.length ? `<span><b>${pubDay.length}</b> published</span>` : ""}</div></div>
+      <div class="toolbar" style="margin:0">
+        <button class="icon-btn" data-day="${S.days[i - 1] || ""}" ${i > 0 ? "" : "disabled"} aria-label="Previous day">${ICON.left}</button>
+        <select class="input" id="daySel" aria-label="Choose day">${[...S.days].reverse().slice(0, 150).map((d) => `<option value="${d}" ${d === day ? "selected" : ""}>${d}</option>`).join("")}</select>
+        <button class="icon-btn" data-day="${S.days[i + 1] || ""}" ${i < S.days.length - 1 ? "" : "disabled"} aria-label="Next day">${ICON.right}</button>
+        <button class="btn accent" id="briefBtn">${ICON.ai}Brief me</button>
+      </div></div></header>
+    <div class="layout">
+      <div>
+        <div class="tabs-area" id="areaTabs">${tabBtn("foryou", "For you", fy.length)}${tabBtn("all", "All", papers.length)}${AREAS.map((k) => tabBtn(k, AREA_NAME[k], counts[k] || 0, true)).join("")}${tabBtn("full", "Full arXiv", papers.length + otherN)}</div>
+        ${tab === "full" ? `<p class="feedhead">Every hep-ph, hep-ex and hep-lat submission of the day, cross-lists included. Your suggestions stay in “For you”.</p>` : ""}
+        ${Object.keys(subc).length > 1 ? `<div class="subchips">${Object.entries(subc).sort((a, b) => b[1] - a[1]).slice(0, 16).map(([t, n]) => `<span class="chip ${sub === t ? "on" : ""}" data-sub="${esc(t)}">${esc(t)} <span class="c">${n}</span></span>`).join("")}</div>` : ""}
+        <div class="briefing" id="briefBox" hidden></div>
+        ${list.map((p) => paperHTML(p)).join("") || `<div class="empty">${tab === "foryou" ? "Nothing matched your profile today. Try another area." : "No papers here today."}</div>`}
       </div>
-      <div class="toolbar" style="margin-bottom:0"><button class="btn accent" id="briefBtn">${ICON.ai}Brief me</button><span class="muted small">A short summary of the day by Claude</span></div>
-      <div class="briefing" id="briefBox" hidden></div>
-    </header>
-    ${fy.length ? paperHTML(fy[0], { lead: true }) : ""}
-    ${fy.length > 1 ? `<div class="sec"><h2>For you</h2><span class="n">${fy.length - 1} more</span></div>${fy.slice(1, 9).map((p) => paperHTML(p)).join("")}` : ""}
-    ${citing.length ? `<div class="sec"><h2>Citing your work</h2><span class="n">this week</span><span class="grow"></span><a href="#foryou?tab=cited" class="small">All</a></div>${citing.slice(0, 4).map(citeRow).join("")}` : ""}
-    <div class="sec"><h2>The rest of the day</h2><span class="grow"></span></div>
-    <div class="chips" style="margin:.7rem 0 .2rem" id="areaChips">${AREAS.map((k) => `<span class="chip ${hidden.has(k) ? "" : "on"}" data-area="${k}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]} <span class="c">${counts[k] || 0}</span></span>`).join("")}</div>
-    ${[...AREAS, "other"].filter((k) => !hidden.has(k)).map((k) => {
-      const ps = papers.filter((p) => p.topics[0] === k && !shown.has(p.id)).sort((a, b) => (b.match || 0) - (a.match || 0) || b.scores[k] - a.scores[k]);
-      return ps.length ? `<div class="sec"><span class="dot" style="--c:${ac(k)}"></span><h2>${AREA_NAME[k]}</h2><span class="n">${ps.length}</span></div>${ps.map(briefHTML).join("")}` : "";
-    }).join("")}`;
+      <aside>
+        ${picks.length ? `<div class="panel"><h2>Suggested across your areas</h2>${picks.map(({ p, k }) => pickHTML(p, AREA_NAME[k], k)).join("")}</div>` : ""}
+        ${citing.length ? `<div class="panel"><h2>Citing your work<span class="n"><a href="#foryou?tab=cited">all</a></span></h2>${citing.slice(0, 4).map((c) => `<div class="pick" style="cursor:auto"><span class="dot" style="--c:var(--accent)"></span><a class="pt" href="${c.id ? "https://arxiv.org/abs/" + c.id : "https://inspirehep.net/literature/" + c.inspire}" target="_blank" rel="noopener">${esc(c.title)}</a><span class="pm">cites ${esc(c.refers.join(", "))}</span></div>`).join("")}</div>` : ""}
+        ${pubDay.length ? `<div class="panel"><h2>Just published<span class="n"><a href="#published">all</a></span></h2>${pubDay.slice(0, 5).map((p) => `<div class="pick" style="cursor:auto"><span class="dot" style="--c:${ac(p.topics[0])}"></span><a class="pt" href="${aid(p) ? "https://arxiv.org/abs/" + aid(p) : "https://doi.org/" + p.doi}" target="_blank" rel="noopener">${esc(p.title)}</a><span class="pm">${esc(p.jref || p.pub)}</span></div>`).join("")}</div>` : ""}
+      </aside>
+    </div>`;
   typeset(el);
-  $$("[data-day]", el).forEach((b) => (b.onclick = () => b.dataset.day && go("today", { d: b.dataset.day })));
-  $("#daySel", el).onchange = (e) => go("today", { d: e.target.value });
-  $$("[data-area]", el).forEach((c) => (c.onclick = () => {
-    const h = new Set(lsGet("ar-hide-areas", [])); h.has(c.dataset.area) ? h.delete(c.dataset.area) : h.add(c.dataset.area);
-    lsSet("ar-hide-areas", [...h]); renderToday(q, el);
+  $$("[data-day]", el).forEach((b) => (b.onclick = () => b.dataset.day && go("today", { d: b.dataset.day, a: tab })));
+  $("#daySel", el).onchange = (e) => go("today", { d: e.target.value, a: tab });
+  $$("#areaTabs button", el).forEach((b) => (b.onclick = () => nav({ a: b.dataset.a, t: "" })));
+  $$(".subchips [data-sub]", el).forEach((c) => (c.onclick = (e) => { e.stopPropagation(); nav({ t: sub === c.dataset.sub ? "" : c.dataset.sub }); }));
+  $$(".pick[data-jump]", el).forEach((pk) => (pk.onclick = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const id = pk.dataset.jump, card = $(`.p[data-id="${id}"]`, el);
+    if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+    else { const p = paper(id); nav({ a: p.topics[0], t: "" }); setTimeout(() => $(`.p[data-id="${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 350); }
   }));
   const box = $("#briefBox", el);
   renderBriefing(box, day);
-  $("#briefBtn", el).onclick = () => briefMe(day, [...papers].sort((a, b) => (b.match || 0) - (a.match || 0)), box);
-  box.onclick = (e) => { if (e.target.closest("[data-rebrief]")) briefMe(day, [...papers].sort((a, b) => (b.match || 0) - (a.match || 0)), box); };
+  const ordered = [...papers].sort((a, b) => (b.match || 0) - (a.match || 0));
+  $("#briefBtn", el).onclick = () => briefMe(day, ordered, box);
+  box.onclick = (e) => { if (e.target.closest("[data-rebrief]")) briefMe(day, ordered, box); };
 }
 function citeRow(c) {
   return `<div class="mini"><a class="tt" href="${c.id ? "https://arxiv.org/abs/" + c.id : "https://inspirehep.net/literature/" + c.inspire}" target="_blank" rel="noopener">${esc(c.title)}</a>${c.self ? '<span class="self">self</span>' : ""}
@@ -460,6 +517,41 @@ async function renderForYou(q, el) {
   if ($("#more", el)) $("#more", el).onclick = () => nav({ n: (+q.n || PAGE) + PAGE });
 }
 
+/* ---------------------------------------------------------------- PUBLISHED */
+async function renderPublished(q, el) {
+  const J = ["PRL", "PRD", "JHEP", "EPJC", "PLB"];
+  const j = J.includes(q.j) ? q.j : "";
+  const win = [7, 14, 30, 90].includes(+q.win) ? +q.win : 14;
+  const mine = q.mine === "1";
+  if (!S.pubMonths.length) { el.innerHTML = `<header class="head"><h1 class="h-page">Published</h1></header><div class="empty">No journal data yet. It arrives with the next daily update.</div>`; return; }
+  const lastM = S.pubMonths.at(-1);
+  const all = (await Promise.all(S.pubMonths.map(getPub))).flat();
+  const latest = all.reduce((m, x) => (x.date > m ? x.date : m), "");
+  const since = addDays(latest || new Date().toISOString().slice(0, 10), -(win - 1));
+  const inWin = all.filter((x) => x.date >= since);
+  const cnt = { "": inWin.length }; inWin.forEach((x) => (cnt[x.pub] = (cnt[x.pub] || 0) + 1));
+  const list = inWin.filter((x) => (!j || x.pub === j) && (!mine || isMatch(x))).sort((a, b) => b.date.localeCompare(a.date) || (b.match || 0) - (a.match || 0));
+  const n = +q.n || PAGE;
+  let lastDate = "", body = "";
+  for (const p of list.slice(0, n)) {
+    if (p.date !== lastDate) { body += `<div class="daygroup">${fmtDay(p.date)}</div>`; lastDate = p.date; }
+    body += paperHTML(p);
+  }
+  const nav = (o) => go("published", { j, win, mine: mine ? "1" : "", ...o });
+  el.innerHTML = `<header class="head"><div class="kicker">Journals · ${esc(lastM)}</div><h1 class="h-page">Published</h1>
+      <p class="lede">New papers in your areas from Phys. Rev. Lett., Phys. Rev. D, JHEP, Eur. Phys. J. C and Phys. Lett. B, checked daily against what each journal published, plus arXiv papers that gained one of these journal references.</p></header>
+    <div class="toolbar"><div class="seg" id="jSeg">${["", ...J].map((k) => `<button data-j="${k}" class="${j === k ? "on" : ""}">${k || "All"}<span class="c">${cnt[k] || 0}</span></button>`).join("")}</div>
+      <span class="grow"></span><span class="chip ${mine ? "on" : ""}" id="pMine">For you only</span>
+      <select class="input" id="pWin" aria-label="Time window">${[7, 14, 30, 90].map((w) => `<option value="${w}" ${w === win ? "selected" : ""}>Last ${w} days</option>`).join("")}</select></div>
+    ${body || `<div class="empty">Nothing in this window.</div>`}
+    ${list.length > n ? `<div class="pager"><button class="btn" id="pMore">Show more · ${list.length - n} left</button></div>` : ""}`;
+  typeset(el);
+  $$("#jSeg button", el).forEach((b) => (b.onclick = () => nav({ j: b.dataset.j })));
+  $("#pMine", el).onclick = () => nav({ mine: mine ? "" : "1" });
+  $("#pWin", el).onchange = (e) => nav({ win: e.target.value });
+  if ($("#pMore", el)) $("#pMore", el).onclick = () => nav({ n: n + PAGE });
+}
+
 /* ---------------------------------------------------------------- LIBRARY */
 const STATUS = { toread: "To read", reading: "Reading", done: "Done" };
 function renderLibrary(q, el) {
@@ -473,7 +565,7 @@ function renderLibrary(q, el) {
       <p class="lede">Saved papers and your notes. They stay in this browser; use Backup to move them to another device.</p></header>
     <div class="toolbar"><div class="seg" id="libSeg">${["all", "toread", "reading", "done"].map((k) => `<button data-s="${k}" class="${st === k ? "on" : ""}">${k === "all" ? "All" : STATUS[k]}<span class="c">${cnt[k] || 0}</span></button>`).join("")}</div>
       <span class="grow"></span><input class="input" id="libQ" type="search" placeholder="Search notes and titles" value="${esc(q.q || "")}"></div>
-    <div id="libList">${list.map((x) => paperHTML(paper(x.p.id) || x.p).replace('<div class="acts">', `<div class="acts"><div class="seg" style="margin-right:.4rem">${Object.entries(STATUS).map(([k, v]) => `<button data-act="status" data-v="${k}" class="${x.status === k ? "on" : ""}">${v}</button>`).join("")}</div>`)).join("")
+    <div id="libList">${list.map((x) => paperHTML(paper(x.p.key || x.p.id) || x.p).replace('<div class="acts">', `<div class="acts"><div class="seg" style="margin-right:.4rem">${Object.entries(STATUS).map(([k, v]) => `<button data-act="status" data-v="${k}" class="${x.status === k ? "on" : ""}">${v}</button>`).join("")}</div>`)).join("")
       || `<div class="empty">${items.length ? "Nothing here." : "Save papers with the bookmark button. Notes you write are kept here too."}</div>`}</div>
     <div class="toolbar" style="margin-top:1.6rem"><button class="btn" id="libBib">Export BibTeX</button><button class="btn" id="libBackup">Backup</button><button class="btn" id="libRestore">Restore</button></div>`;
   typeset(el);
@@ -549,8 +641,8 @@ async function renderSearch(q, el) {
   const last = S.months.at(-1);
   const f = { from: S.months.includes(q.from) ? q.from : S.months.at(-3) || last, to: S.months.includes(q.to) ? q.to : last,
     areas: (q.areas || "").split(",").filter((a) => AREAS.includes(a)), tag: q.tag || "", sub: q.sub || "", q: q.q || "",
-    mine: q.mine === "1", sort: q.sort || "new", page: +q.page || 0 };
-  const push = (o) => go("search", { ...f, areas: (o.areas ?? f.areas).join(","), mine: (o.mine ?? f.mine) ? "1" : "", page: 0, ...Object.fromEntries(Object.entries(o).filter(([k]) => k !== "areas" && k !== "mine")) });
+    mine: q.mine === "1", full: q.full === "1", sort: q.sort || "new", page: +q.page || 0 };
+  const push = (o) => go("search", { ...f, areas: (o.areas ?? f.areas).join(","), mine: (o.mine ?? f.mine) ? "1" : "", full: (o.full ?? f.full) ? "1" : "", page: 0, ...Object.fromEntries(Object.entries(o).filter(([k]) => !["areas", "mine", "full"].includes(k))) });
   const opts = [...S.months].reverse().map((m) => `<option value="${m}">${fmtMonth(m)}</option>`).join("");
   const allTags = [...new Set(Object.values(S.shortOf))].sort((a, b) => a.localeCompare(b));
   el.innerHTML = `<header class="head"><div class="kicker">Archive</div><h1 class="h-page">Search</h1></header>
@@ -562,7 +654,7 @@ async function renderSearch(q, el) {
       <label class="field">Sort<select class="input" id="sSort"><option value="new">Newest</option><option value="old">Oldest</option><option value="cites">Most cited</option><option value="match">Best match for you</option></select></label>
     </div>
     <div class="chips">${AREAS.map((k) => `<span class="chip ${f.areas.includes(k) ? "on" : ""}" data-a="${k}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}</span>`).join("")}
-      <span class="chip ${f.mine ? "on" : ""}" id="sMine">For you only</span>${f.sub ? `<span class="chip on" id="sSub">${esc(S.shortOf[f.sub] || f.sub)} ✕</span>` : ""}</div>
+      <span class="chip ${f.mine ? "on" : ""}" id="sMine">For you only</span><span class="chip ${f.full ? "on" : ""}" id="sFull" title="Also search papers outside your areas">Full arXiv</span>${f.sub ? `<span class="chip on" id="sSub">${esc(S.shortOf[f.sub] || f.sub)} ✕</span>` : ""}</div>
     <div class="toolbar"><span class="muted small" id="sCount">Searching…</span><span class="grow"></span><button class="btn" id="sBib">BibTeX</button><button class="btn" id="sLink">Copy link</button></div>
     <div id="sChart"></div><div id="sList"></div><div class="pager" id="sPager"></div>`;
   $("#sFrom", el).value = f.from; $("#sTo", el).value = f.to; $("#sSort", el).value = f.sort;
@@ -572,12 +664,13 @@ async function renderSearch(q, el) {
   $("#sSort", el).onchange = (e) => push({ sort: e.target.value });
   $$("[data-a]", el).forEach((c) => (c.onclick = () => { const s = new Set(f.areas); s.has(c.dataset.a) ? s.delete(c.dataset.a) : s.add(c.dataset.a); push({ areas: [...s] }); }));
   $("#sMine", el).onclick = () => push({ mine: !f.mine });
+  $("#sFull", el).onclick = () => push({ full: !f.full });
   if ($("#sSub", el)) $("#sSub", el).onclick = () => push({ sub: "" });
   let t; $("#sQ", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => push({ q: e.target.value.trim() }), 450); };
   if (f.q) { const i = $("#sQ", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 
   const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const all = await getRange(f.from, f.to);
+  const all = [...await getRange(f.from, f.to), ...(f.full ? (await Promise.all(monthsBetween(f.from, f.to).map(getOther))).flat() : [])];
   const res = all.filter((p) => (!f.areas.length || p.topics.some((x) => f.areas.includes(x))) && (!f.tag || (p.tags || []).includes(f.tag)) &&
     (!f.sub || p.subtopics.includes(f.sub)) && (!f.mine || isMatch(p)) &&
     (!words.length || words.every((w) => (p.title + " " + p.abstract + " " + p.authors.join(" ") + " " + p.id).toLowerCase().includes(w))));
@@ -592,7 +685,7 @@ async function renderSearch(q, el) {
   $("#sList", el).innerHTML = res.slice(pg * PAGE, (pg + 1) * PAGE).map((p) => paperHTML(p)).join("") || `<div class="empty">No papers match.</div>`;
   typeset($("#sList", el));
   $("#sPager", el).innerHTML = pages > 1 ? Array.from({ length: pages }, (_, k) => `<button class="btn ${k === pg ? "primary" : ""}" data-pg="${k}">${k + 1}</button>`).join("") : "";
-  $$("[data-pg]", el).forEach((x) => (x.onclick = () => go("search", { ...f, areas: f.areas.join(","), mine: f.mine ? "1" : "", page: x.dataset.pg })));
+  $$("[data-pg]", el).forEach((x) => (x.onclick = () => go("search", { ...f, areas: f.areas.join(","), mine: f.mine ? "1" : "", full: f.full ? "1" : "", page: x.dataset.pg })));
   $("#sBib", el).onclick = () => download(`search-${a}_${b}.bib`, res.map(localBib).join("\n\n"));
   $("#sLink", el).onclick = () => copy(location.href, "Link copied");
 }
@@ -605,9 +698,11 @@ function renderSettings(q, el) {
   const theme = lsGet("ar-theme", "system");
   el.innerHTML = `<header class="head"><div class="kicker">Preferences</div><h1 class="h-page">Settings</h1></header>
     <div class="set"><h3>AI assistant</h3>
-      <p>Summarise and Brief me use Claude (${MODEL}) with your own Anthropic API key. The key is stored only in this browser and sent only to api.anthropic.com. A summary from the abstract costs about $0.02, a morning briefing about $0.05–0.10, and reading a full paper about $0.10–0.30. Get a key at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>.</p>
+      <p>Summarise, Brief me, Trends insights and Ask Radar use Claude (${MODEL}) with your own Anthropic API key. The key is stored only in this browser and sent only to api.anthropic.com. A summary from the abstract costs about $0.02, a morning briefing about $0.05–0.10, and reading a full paper about $0.10–0.30. Get a key at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>.</p>
       <div class="row"><input class="input" id="keyIn" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(key)}"><button class="btn primary" id="keySave">Save</button>${key ? `<button class="btn" id="keyTest">Test</button><button class="btn" id="keyClear">Remove</button>` : ""}</div>
       <span class="muted small" id="keyMsg">${key ? "Key saved on this device." : "No key yet."}</span></div>
+    <div class="set"><h3>Automatic insights</h3><p>When a key is saved, Claude analyses each month on the Trends page the first time you open it (about $0.05–0.15 per month, saved afterwards). Ask Radar (the button at the bottom right) answers questions using your papers and the web.</p>
+      <div class="row"><div class="seg" id="autoSeg"><button data-v="1" class="${lsGet("ar-auto", true) ? "on" : ""}">On</button><button data-v="0" class="${lsGet("ar-auto", true) ? "" : "on"}">Off</button></div></div></div>
     <div class="set"><h3>Appearance</h3><div class="row"><div class="seg" id="themeSeg">${["system", "light", "dark"].map((t) => `<button data-t="${t}" class="${theme === t ? "on" : ""}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</div></div></div>
     <div class="set"><h3>Install as an app</h3>
       <p>On Android or desktop Chrome: ${installEvt ? "use the button below." : "open the browser menu and choose “Install app” or “Add to Home screen”."} On iPhone: Safari → Share → “Add to Home Screen”. The app works offline with the papers you've already opened.</p>
@@ -623,6 +718,7 @@ function renderSettings(q, el) {
     try { const c = await claude(); await c.models.retrieve(MODEL); $("#keyMsg", el).textContent = "Key works."; }
     catch (err) { $("#keyMsg", el).textContent = aiError(err); }
   };
+  $$("#autoSeg button", el).forEach((b) => (b.onclick = () => { lsSet("ar-auto", b.dataset.v === "1"); route(); }));
   $$("#themeSeg button", el).forEach((b) => (b.onclick = () => { lsSet("ar-theme", b.dataset.t); applyTheme(); route(); }));
   if ($("#installBtn", el)) $("#installBtn", el).onclick = async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; route(); };
   $("#bk", el).onclick = backup;
@@ -643,6 +739,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") navigator.se
   S.months = S.index.months.map((m) => m.month).sort();
   S.days = S.months.flatMap((m) => Object.keys(S.stats[m]?.days || {})).sort();
   S.profile = S.index.profile || null;
+  S.pubMonths = (S.index.published || []).map((x) => x.month).sort();
   S.shortOf = Object.fromEntries((S.index.subtopics || []).map((s) => [s.label, s.short || s.label]));
   getJSON("data/citing.json").then((c) => { S.citing = c; if (["today", "foryou"].includes(parseHash().tab)) route(); }).catch(() => {});
   if (!window.renderMathInElement) await new Promise((r) => { window.addEventListener("load", r, { once: true }); setTimeout(r, 1500); });

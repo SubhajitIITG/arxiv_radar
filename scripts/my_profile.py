@@ -72,6 +72,10 @@ CLUSTERS = [
         r"form factors?.{0,60}(lattice|{B}|{D}|semileptonic|heavy)|(lattice|semileptonic|heavy).{0,60}form factors?",
         r"angular (observables|distributions?|analysis)|polari[sz]ation fractions?",
     ]),
+    ("B-physics measurements (LHCb, Belle II)", 7.0, [  # one hit = "for you"
+        r"({LHCb}|{Belle}|{BaBar}|{CMS}).{0,250}({B}\b|{B_\{?[sc]}|{B\^}|\\bar\{?B|\\Lambda_\{?b|Λ_?b|b[-\s]hadron|beauty|bottom)",
+        r"({B}\b|{B_\{?[sc]}|{B\^}|\\bar\{?B|\\Lambda_\{?b|Λ_?b|b[-\s]hadron).{0,250}({LHCb}|{Belle}|{BaBar})",
+    ]),
     ("Global fits & precision constraints", 1.5, [
         r"global (fit|analysis|analyses|\\chi|χ)|{\\chi\^2} (fit|analysis)",
         r"electroweak precision|{EWPO}|oblique parameters|{\bSTU\b}|Higgs signal strengths?",

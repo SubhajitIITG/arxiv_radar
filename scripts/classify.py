@@ -38,6 +38,10 @@ CATEGORIES = {
             R(r"meson[-\s](anti-?meson )?mixing|\\Delta\s*[FB]\s*=\s*[12]|oscillation of B", 2),
             R(r"CP[-\s]violat|CP asymmetr", 1.5),
             R(r"\b(LHCb|Belle\s*II|Belle|BaBar|BESIII|NA62|KOTO)\b", 1.5, cs=True),
+            # experimental flavour results: a measurement near a flavour-experiment name
+            R(r"(?-i:LHCb|Belle|BaBar|BESIII|CLEO|NA62|KOTO).{0,250}(decays?|branching (fraction|ratio)|asymmetr|mixing|amplitude analysis|Dalitz|form factors?|lifetime|observation of|measurement)"
+              r"|(decays?|branching (fraction|ratio)|asymmetr|mixing|amplitude analysis|Dalitz|form factors?|lifetime|observation of|measurement).{0,250}(?-i:LHCb|Belle|BaBar|BESIII|CLEO|NA62|KOTO)", 3),
+            R(r"\\Lambda_\{?[cb]|Λ_?[cb]|\bD_\{?s|\\Xi_\{?[cb]|\\Omega_\{?[cb]|\bB_\{?c\b|\bD\^\{?\(?\*|\bD_\{?s[0J]", 2, cs=True),
             R(r"heavy[-\s]quark|bottom quark|\bb[-\s]quark|beauty", 0.5),
             R(r"\bmuon g-?2\b|anomalous magnetic moment of the muon|\(g-2\)_\\?mu|a_\\?mu", 2),
             R(r"electric dipole moments?|\bEDMs?\b", 1.5),
@@ -130,6 +134,7 @@ SUBTOPICS = [
     ("EDMs", "flavor", r"electric dipole moments?|{\bEDMs?\b}"),
     ("Heavy-flavor form factors (lattice)", "flavor", r"form factors?.{0,60}(lattice|{B}\b|{D}\b)|lattice.{0,60}form factors?|decay constants?|bag parameters?"),
     ("Exotic hadrons / quarkonium", "flavor", r"tetraquark|pentaquark|exotic (hadrons?|states?)|{X\(3872\)}|{T_\{?cc}|quarkonium|charmonium|bottomonium|toponium"),
+    ("Flavor experiments (LHCb, Belle II, BESIII)", "flavor", r"{LHCb}|{Belle}|{BaBar}|{BESIII}|{CLEO}|{NA62}|{KOTO}"),
     ("Inclusive B decays / heavy-quark expansion", "flavor", r"inclusive.{0,40}(semileptonic|decays?|{B})|heavy[-\s]quark expansion|{HQE}|kinetic scheme|{B}\s*(\\to|→)\s*X_\{?[cus]"),
     ("B_c & Λ_b decays", "flavor", r"{B_\{?c}|\\Lambda_\{?b|Λ_?b"),
     ("Invisible / dark states in meson decays", "flavor", r"invisible (fermions?|particles?|decays?|states?)|{X_\{?\\?(rm |text\{)?inv}|{B}\s*(\\to|→)\s*K.{0,25}(\\chi|χ|inv|missing)|{K}.{0,10}(\\to|→)\s*\\?pi.{0,15}(\\chi|χ|inv|{X})|light dark (fermions?|states?|sector).{0,60}(meson|decays?)"),
@@ -197,7 +202,7 @@ def _score(rules, title, abstract):
     for rx, w in rules:
         if rx.search(title):
             s += 3 * w
-        elif rx.search(abstract):
+        elif rx.search(abstract) or rx.search(title + " . " + abstract):
             s += w
     return s
 
@@ -275,7 +280,7 @@ def profile_match(title, abstract, authors):
         for rx in rxs:
             if rx.search(title):
                 s += 3
-            elif rx.search(abstract):
+            elif rx.search(abstract) or rx.search(title + " . " + abstract):
                 s += 1
         s = min(s, 6)  # a single theme cannot dominate
         if s:
@@ -297,7 +302,7 @@ SHORT = {
     "Non-leptonic B decays": "non-lep B", "Kaon physics": "kaons", "Charm physics": "charm",
     "Lepton flavor violation": "LFV", "Muon g-2": "g−2", "EDMs": "EDM",
     "Heavy-flavor form factors (lattice)": "form factors", "Exotic hadrons / quarkonium": "exotics",
-    "Inclusive B decays / heavy-quark expansion": "inclusive B", "B_c & Λ_b decays": "Bc/Λb",
+    "Inclusive B decays / heavy-quark expansion": "inclusive B", "Flavor experiments (LHCb, Belle II, BESIII)": "LHCb/Belle", "B_c & Λ_b decays": "Bc/Λb",
     "Invisible / dark states in meson decays": "invisibles", "Top-quark EFT & top FCNC": "top EFT",
     "Dark-matter EFT": "DM-EFT", "SMEFT fits & phenomenology": "SMEFT",
     "SMEFT/LEFT matching & running": "matching/RGE", "Dimension-8 & positivity": "dim-8",

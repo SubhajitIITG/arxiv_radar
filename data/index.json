@@ -1,30 +1,30 @@
 {
- "updated": "2026-11-29 09:53 UTC",
+ "updated": "2026-11-29 10:23 UTC",
  "latest_day": "2026-11-25",
  "months": [
   {
    "month": "2026-06",
-   "total": 467
+   "total": 488
   },
   {
    "month": "2026-07",
-   "total": 471
+   "total": 497
   },
   {
    "month": "2026-08",
-   "total": 397
+   "total": 421
   },
   {
    "month": "2026-09",
-   "total": 607
+   "total": 645
   },
   {
    "month": "2026-10",
-   "total": 553
+   "total": 582
   },
   {
    "month": "2026-11",
-   "total": 438
+   "total": 455
   }
  ],
  "categories": {
@@ -34,6 +34,41 @@
   "dm": "Dark matter",
   "baryo": "Baryogenesis"
  },
+ "published": [
+  {
+   "month": "2026-09",
+   "total": 260,
+   "journals": {
+    "PLB": 19,
+    "PRD": 133,
+    "JHEP": 64,
+    "PRL": 12,
+    "EPJC": 32
+   }
+  },
+  {
+   "month": "2026-10",
+   "total": 228,
+   "journals": {
+    "JHEP": 65,
+    "PRD": 119,
+    "EPJC": 24,
+    "PLB": 14,
+    "PRL": 6
+   }
+  },
+  {
+   "month": "2026-11",
+   "total": 207,
+   "journals": {
+    "JHEP": 62,
+    "PRD": 96,
+    "EPJC": 27,
+    "PRL": 14,
+    "PLB": 8
+   }
+  }
+ ],
  "subtopics": [
   {
    "label": "b → s ℓℓ / R(K)",
@@ -99,6 +134,11 @@
    "label": "Exotic hadrons / quarkonium",
    "cat": "flavor",
    "short": "exotics"
+  },
+  {
+   "label": "Flavor experiments (LHCb, Belle II, BESIII)",
+   "cat": "flavor",
+   "short": "LHCb/Belle"
   },
   {
    "label": "Inclusive B decays / heavy-quark expansion",
@@ -282,6 +322,7 @@
    "Anomalous dimensions, matching & multiloop EFT",
    "|V_cb|, |V_ub| & semileptonic b decays",
    "B_c & Λ_b decays, form factors, LCSR",
+   "B-physics measurements (LHCb, Belle II)",
    "Global fits & precision constraints",
    "Future colliders (FCC-ee, muon collider, ILC, MUonE)",
    "Thermal EFT & electroweak baryogenesis",

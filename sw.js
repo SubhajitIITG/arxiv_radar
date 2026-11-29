@@ -1,7 +1,7 @@
 /* Offline support: app shell cached; data fetched fresh when online, cached copy when offline. */
-const SHELL = "radar-shell-v1";
+const SHELL = "radar-shell-v2";
 const DATA = "radar-data-v1";
-const SHELL_FILES = ["./", "index.html", "assets/style.css", "assets/app.js", "assets/icon.svg", "manifest.webmanifest"];
+const SHELL_FILES = ["./", "index.html", "assets/style.css", "assets/app.js", "assets/assistant.js", "assets/icon.svg", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));

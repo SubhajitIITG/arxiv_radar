@@ -27,6 +27,7 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from classify import CATEGORIES, PROFILE, SHORT, short_tags, SUBTOPICS, MATCH_THRESHOLD, classify, profile_match, summarize  # noqa: E402
 import my_profile  # noqa: E402
+import published  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
@@ -120,67 +121,70 @@ def fetch(start, end):
 
 
 # ------------------------------------------------------------- storage
-def month_file(m):
-    return PAPERS / f"{m}.json"
+OTHER = DATA / "other"   # papers outside the research areas ("Full arXiv" view)
 
 
-def load_month(m):
-    f = month_file(m)
+def month_file(m, store=None):
+    return (store or PAPERS) / f"{m}.json"
+
+
+def load_month(m, store=None):
+    f = month_file(m, store)
     return {p["id"]: p for p in json.loads(f.read_text())} if f.exists() else {}
 
 
-def save_month(m, papers):
+def save_month(m, papers, store=None):
+    (store or PAPERS).mkdir(parents=True, exist_ok=True)
     lst = sorted(papers.values(), key=lambda p: (p["date"], p["id"]), reverse=True)
-    month_file(m).write_text(json.dumps(lst, ensure_ascii=False, separators=(",", ":")))
+    month_file(m, store).write_text(json.dumps(lst, ensure_ascii=False, separators=(",", ":")))
 
 
 def enrich(p):
+    """Classify a paper. Returns (paper, relevant)."""
     cats, scores, subs = classify(p["title"], p["abstract"])
     match, why, watch = profile_match(p["title"], p["abstract"], p["authors"])
-    if not cats and match < MATCH_THRESHOLD and not watch:
-        return None
-    if not cats:  # relevant to you but outside the five areas
+    relevant = bool(cats) or match >= MATCH_THRESHOLD or bool(watch)
+    if not cats:
         cats, scores = ["other"], {"other": 0}
-    p["match"] = match
-    p["why"] = why
-    p["watch"] = watch
-    p["topics"] = cats
-    p["scores"] = scores
-    p["subtopics"] = subs
-    p["summary"] = summarize(p["abstract"])
+    p.update(match=match, why=why, watch=watch, topics=cats, scores=scores, subtopics=subs,
+             summary=summarize(p["abstract"]))
     p["tags"] = short_tags(p)
-    return p
+    return p, relevant
 
 
 def merge(new_papers):
-    by_month = collections.defaultdict(dict)
+    rel, oth = collections.defaultdict(dict), collections.defaultdict(dict)
     for p in new_papers:
-        p = enrich(p)
-        if p:
-            by_month[p["date"][:7]][p["id"]] = p
-    for m, ps in by_month.items():
-        old = load_month(m)
-        for pid, p in ps.items():
-            if pid in old:  # keep citation info gathered earlier
-                for k in ("cites", "texkey", "inspire"):
-                    if k in old[pid]:
-                        p[k] = old[pid][k]
+        p, ok = enrich(p)
+        (rel if ok else oth)[p["date"][:7]][p["id"]] = p
+    for m in sorted(set(rel) | set(oth)):
+        old, old_o = load_month(m), load_month(m, OTHER)
+        for pid, p in rel[m].items():
+            prev = old.get(pid) or old_o.get(pid) or {}
+            for k in ("cites", "texkey", "inspire"):  # keep citation info gathered earlier
+                if k in prev:
+                    p[k] = prev[k]
             old[pid] = p
+            old_o.pop(pid, None)
+        for pid, p in oth[m].items():
+            if pid not in old:
+                old_o[pid] = p
         save_month(m, old)
-        log(f"  {m}: +{len(ps)} relevant (now {len(old)})")
+        save_month(m, old_o, OTHER)
+        log(f"  {m}: +{len(rel[m])} relevant, +{len(oth[m])} other (now {len(old)} / {len(old_o)})")
 
 
 def reclassify_all():
-    for f in sorted(PAPERS.glob("*.json")):
-        m = f.stem
-        ps = load_month(m)
-        keep = {}
-        for pid, p in ps.items():
-            q = enrich(p)
-            if q:
-                keep[pid] = q
+    months = sorted({f.stem for f in PAPERS.glob("*.json")} | {f.stem for f in OTHER.glob("*.json")})
+    for m in months:
+        allp = {**load_month(m, OTHER), **load_month(m)}
+        keep, other = {}, {}
+        for pid, p in allp.items():
+            q, ok = enrich(p)
+            (keep if ok else other)[pid] = q
         save_month(m, keep)
-        log(f"  reclassified {m}: {len(keep)}/{len(ps)} kept")
+        save_month(m, other, OTHER)
+        log(f"  reclassified {m}: {len(keep)} relevant, {len(other)} other")
 
 
 # ------------------------------------------------------------- INSPIRE
@@ -334,6 +338,8 @@ def build_stats():
         grams = collections.Counter(g for p in ps for g in ngrams(p["title"] + ". " + p["abstract"]))
         gram_hist[m] = (grams, len(ps))
         days = collections.Counter(p["date"] for p in ps)
+        of = OTHER / f"{m}.json"
+        other_days = collections.Counter(p["date"] for p in json.loads(of.read_text())) if of.exists() else {}
         top_cited = sorted((p for p in ps if p.get("cites")), key=lambda p: -p["cites"])[:10]
         stats[m] = {
             "total": len(ps),
@@ -344,6 +350,7 @@ def build_stats():
             "archives": dict(arch_c),
             "authors": auth_c.most_common(15),
             "days": dict(sorted(days.items())),
+            "other_days": dict(sorted(other_days.items())),
             "top_cited": [{"id": p["id"], "title": p["title"], "cites": p["cites"]} for p in top_cited],
         }
     # trending phrases: frequency this month vs mean of up to 3 previous months
@@ -388,11 +395,36 @@ def write_index(months, stats):
         "latest_day": latest,
         "months": [{"month": m, "total": stats[m]["total"]} for m in months],
         "categories": {k: v["name"] for k, v in CATEGORIES.items()},
+        "published": published_index(),
         "subtopics": [{"label": lab, "cat": cat, "short": SHORT.get(lab, lab)} for lab, cat, _ in SUBTOPICS],
         "profile": {"clusters": [lab for lab, _, _ in PROFILE], "threshold": MATCH_THRESHOLD,
                     "watch": my_profile.WATCH_AUTHORS},
     }
     (DATA / "index.json").write_text(json.dumps(idx, ensure_ascii=False, indent=1))
+
+
+# ----------------------------------------------------------- published
+def update_published(start, end):
+    idx = {}
+    for f in PAPERS.glob("*.json"):
+        for p in json.loads(f.read_text()):
+            idx[p["id"]] = p
+
+    def fetch_xml(q, off):
+        params = urllib.parse.urlencode({"search_query": q, "start": off, "max_results": 400,
+                                         "sortBy": "lastUpdatedDate", "sortOrder": "descending"})
+        return http_get(f"{ARXIV_API}?{params}")
+
+    published.build(start.isoformat(), end.isoformat(), http_get, fetch_xml, idx.get, DATA, log)
+
+
+def published_index():
+    out = []
+    for m in published.months_available(DATA):
+        lst = json.loads((DATA / "published" / f"{m}.json").read_text())
+        c = collections.Counter(x["pub"] for x in lst)
+        out.append({"month": m, "total": len(lst), "journals": dict(c)})
+    return out
 
 
 # ---------------------------------------------------------------- main
@@ -402,6 +434,9 @@ def main():
     ap.add_argument("--end", type=dt.date.fromisoformat)
     ap.add_argument("--days", type=int, default=4, help="look-back window when --start not given")
     ap.add_argument("--no-fetch", action="store_true")
+    ap.add_argument("--no-published", action="store_true", help="skip the journal tracker")
+    ap.add_argument("--pub-start", type=dt.date.fromisoformat, help="backfill start for the journal tracker")
+    ap.add_argument("--pub-end", type=dt.date.fromisoformat)
     ap.add_argument("--no-citing", action="store_true", help="skip the 'citing your work' refresh")
     ap.add_argument("--reclassify", action="store_true", help="re-run classifier on stored papers")
     ap.add_argument("--cite-months", type=int, default=3,
@@ -418,6 +453,15 @@ def main():
         new = fetch(start, end)
         log(f"  {len(new)} papers fetched")
         merge(new)
+
+    if not a.no_published and (not a.no_fetch or a.pub_start):
+        pe = a.pub_end or a.end or dt.datetime.now(dt.timezone.utc).date()
+        ps = a.pub_start or a.start or pe - dt.timedelta(days=a.days)
+        log(f"Journal tracker {ps} .. {pe}")
+        try:
+            update_published(ps, pe)
+        except Exception as e:  # noqa: BLE001 - never let the tracker break the daily run
+            log(f"  ! journal tracker failed: {e}")
 
     months = sorted(f.stem for f in PAPERS.glob("*.json"))
     if a.cite_months >= 0:

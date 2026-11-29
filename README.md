@@ -15,6 +15,8 @@ A static website (GitHub Pages) that downloads every new **hep-ph**, **hep-ex** 
 * **Installable reading app (PWA):** add it to your phone's home screen or install it from Chrome. It works offline with papers already loaded.
 * **Today:** a front page for each day. Your top match is the lead story, followed by more papers for you, new papers citing your group's work, and the rest of the day by area, collapsed to titles.
 * **Short research tags** such as `b→cτν`, `SMEFT`, `0νββ`, `EDM`, `LCSR`, `lattice` and `exp`, plus **Aim / Result** lines taken from the abstract.
+* **Today:** a dashboard for each day with tabs for For you, All, Flavor, EFT, Neutrino, Dark matter, Baryogenesis and **Full arXiv** (every hep-ph/ex/lat paper of the day). Each area has sub-topic filters such as `SMEFT`, `matching/RGE`, `LHCb/Belle` or `0νββ`. A side panel shows the best paper from each area, new citations of your work and just-published papers.
+* **Published:** new papers in your areas from **PRL, PRD, JHEP, EPJC and PLB**. These are checked daily against what each journal published (via Crossref, linked to arXiv/INSPIRE) and against arXiv papers that gained one of these journal references.
 * **For you:** papers ranked against your research themes (`scripts/my_profile.py`), papers citing your work (INSPIRE), and papers by people you follow.
 * **Library:** save papers, mark them To read / Reading / Done, write notes on any paper, export BibTeX, and back up or restore everything as a JSON file.
 * **AI assistant (Claude):**
@@ -32,7 +34,9 @@ A static website (GitHub Pages) that downloads every new **hep-ph**, **hep-ex** 
 .github/workflows/update.yml   daily cron (03:17 UTC) → runs scripts/update.py → commits data/
 scripts/update.py              arXiv API fetch, merge, INSPIRE citations, monthly stats
 scripts/classify.py            keyword rules for areas + sub-topics, key-point extraction
-data/papers/YYYY-MM.json       relevant papers per month
+data/papers/YYYY-MM.json       papers in your research areas, per month
+data/other/YYYY-MM.json        all other hep-ph/ex/lat papers ("Full arXiv")
+data/published/YYYY-MM.json    journal publications in your areas (scripts/published.py)
 data/stats.json, index.json    hot-topic statistics and month index
 index.html, assets/, sw.js     the app (no build step), manifest.webmanifest for install
 ```

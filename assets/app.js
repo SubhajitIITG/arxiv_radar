@@ -801,16 +801,17 @@ function donut(areas, size = 64) {
   }
   return `<svg class="donut" viewBox="0 0 42 42" width="${size}" height="${size}" aria-label="Share of papers by area"><circle r="${r}" cx="21" cy="21" fill="none" stroke="var(--soft)" stroke-width="6"/>${arcs}</svg>`;
 }
-const pctList = (areas, n = 3) => { const tot = Object.values(areas).reduce((a, b) => a + b, 0) || 1;
-  return Object.entries(areas).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `<span><span class="dot" style="--c:${ac(k)}"></span>${esc(AREA_NAME[k] || k)} ${Math.round((100 * v) / tot)}%</span>`).join(""); };
-function personCard(x) {
+const pctList = (areas, n = 3, first = []) => { const tot = Object.values(areas).reduce((a, b) => a + b, 0) || 1;
+  const rank = (k) => (first.includes(k) ? first.indexOf(k) : 99);
+  return Object.entries(areas).sort((a, b) => rank(a[0]) - rank(b[0]) || b[1] - a[1]).slice(0, Math.max(n, first.length)).map(([k, v]) => `<span><span class="dot" style="--c:${ac(k)}"></span>${esc(AREA_NAME[k] || k)} ${Math.round((100 * v) / tot)}%</span>`).join(""); };
+function personCard(x, first = []) {
   const [id, name, bai, inst, country, cc, role, n, cites, areas, tags, last] = x;
   return `<article class="person">
     <div class="pdonut">${donut(areas)}</div>
     <div class="pbody">
       <div class="pname"><a href="https://inspirehep.net/authors/${id}" target="_blank" rel="noopener">${esc(name)}</a>${role ? `<span class="prole prole-${esc(role.split(" ")[0].toLowerCase())}">${esc(role)}</span>` : ""}</div>
       <div class="pinst">${flag(cc)} ${esc(inst || "Institution unknown")}${country ? ` · ${esc(country)}` : ""}</div>
-      <div class="pshare">${pctList(areas)}</div>
+      <div class="pshare">${pctList(areas, 3, first)}</div>
       <div class="ptags">${tags.map((t) => `<span class="t" data-tag="${esc(t)}">${esc(t)}</span>`).join("")}</div>
       <div class="pmeta"><b>${n}</b> papers · <b>${cites.toLocaleString()}</b> citations · last ${esc(last)}
         · <a href="https://inspirehep.net/authors/${id}" target="_blank" rel="noopener">INSPIRE profile</a>
@@ -819,33 +820,44 @@ function personCard(x) {
 }
 async function renderPeople(q, el) {
   if (!PEOPLE) { el.innerHTML = `<div class="loading">Loading researchers…</div>`; try { PEOPLE = await getJSON("data/people.json"); } catch { el.innerHTML = `<div class="empty">The researcher directory is being built. It appears after the next weekly update.</div>`; return; } }
-  const c = q.c || "", area = AREAS.includes(q.a) ? q.a : "", role = q.r || "", text = (q.q || "").toLowerCase(), sort = q.s || "papers";
-  const nav = (o) => go("people", { c, a: area, r: role, q: q.q || "", s: sort === "papers" ? "" : sort, ...o });
+  // areas in the order you pick them: researchers are ranked by their share in the 1st, then the 2nd, ...
+  const order = [...new Set((q.a || "").split(",").filter((a) => AREAS.includes(a)))];
+  const c = q.c || "", role = q.r || "", text = (q.q || "").toLowerCase();
+  const sort = q.s || (order.length ? "share" : "papers");
+  const minPct = order.length ? (q.m === undefined || q.m === "" ? 25 : +q.m) : 0;
+  const nav = (o) => go("people", { c, a: order.join(","), r: role, q: q.q || "", s: q.s || "", m: q.m ?? "", ...o });
   const all = PEOPLE.people;
   const ROLES = ["Faculty", "Junior faculty", "Postdoc", "PhD"];
-  const base = all.filter((x) => (!area || (x[9][area] || 0) / x[7] >= 0.3) && (!role || x[6] === role) &&
+  const share = (x, a) => { const tot = Object.values(x[9]).reduce((s, v) => s + v, 0) || 1; return (x[9][a] || 0) / tot; };
+  const base = all.filter((x) => (!order.length || 100 * share(x, order[0]) >= minPct) && (!role || x[6] === role) &&
     (!text || (x[1] + " " + x[3] + " " + x[4]).toLowerCase().includes(text)));
   const head = `<header class="head"><div class="kicker">Researchers · INSPIRE</div><h1 class="h-page">People</h1>
       <p class="lede">${all.length.toLocaleString()} researchers with at least ${PEOPLE.min_papers} papers in your areas since ${esc(PEOPLE.since)} (collaborations over ${PEOPLE.max_authors} authors left out). Updated weekly.</p></header>
     <div class="toolbar"><input class="input" id="pQ" type="search" placeholder="Name, institution or country" value="${esc(q.q || "")}" style="flex:1;min-width:13rem">
-      <select class="input" id="pSort"><option value="papers">Most papers</option><option value="cites">Most cited</option><option value="recent">Recently active</option></select></div>
-    <div class="chips">${AREAS.map((k) => `<span class="chip ${area === k ? "on" : ""}" data-pa="${k}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}</span>`).join("")}</div>
+      <select class="input" id="pSort"><option value="papers">Most papers</option><option value="cites">Most cited</option><option value="recent">Recently active</option>${order.length ? `<option value="share">By area share (${order.map((a) => AREA_NAME[a]).join(" → ")})</option>` : ""}</select></div>
+    <div class="chips"><span class="muted small">Rank by area share:</span>${AREAS.map((k) => { const i = order.indexOf(k);
+      return `<span class="chip ${i >= 0 ? "on" : ""}" data-pa="${k}" title="${i >= 0 ? "Remove" : "Add as priority " + (order.length + 1)}">${i >= 0 ? `<b class="ord">${i + 1}</b>` : `<span class="dot" style="--c:${ac(k)}"></span>`}${AREA_NAME[k]}</span>`; }).join("")}
+      ${order.length ? `<label class="field inline">min ${esc(AREA_NAME[order[0]])} share<select class="input" id="pMin">${[0, 10, 25, 50, 75].map((v) => `<option value="${v}" ${v === minPct ? "selected" : ""}>${v ? "≥ " + v + "%" : "any"}</option>`).join("")}</select></label>
+        <button class="link" id="pClear">clear</button>` : ""}</div>
+    ${order.length ? `<p class="muted small" style="margin:.2rem 0 .6rem">Ranked by share of papers in ${order.map((a) => `<b>${esc(AREA_NAME[a])}</b>`).join(", then ")}${order.length < AREAS.length ? " (click more areas to break ties)" : ""}.</p>` : ""}
     <div class="toolbar"><div class="seg" id="pRole">${["", ...ROLES].map((r) => `<button data-r="${r}" class="${role === r ? "on" : ""}">${r || "All roles"}</button>`).join("")}</div></div>`;
   if (!c && !text) {
     // country overview
     const by = {};
     for (const x of base) { const k = x[4] || "Unknown"; const g = (by[k] = by[k] || { n: 0, cc: x[5], areas: {} }); g.n++; for (const [a, v] of Object.entries(x[9])) g.areas[a] = (g.areas[a] || 0) + v; }
     const rows = Object.entries(by).sort((a, b) => b[1].n - a[1].n);
-    el.innerHTML = head + `<div class="sec"><h2>By country</h2><span class="n">${rows.length} countries · ${base.length.toLocaleString()} researchers</span></div>
+    el.innerHTML = head + `<div class="sec"><h2>By country</h2><span class="n">${rows.length} countries · ${base.length.toLocaleString()} researchers${order.length ? ` · <button class="link" data-c="*">ranked list of all →</button>` : ""}</span></div>
       <div class="cgrid">${rows.map(([k, g]) => { const tot = Object.values(g.areas).reduce((a, b) => a + b, 0) || 1;
         return `<button class="ccard" data-c="${esc(k)}"><span class="cflag">${flag(g.cc)}</span><span class="cname">${esc(k)}</span><span class="cn">${g.n}</span>
           <span class="cbar">${[...AREAS, "other"].map((a) => g.areas[a] ? `<i style="width:${(100 * g.areas[a]) / tot}%;background:${ac(a)}" title="${esc(AREA_NAME[a] || a)} ${Math.round((100 * g.areas[a]) / tot)}%"></i>` : "").join("")}</span></button>`; }).join("")}</div>`;
   } else {
-    const list = base.filter((x) => !c || (x[4] || "Unknown") === c);
-    list.sort(sort === "cites" ? (a, b) => b[8] - a[8] : sort === "recent" ? (a, b) => b[11].localeCompare(a[11]) || b[7] - a[7] : (a, b) => b[7] - a[7] || b[8] - a[8]);
+    const list = base.filter((x) => !c || c === "*" || (x[4] || "Unknown") === c);
+    const bucket = (x, a) => Math.round(20 * share(x, a)); // 5% steps, so the next area decides among similar shares
+    const byShare = (a, b) => { for (const k of order) { const d = bucket(b, k) - bucket(a, k); if (d) return d; } return share(b, order[0]) - share(a, order[0]) || b[7] - a[7]; };
+    list.sort(sort === "share" && order.length ? byShare : sort === "cites" ? (a, b) => b[8] - a[8] : sort === "recent" ? (a, b) => b[11].localeCompare(a[11]) || b[7] - a[7] : (a, b) => b[7] - a[7] || b[8] - a[8]);
     const nShow = +q.n || 60;
-    el.innerHTML = head + `<div class="sec">${c ? `<button class="link" id="pBack">← All countries</button><h2>${flag((list[0] || [])[5])} ${esc(c)}</h2>` : `<h2>Results</h2>`}<span class="n">${list.length.toLocaleString()} researchers</span></div>
-      <div class="plist">${list.slice(0, nShow).map(personCard).join("") || `<div class="empty">No researchers match.</div>`}</div>
+    el.innerHTML = head + `<div class="sec">${c ? `<button class="link" id="pBack">← All countries</button><h2>${c === "*" ? "All countries" : `${flag((list[0] || [])[5])} ${esc(c)}`}</h2>` : `<h2>Results</h2>`}<span class="n">${list.length.toLocaleString()} researchers</span></div>
+      <div class="plist">${list.slice(0, nShow).map((x) => personCard(x, order)).join("") || `<div class="empty">No researchers match.</div>`}</div>
       ${list.length > nShow ? `<div class="pager"><button class="btn" id="pMore">Show more · ${list.length - nShow} left</button></div>` : ""}`;
     if ($("#pBack", el)) $("#pBack", el).onclick = () => nav({ c: "", n: "" });
     if ($("#pMore", el)) $("#pMore", el).onclick = () => nav({ n: nShow + 60 });
@@ -854,7 +866,9 @@ async function renderPeople(q, el) {
   $("#pSort", el).onchange = (e) => nav({ s: e.target.value, n: "" });
   let t; $("#pQ", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => nav({ q: e.target.value.trim(), n: "" }), 400); };
   if (q.q) { const i = $("#pQ", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
-  $$("[data-pa]", el).forEach((b) => (b.onclick = () => nav({ a: area === b.dataset.pa ? "" : b.dataset.pa, n: "" })));
+  $$("[data-pa]", el).forEach((b) => (b.onclick = () => { const k = b.dataset.pa; const o = order.includes(k) ? order.filter((x) => x !== k) : [...order, k]; nav({ a: o.join(","), s: o.length ? q.s || "" : "", n: "" }); }));
+  if ($("#pMin", el)) $("#pMin", el).onchange = (e) => nav({ m: e.target.value, n: "" });
+  if ($("#pClear", el)) $("#pClear", el).onclick = () => nav({ a: "", m: "", s: "", n: "" });
   $$("#pRole [data-r]", el).forEach((b) => (b.onclick = () => nav({ r: b.dataset.r, n: "" })));
   $$("[data-c]", el).forEach((b) => (b.onclick = () => nav({ c: b.dataset.c, n: "" })));
 }

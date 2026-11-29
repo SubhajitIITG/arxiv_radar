@@ -38,7 +38,8 @@ if (!LIB) { // migrate the old reading list
   lsSet("ar-lib", LIB);
 }
 const AI = lsGet("ar-ai", {});
-const saveLib = () => { lsSet("ar-lib", LIB); updateLibCount(); };
+let LIB_DEL = lsGet("ar-lib-del", {}); // deletions, so they sync too
+const saveLib = () => { lsSet("ar-lib", LIB); lsSet("ar-lib-del", LIB_DEL); updateLibCount(); scheduleSync(); };
 const saveAI = () => lsSet("ar-ai", AI);
 
 async function getJSON(u) { const r = await fetch(u, { cache: "no-cache" }); if (!r.ok) throw new Error(u + " " + r.status); return r.json(); }
@@ -250,7 +251,7 @@ document.addEventListener("click", async (e) => {
     case "authors": b.parentElement.innerHTML = p.authors.map(esc).join(", "); return;
     case "abs": { const a = $(".abs", card); a.hidden = !a.hidden; return; }
     case "save":
-      if (LIB[id]) { delete LIB[id]; toast("Removed from library"); }
+      if (LIB[id]) { delete LIB[id]; LIB_DEL[id] = Date.now(); toast("Removed from library"); }
       else { LIB[id] = { p, status: "toread", note: "", added: Date.now(), updated: Date.now() }; toast("Saved to library"); }
       saveLib(); if (location.hash.startsWith("#library")) route(); else rerender(id); return;
     case "note": return openNote(card, p);
@@ -326,9 +327,36 @@ function aiError(err) {
   return err.message || String(err);
 }
 /* ---- provider choice: Claude (own Anthropic key) or Gemini (free Google AI Studio key) ---- */
-const provider = () => (lsGet("ar-provider", "claude") === "gemini" ? "gemini" : "claude");
-const aiReady = () => !!lsGet(provider() === "gemini" ? "ar-gkey" : "ar-key", "");
-const aiName = () => (provider() === "gemini" ? "Gemini" : "Claude");
+const provider = () => ({ gemini: "gemini", local: "local" }[lsGet("ar-provider", "claude")] || "claude");
+const aiReady = () => (provider() === "local" ? !!lsGet("ar-lmodel", "") : !!lsGet(provider() === "gemini" ? "ar-gkey" : "ar-key", ""));
+const aiName = () => ({ gemini: "Gemini", local: "Local model" }[provider()] || "Claude");
+const localBase = () => (lsGet("ar-lbase", "http://localhost:11434/v1") || "").replace(/\/+$/, "");
+async function localModels() {
+  let r;
+  try { r = await fetch(localBase() + "/models"); }
+  catch { throw Object.assign(new Error(`Cannot reach ${localBase()}. Is Ollama / LM Studio running, and does it allow this website (see Settings)?`), { gemini: true }); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(`Local server error ${r.status}`), { gemini: true });
+  return (d.data || []).map((m) => m.id).filter(Boolean);
+}
+async function localChatCompletion(messages, json = false) {
+  const model = lsGet("ar-lmodel", "");
+  if (!model) { const e = new Error("Choose a local model in Settings."); e.nokey = true; throw e; }
+  let r;
+  try {
+    r = await fetch(localBase() + "/chat/completions", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model, messages, temperature: 0.2, stream: false, ...(json ? { response_format: { type: "json_object" } } : {}) }) });
+  } catch { throw Object.assign(new Error(`Cannot reach ${localBase()}. Is the local model server running?`), { gemini: true }); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(`Local model error ${r.status}: ${d.error?.message || d.error || ""}`), { gemini: true });
+  return d.choices?.[0]?.message?.content || "";
+}
+async function localAsk({ system, user, schema }) {
+  const keys = Object.entries(schema.properties).map(([k, v]) => `"${k}" (${v.type}${v.description ? ": " + v.description : ""})`).join("; ");
+  const text = await localChatCompletion([{ role: "system", content: system },
+    { role: "user", content: `${user}\n\nAnswer with ONLY a JSON object with these keys: ${keys}.` }], true);
+  return parseJSONLoose(text);
+}
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/";
 function gErr(status, msg) {
   const e = new Error(status === 400 && /API key/i.test(msg || "") ? "Your Gemini key was rejected. Check it in Settings."
@@ -355,13 +383,29 @@ async function geminiModel() {
   lsSet("ar-gmodel", m);
   return m;
 }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function gemini(body) {
   const key = lsGet("ar-gkey", "");
   if (!key) { const e = new Error("Add your Gemini key in Settings to use the AI assistant."); e.nokey = true; throw e; }
-  const model = await geminiModel();
-  const r = await fetch(`${GEMINI}models/${model}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) { if (r.status === 404) lsSet("ar-gmodel", ""); throw gErr(r.status, d.error?.message); }
+  const primary = await geminiModel();
+  // free tier is often busy (503) or briefly rate-limited (429): retry, then try other free flash models
+  const fallbacks = [primary, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"].filter((m, i, a) => a.indexOf(m) === i);
+  let r, d, last;
+  outer: for (const model of fallbacks) {
+    for (const wait of [0, 2500, 6000]) {
+      if (wait) await sleep(wait);
+      r = await fetch(`${GEMINI}models/${model}:generateContent`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) });
+      d = await r.json().catch(() => ({}));
+      if (r.ok) break outer;
+      last = r.status;
+      if (r.status === 404) break;               // model not available: next model
+      if (r.status !== 503 && r.status !== 429 && r.status !== 500) break outer; // real error
+    }
+  }
+  if (!r.ok) {
+    if (last === 404) lsSet("ar-gmodel", "");
+    throw last === 503 || last === 500 ? Object.assign(new Error("Gemini is overloaded right now (free tier). Try again in a minute, or switch to a local model in Settings."), { gemini: true }) : gErr(r.status, d.error?.message);
+  }
   const c = d.candidates?.[0];
   if (!c) throw new Error(d.promptFeedback?.blockReason ? "Gemini blocked this request." : "No answer from Gemini.");
   return c;
@@ -388,7 +432,8 @@ async function geminiAsk({ system, user, schema, fetchUrls }) {
   return parseJSONLoose((c.content?.parts || []).map((p) => p.text || "").join(""));
 }
 async function ask(opts) {
-  return provider() === "gemini" ? geminiAsk(opts) : claudeAsk(opts);
+  const pv = provider();
+  return pv === "gemini" ? geminiAsk(opts) : pv === "local" ? localAsk({ ...opts, fetchUrls: false }) : claudeAsk(opts);
 }
 async function claudeAsk({ system, user, schema, effort = "low", fetchUrls = false }) {
   const c = await claude();
@@ -812,7 +857,7 @@ $("#importFile").onchange = async (e) => {
     const d = JSON.parse(await f.text());
     let n = 0;
     for (const [id, x] of Object.entries(d.lib || {})) { if (!LIB[id] || x.updated > LIB[id].updated) { LIB[id] = x; n++; } }
-    Object.assign(AI, d.ai || {}); saveLib(); saveAI(); toast(`Restored ${n} items`); route();
+    Object.assign(AI, d.ai || {}); for (const k of Object.keys(LIB)) LIB[k].updated = LIB[k].updated || Date.now(); saveLib(); saveAI(); toast(`Restored ${n} items`); route();
   } catch { toast("That file isn't a Flavor Radar backup"); }
   e.target.value = "";
 };
@@ -1007,6 +1052,57 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 window.addEventListener("online", () => { if (S.index) syncNow(true); });
 setInterval(() => { if (S.index && document.visibilityState === "visible" && !$("#chat:not([hidden])")) syncNow(true); }, 60 * 60e3);
 
+/* ---------------------------------------------------------------- LIBRARY SYNC (private GitHub repo) */
+const b64enc = (str) => btoa(unescape(encodeURIComponent(str)));
+const b64dec = (b) => decodeURIComponent(escape(atob(b.replace(/\s/g, ""))));
+let syncTimer = null, syncing = false;
+function scheduleSync() { if (lsGet("ar-sync-repo", "")) { clearTimeout(syncTimer); syncTimer = setTimeout(() => syncLibrary(false), 4000); } }
+function mergeLib(remote) {
+  const lib = {}, del = { ...(remote.deleted || {}) };
+  for (const [k, t] of Object.entries(LIB_DEL)) del[k] = Math.max(del[k] || 0, t);
+  for (const src of [remote.lib || {}, LIB]) for (const [k, x] of Object.entries(src)) if (!lib[k] || (x.updated || 0) > (lib[k].updated || 0)) lib[k] = x;
+  for (const [k, t] of Object.entries(del)) if (lib[k] && (lib[k].updated || 0) <= t) delete lib[k];
+  return { lib, del };
+}
+async function syncLibrary(verbose) {
+  const repo = lsGet("ar-sync-repo", ""), tok = lsGet("ar-sync-token", "");
+  if (!repo || !tok) return "Not set up.";
+  if (syncing) return "Sync already running…";
+  syncing = true;
+  const url = `https://api.github.com/repos/${repo}/contents/library.json`;
+  const H = { Authorization: `Bearer ${tok}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+  try {
+    let remote = {}, sha;
+    const g = await fetch(url, { headers: H, cache: "no-store" });
+    if (g.status === 401) throw new Error("GitHub rejected the token. Check it in Settings.");
+    if (g.status === 404) { const rr = await fetch(`https://api.github.com/repos/${repo}`, { headers: H }); if (!rr.ok) throw new Error(`Repository ${repo} not found, or the token has no access to it.`); }
+    else if (!g.ok) throw new Error(`GitHub error ${g.status}`);
+    else {
+      const j = await g.json(); sha = j.sha;
+      const text = j.content ? b64dec(j.content) : await (await fetch(url, { headers: { ...H, Accept: "application/vnd.github.raw+json" }, cache: "no-store" })).text();
+      remote = JSON.parse(text || "{}");
+    }
+    const { lib, del } = mergeLib(remote);
+    const changedLocal = JSON.stringify(lib) !== JSON.stringify(LIB);
+    LIB = lib; LIB_DEL = del; lsSet("ar-lib", LIB); lsSet("ar-lib-del", LIB_DEL); updateLibCount();
+    const out = JSON.stringify({ v: 1, updated: Date.now(), lib, deleted: del });
+    if (out.slice(out.indexOf(',"lib"')) !== JSON.stringify(remote).slice(JSON.stringify(remote).indexOf(',"lib"')) || !sha) {
+      const p = await fetch(url, { method: "PUT", headers: { ...H, "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Library sync", content: b64enc(out), ...(sha ? { sha } : {}) }) });
+      if (p.status === 409 || p.status === 422) { syncing = false; return syncLibrary(verbose); } // changed meanwhile: merge again
+      if (!p.ok) throw new Error(p.status === 403 ? "The token cannot write to this repository (needs Contents: Read and write)." : `GitHub error ${p.status} while saving`);
+    }
+    lsSet("ar-sync-last", new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC");
+    if (changedLocal && location.hash.startsWith("#library")) route();
+    return `Synced · ${Object.keys(lib).length} paper${Object.keys(lib).length === 1 ? "" : "s"} in your Library`;
+  } catch (e) {
+    if (verbose) toast(e.message);
+    return e.message || String(e);
+  } finally { syncing = false; }
+}
+if (lsGet("ar-sync-repo", "")) setTimeout(() => syncLibrary(false), 2500);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") scheduleSync(); });
+
 /* ---------------------------------------------------------------- SETTINGS */
 let installEvt = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; if (location.hash.startsWith("#settings")) route(); });
@@ -1018,12 +1114,18 @@ function renderSettings(q, el) {
   el.innerHTML = `<header class="head"><div class="kicker">Preferences</div><h1 class="h-page">Settings</h1></header>
     <div class="set"><h3>AI assistant</h3>
       <p>Choose which AI powers Summarise, Brief me, Trends insights and the Ask Radar chat. Keys are stored only in this browser and sent only to that provider.</p>
-      <div class="row"><div class="seg" id="provSeg"><button data-p="gemini" class="${prov === "gemini" ? "on" : ""}">Gemini (free)</button><button data-p="claude" class="${prov === "claude" ? "on" : ""}">Claude</button></div></div>
-      ${prov === "gemini" ? `<p><b>Gemini:</b> free key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (starts with <code>AIza</code>). Free tier: no cost, rate-limited; Google may use free-tier prompts to improve its models (only public arXiv data is sent). ${lsGet("ar-gmodel", "") ? ` Model now: <code>${esc(lsGet("ar-gmodel", ""))}</code>.` : ""}</p>
+      <div class="row"><div class="seg" id="provSeg"><button data-p="gemini" class="${prov === "gemini" ? "on" : ""}">Gemini (free)</button><button data-p="local" class="${prov === "local" ? "on" : ""}">Local model</button><button data-p="claude" class="${prov === "claude" ? "on" : ""}">Claude</button></div></div>
+      ${prov === "local" ? `<p><b>Local model</b> (no key, nothing leaves your computer): run <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> or <a href="https://lmstudio.ai" target="_blank" rel="noopener">LM Studio</a> on this computer, then pick a model below.
+          For Ollama, allow this website once by starting it with <code>OLLAMA_ORIGINS=https://subhajitiitg.github.io ollama serve</code> (address <code>http://localhost:11434/v1</code>). For LM Studio, start its server with CORS enabled (address <code>http://localhost:1234/v1</code>).
+          Works on the computer that runs the model; the chat answers from your paper database (no web search).</p>
+        <div class="row"><input class="input" id="lbaseIn" value="${esc(localBase())}" placeholder="http://localhost:11434/v1"><button class="btn" id="lFind">Find models</button></div>
+        <div class="row"><select class="input" id="lModel">${lsGet("ar-lmodel", "") ? `<option>${esc(lsGet("ar-lmodel", ""))}</option>` : `<option value="">— press Find models —</option>`}</select><button class="btn primary" id="lSave">Use this model</button><button class="btn" id="lTest">Test</button></div>
+        <span class="muted small" id="keyMsg">${lsGet("ar-lmodel", "") ? "Using " + esc(lsGet("ar-lmodel", "")) : "No model chosen yet."}</span>`
+      : prov === "gemini" ? `<p><b>Gemini:</b> free key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (starts with <code>AIza</code>). Free tier: no cost, rate-limited; Google may use free-tier prompts to improve its models (only public arXiv data is sent). ${lsGet("ar-gmodel", "") ? ` Model now: <code>${esc(lsGet("ar-gmodel", ""))}</code>.` : ""}</p>
         <div class="row"><span class="muted small">Model</span><div class="seg" id="gprefSeg"><button data-g="flash" class="${lsGet("ar-gpref", "flash") !== "pro" ? "on" : ""}">Flash · fast, higher free limits</button><button data-g="pro" class="${lsGet("ar-gpref", "flash") === "pro" ? "on" : ""}">Pro · stronger, lower free limits</button></div></div>`
         : `<p><b>Claude</b> (${MODEL}) with your Anthropic API key from <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>: about $0.02 per summary, $0.05–0.10 per briefing, $0.10–0.30 per full-paper read.</p>`}
-      <div class="row"><input class="input" id="keyIn" type="password" autocomplete="off" placeholder="${prov === "gemini" ? "AIza…" : "sk-ant-…"}" value="${esc(key)}"><button class="btn primary" id="keySave">Save</button>${key ? `<button class="btn" id="keyTest">Test</button><button class="btn" id="keyClear">Remove</button>` : ""}</div>
-      <span class="muted small" id="keyMsg">${key ? `${prov === "gemini" ? "Gemini" : "Claude"} key saved on this device.` : "No key yet."}</span>
+      ${prov === "local" ? "" : `<div class="row"><input class="input" id="keyIn" type="password" autocomplete="off" placeholder="${prov === "gemini" ? "AIza…" : "sk-ant-…"}" value="${esc(key)}"><button class="btn primary" id="keySave">Save</button>${key ? `<button class="btn" id="keyTest">Test</button><button class="btn" id="keyClear">Remove</button>` : ""}</div>
+      <span class="muted small" id="keyMsg">${key ? `${prov === "gemini" ? "Gemini" : "Claude"} key saved on this device.` : "No key yet."}</span>`}
       <p class="muted small">Without any key, every paper still has an <b>Ask Claude</b> button that opens claude.ai with the paper filled in (any Claude account, free or paid).</p></div>
     <div class="set"><h3>Automatic insights</h3><p>When a key is saved, the AI analyses each month on the Trends page the first time you open it (about $0.05–0.15 per month, saved afterwards). Ask Radar (the button at the bottom right) answers questions using your papers and the web.</p>
       <div class="row"><div class="seg" id="autoSeg"><button data-v="1" class="${lsGet("ar-auto", true) ? "on" : ""}">On</button><button data-v="0" class="${lsGet("ar-auto", true) ? "" : "on"}">Off</button></div></div></div>
@@ -1033,13 +1135,35 @@ function renderSettings(q, el) {
       ${installEvt ? `<div class="row"><button class="btn accent" id="installBtn">Install Flavor Radar</button></div>` : ""}</div>
     <div class="set"><h3>Updates</h3><p>New papers are fetched automatically 4 times a day. Data last updated ${esc(S.index.updated)} (${esc(ago(S.index.updated))}).</p>
       <div class="row"><button class="btn" id="syncSet">↻ Sync now</button><a class="btn" href="${WORKFLOW_URL}" target="_blank" rel="noopener">Run an update on GitHub (owner)</a></div></div>
+    <div class="set"><h3>Sync your Library</h3>
+      <p>Keep saved papers, notes and reading status the same on all your browsers and the Android app, through a <b>private</b> GitHub repository only you can see. One-time setup: create an empty private repository (e.g. <code>arxiv_radar_library</code>), then a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> with access to <i>only that repository</i> and permission <b>Contents: Read and write</b>. Enter both below on each device.</p>
+      <div class="row"><input class="input" id="syRepo" placeholder="SubhajitIITG/arxiv_radar_library" value="${esc(lsGet("ar-sync-repo", ""))}"></div>
+      <div class="row"><input class="input" id="syTok" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(lsGet("ar-sync-token", ""))}"><button class="btn primary" id="sySave">Save & sync</button>${lsGet("ar-sync-repo", "") ? `<button class="btn" id="syNow">Sync now</button><button class="btn" id="syOff">Turn off</button>` : ""}</div>
+      <span class="muted small" id="syMsg">${lsGet("ar-sync-repo", "") ? `Syncing with ${esc(lsGet("ar-sync-repo", ""))}${lsGet("ar-sync-last", "") ? " · last synced " + esc(ago(lsGet("ar-sync-last", ""))) : ""}` : "Not set up."}</span></div>
     <div class="set"><h3>Your data</h3><p>${Object.keys(LIB).length} saved papers, ${Object.keys(LIB).filter((k) => LIB[k].note).length} with notes, ${Object.keys(AI).length} AI summaries. Back them up to move to another device.</p>
       <div class="row"><button class="btn" id="bk">Backup</button><button class="btn" id="rs">Restore</button></div></div>
     <div class="set"><h3>About</h3><p>Every morning a GitHub Action fetches new hep-ph, hep-ex and hep-lat papers from arXiv, sorts them, matches them to your profile (<code>scripts/my_profile.py</code>) and refreshes INSPIRE citations. Data last updated ${esc(S.index.updated)}.</p>
       <p>Maintained by <a href="https://sites.google.com/view/subhajitkala" target="_blank" rel="noopener">Subhajit Kala</a> · <a href="https://inspirehep.net/authors/2704894" target="_blank" rel="noopener">INSPIRE</a> · <a href="https://github.com/SubhajitIITG/arxiv_radar" target="_blank" rel="noopener">source</a></p></div>`;
   $$("#gprefSeg [data-g]", el).forEach((b) => (b.onclick = () => { lsSet("ar-gpref", b.dataset.g); lsSet("ar-gmodel", ""); toast(b.dataset.g === "pro" ? "Using Gemini Pro" : "Using Gemini Flash"); route(); }));
   $$("#provSeg [data-p]", el).forEach((b) => (b.onclick = () => { lsSet("ar-provider", b.dataset.p); route(); }));
-  $("#keySave", el).onclick = () => {
+  if (prov === "local") {
+    $("#lFind", el).onclick = async () => {
+      lsSet("ar-lbase", $("#lbaseIn", el).value.trim());
+      $("#keyMsg", el).textContent = "Looking for models…";
+      try {
+        const ms = await localModels();
+        $("#lModel", el).innerHTML = ms.map((m) => `<option ${m === lsGet("ar-lmodel", "") ? "selected" : ""}>${esc(m)}</option>`).join("") || `<option value="">No models installed</option>`;
+        $("#keyMsg", el).textContent = `${ms.length} model${ms.length === 1 ? "" : "s"} found.`;
+      } catch (err) { $("#keyMsg", el).textContent = aiError(err); }
+    };
+    $("#lSave", el).onclick = () => { lsSet("ar-lbase", $("#lbaseIn", el).value.trim()); lsSet("ar-lmodel", $("#lModel", el).value); toast("Local model selected"); route(); };
+    $("#lTest", el).onclick = async () => {
+      $("#keyMsg", el).textContent = "Testing…";
+      try { const t = await localChatCompletion([{ role: "user", content: "Reply with the single word: ok" }]); $("#keyMsg", el).textContent = `Works · ${lsGet("ar-lmodel", "")} replied “${t.trim().slice(0, 30)}”`; }
+      catch (err) { $("#keyMsg", el).textContent = aiError(err); }
+    };
+  }
+  if ($("#keySave", el)) $("#keySave", el).onclick = () => {
     const v = $("#keyIn", el).value.trim(); lsSet(keyName, v); if (prov === "gemini") lsSet("ar-gmodel", "");
     toast(v ? "Key saved" : "Key removed"); route();
   };
@@ -1059,6 +1183,16 @@ function renderSettings(q, el) {
   $$("#themeSeg button", el).forEach((b) => (b.onclick = () => { lsSet("ar-theme", b.dataset.t); applyTheme(); route(); }));
   if ($("#installBtn", el)) $("#installBtn", el).onclick = async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; route(); };
   $("#bk", el).onclick = backup;
+  $("#sySave", el).onclick = async () => {
+    lsSet("ar-sync-repo", $("#syRepo", el).value.trim().replace(/^https:\/\/github.com\//, "").replace(/\/$/, ""));
+    lsSet("ar-sync-token", $("#syTok", el).value.trim());
+    $("#syMsg", el).textContent = "Syncing…";
+    const msg = await syncLibrary(true);
+    route(); // show Sync now / Turn off
+    const m = $("#v-settings #syMsg"); if (m) m.textContent = msg;
+  };
+  if ($("#syNow", el)) $("#syNow", el).onclick = async () => { $("#syMsg", el).textContent = "Syncing…"; $("#syMsg", el).textContent = await syncLibrary(true); };
+  if ($("#syOff", el)) $("#syOff", el).onclick = () => { localStorage.removeItem("ar-sync-repo"); localStorage.removeItem("ar-sync-token"); toast("Sync turned off on this device"); route(); };
   $("#syncSet", el).onclick = () => syncNow();
   $("#rs", el).onclick = () => $("#importFile").click();
 }

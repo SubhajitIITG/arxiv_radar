@@ -166,6 +166,7 @@ function md(text) {
 /* ---------------------------------------------------------------- chat UI */
 let CHAT = lsGet("ar-chat", []); // Claude API message history (content blocks kept unchanged)
 let GCHAT = lsGet("ar-chat-g", []); // Gemini history (contents with parts)
+let LCHAT = lsGet("ar-chat-l", []); // local model history [{role, content}]
 const STARTERS = [
   "What did I miss this week that is close to my work?",
   "Any new experimental results (LHCb, Belle II, BESIII, NA62) relevant to me?",
@@ -184,7 +185,11 @@ function renderChat() {
       if (m.role === "model" && (text.trim() || tools.length)) items.push(`<div class="msg a">${tools.length ? `<div class="tools">used: ${esc([...new Set(tools)].join(", "))}</div>` : ""}${md(text)}</div>`);
     }
   }
-  for (const m of provider() === "gemini" ? [] : CHAT) {
+  if (provider() === "local") for (const m of LCHAT) {
+    if (m.role === "user") items.push(`<div class="msg u">${esc(m.shown || m.content)}</div>`);
+    if (m.role === "assistant") items.push(`<div class="msg a">${md(m.content)}</div>`);
+  }
+  for (const m of provider() !== "claude" ? [] : CHAT) {
     if (m.role === "user" && typeof m.content === "string") items.push(`<div class="msg u">${esc(m.content)}</div>`);
     if (m.role === "assistant") {
       const text = m.content.filter((b) => b.type === "text").map((b) => b.text).join("\n");
@@ -222,6 +227,7 @@ async function sendChat(text) {
     return;
   }
   if (provider() === "gemini") return sendGemini(text.trim());
+  if (provider() === "local") return sendLocal(text.trim());
   CHAT.push({ role: "user", content: text.trim() });
   renderChat();
   const log = $("#chatLog");
@@ -249,6 +255,30 @@ async function sendChat(text) {
   $("#chatSend").disabled = false;
   renderChat();
 }
+async function relevantContext(text, n = 15) {
+  const words = text.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
+  const last = S.months.at(-1), from = S.months[Math.max(0, S.months.length - 3)];
+  const ps = await getRange(from, last);
+  return ps.map((p) => ({ p, s: words.reduce((k, w) => k + ((p.title + " " + (p.tags || []).join(" ") + " " + p.abstract).toLowerCase().includes(w) ? 1 : 0), 0) + (p.match || 0) / 10 }))
+    .filter((x) => x.s > 0).sort((x, y) => y.s - x.s || y.p.date.localeCompare(x.p.date)).slice(0, n).map((x) => x.p)
+    .map((p) => `- [${p.id}] ${p.title} (${p.date}; ${(p.tags || []).join(", ")})${p.summary?.result ? " — " + p.summary.result.slice(0, 200) : ""}`).join("\n");
+}
+async function sendLocal(text) {
+  const status = htmlEl(`<div class="msg a"><span class="pulse"></span><span class="muted">Thinking (local model)…</span></div>`);
+  LCHAT.push({ role: "user", content: text, shown: text });
+  renderChat(); $("#chatLog").appendChild(status); $("#chatSend").disabled = true;
+  try {
+    const ctx = await relevantContext(text);
+    const history = LCHAT.slice(-12).map((m, i, arr) => ({ role: m.role, content: i === arr.length - 1 ? `${text}\n\nRecent papers from the database that may be relevant (cite as [arXiv id]):\n${ctx || "(none found)"}` : m.content }));
+    const system = systemPrompt() + ` Today is ${S.days.at(-1)}. Answer from the listed papers where possible, cite them as [arXiv id], and say when you are unsure.`;
+    const reply = await localChatCompletion([{ role: "system", content: system }, ...history]);
+    LCHAT.push({ role: "assistant", content: reply });
+    LCHAT = LCHAT.slice(-40); lsSet("ar-chat-l", LCHAT);
+  } catch (err) {
+    status.outerHTML = `<div class="msg a err">${esc(aiError(err))}</div>`; LCHAT.pop(); $("#chatSend").disabled = false; return;
+  }
+  $("#chatSend").disabled = false; renderChat();
+}
 async function sendGemini(text) {
   GCHAT.push({ role: "user", parts: [{ text }] });
   renderChat();
@@ -275,7 +305,7 @@ async function sendGemini(text) {
 }
 $("#askFab").onclick = () => { $("#chat").hidden = false; $("#askFab").hidden = true; renderChat(); $("#chatIn").focus(); };
 $("#chatClose").onclick = () => { $("#chat").hidden = true; $("#askFab").hidden = false; };
-$("#chatClear").onclick = () => { CHAT = []; GCHAT = []; lsSet("ar-chat", CHAT); lsSet("ar-chat-g", GCHAT); renderChat(); };
+$("#chatClear").onclick = () => { CHAT = []; GCHAT = []; LCHAT = []; lsSet("ar-chat", CHAT); lsSet("ar-chat-g", GCHAT); lsSet("ar-chat-l", LCHAT); renderChat(); };
 $("#chatForm").onsubmit = (e) => { e.preventDefault(); const v = $("#chatIn").value; $("#chatIn").value = ""; sendChat(v); };
 $("#chatIn").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#chatForm").requestSubmit(); } };
 $("#chatLog").onclick = (e) => { const s = e.target.closest("[data-starter]"); if (s) sendChat(s.dataset.starter); };

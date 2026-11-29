@@ -25,7 +25,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from classify import CATEGORIES, PROFILE, SUBTOPICS, MATCH_THRESHOLD, classify, profile_match, summarize  # noqa: E402
+from classify import CATEGORIES, PROFILE, SHORT, short_tags, SUBTOPICS, MATCH_THRESHOLD, classify, profile_match, summarize  # noqa: E402
 import my_profile  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -148,6 +148,7 @@ def enrich(p):
     p["scores"] = scores
     p["subtopics"] = subs
     p["summary"] = summarize(p["abstract"])
+    p["tags"] = short_tags(p)
     return p
 
 
@@ -387,7 +388,7 @@ def write_index(months, stats):
         "latest_day": latest,
         "months": [{"month": m, "total": stats[m]["total"]} for m in months],
         "categories": {k: v["name"] for k, v in CATEGORIES.items()},
-        "subtopics": [{"label": lab, "cat": cat} for lab, cat, _ in SUBTOPICS],
+        "subtopics": [{"label": lab, "cat": cat, "short": SHORT.get(lab, lab)} for lab, cat, _ in SUBTOPICS],
         "profile": {"clusters": [lab for lab, _, _ in PROFILE], "threshold": MATCH_THRESHOLD,
                     "watch": my_profile.WATCH_AUTHORS},
     }

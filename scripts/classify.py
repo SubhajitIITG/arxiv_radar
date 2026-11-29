@@ -23,7 +23,7 @@ CATEGORIES = {
         "rules": [
             R(r"\bB[_\s^{]*[sdcu+\-0]?\}?[\s-]*mesons?\b", 3, cs=True),
             R(r"\bB[-\s]?physics\b", 3), R(r"\bB[-\s]?factor(y|ies)\b", 3),
-            R(r"\b[Bb]\s*(\\to|\\rightarrow|→|->)\s*[scdu]", 3),
+            R(r"\b[Bb]\s*(\\to|\\rightarrow|→|->)\s*\(?\s*[scdu]\b", 3),
             R(r"\bB[_{(]?[sdc0+\-]?\}?\)?\s*(\\to|\\rightarrow|→|->)", 3, cs=True),
             R(r"\b(B_?s|B_?c|B\^\+|B\^0|\\bar\{?B)", 2, cs=True),
             R(r"R\(D\^?\(?\*?\)?\)|R_?\{?D\^?\{?\(?\*|R_?\{?K\^?\(?\*?|R_\{?K", 3, cs=True),
@@ -117,7 +117,7 @@ CATEGORIES = {
 # (label, parent category, pattern)
 SUBTOPICS = [
     # {X} marks a case-sensitive acronym fragment; everything else ignores case.
-    ("b → s ℓℓ / R(K)", "flavor", r"b\s*(\\to|\\rightarrow|→|->)\s*s\s*(\\ell|ℓ|\\mu|μ|mu\b|e\^|ll\b|\\ell)|{R_\{?K\b}|{R_\{?K\^}|{R\(K}|B\s*(\\to|\\rightarrow|→|->)\s*K\^?\{?\(?\*?\)?\}?\s*(\\mu|μ|\\ell|ℓ|e\^)|{P_5'}|angular (analysis|observables) of {B}"),
+    ("b → s ℓℓ / R(K)", "flavor", r"b\s*(\\to|\\rightarrow|→|->)\s*\(?\s*s\s*,?\s*d?\s*\)?\s*(\\mu|μ)\^\{?\+|(\\mu|μ)\^\{?\+\}?\s*(\\mu|μ)\^\{?-|dimuon|b\s*(\\to|\\rightarrow|→|->)\s*s\s*(\\ell|ℓ|\\mu|μ|mu\b|e\^|ll\b|\\ell)|{R_\{?K\b}|{R_\{?K\^}|{R\(K}|B\s*(\\to|\\rightarrow|→|->)\s*K\^?\{?\(?\*?\)?\}?\s*(\\mu|μ|\\ell|ℓ|e\^)|{P_5'}|angular (analysis|observables) of {B}"),
     ("b → c τν / R(D(*))", "flavor", r"b\s*(\\to|\\rightarrow|→|->)\s*c\s*(\\tau|τ|\\ell|ℓ)|{R\(D}|{R_\{?D}|{R\(J/}|{R_\{?J/}|charged[-\s]current (B )?anomal"),
     ("b → sνν̄ / B → Kνν̄", "flavor", r"\\nu\s*\\bar\{?\\nu|νν̄|ν\s*ν̄|nu\s*nubar|{B}\s*(\\to|\\rightarrow|→|->)\s*K\^?\{?\(?\*?\)?\}?\s*(\\nu|ν)|b\s*(\\to|\\rightarrow|→|->)\s*s\s*(\\nu|ν)"),
     ("|V_cb|, |V_ub| & CKM", "flavor", r"V_\{?[cu]b|\|V_|{CKM}|unitarity triangle|Cabibbo angle|{V_\{?ud}"),
@@ -286,3 +286,65 @@ def profile_match(title, abstract, authors):
     if watch:
         score += 3
     return round(score, 1), why, watch
+
+
+# --------------------------------------------------------------------------
+# Short research tags shown in the app (max ~4 per paper)
+# --------------------------------------------------------------------------
+SHORT = {
+    "b → s ℓℓ / R(K)": "b→sℓℓ", "b → c τν / R(D(*))": "b→cτν", "b → sνν̄ / B → Kνν̄": "b→sνν̄",
+    "|V_cb|, |V_ub| & CKM": "CKM", "B_s / B mixing & CP violation": "mixing/CPV",
+    "Non-leptonic B decays": "non-lep B", "Kaon physics": "kaons", "Charm physics": "charm",
+    "Lepton flavor violation": "LFV", "Muon g-2": "g−2", "EDMs": "EDM",
+    "Heavy-flavor form factors (lattice)": "form factors", "Exotic hadrons / quarkonium": "exotics",
+    "Inclusive B decays / heavy-quark expansion": "inclusive B", "B_c & Λ_b decays": "Bc/Λb",
+    "Invisible / dark states in meson decays": "invisibles", "Top-quark EFT & top FCNC": "top EFT",
+    "Dark-matter EFT": "DM-EFT", "SMEFT fits & phenomenology": "SMEFT",
+    "SMEFT/LEFT matching & running": "matching/RGE", "Dimension-8 & positivity": "dim-8",
+    "HEFT & Higgs couplings": "HEFT", "HQET / NRQCD / SCET": "HQET/SCET", "Chiral EFT / ChPT": "ChPT",
+    "νSMEFT / HNL EFT": "νSMEFT", "0νββ decay": "0νββ", "Neutrino mass models / seesaw": "seesaw",
+    "Oscillations & mass ordering": "oscillations", "Sterile neutrinos & HNLs": "HNL",
+    "Neutrino NSI & CEvNS": "NSI/CEvNS", "Astro / cosmic neutrinos": "astro-ν",
+    "Flavor symmetries (modular / discrete)": "flavor sym.", "WIMPs & freeze-out": "WIMP",
+    "Freeze-in / FIMP": "freeze-in", "Axions & ALPs": "axion/ALP", "Dark photons & dark sectors": "dark sector",
+    "Direct detection": "direct det.", "Indirect detection & signals": "indirect det.",
+    "Ultralight / wave DM": "ultralight", "Primordial black holes": "PBH",
+    "Self-interacting / small-scale": "SIDM", "Leptogenesis": "leptogenesis",
+    "Thermal EFT / dimensional reduction": "thermal EFT",
+    "Electroweak baryogenesis & phase transitions": "EWPT", "GWs from phase transitions": "GW",
+    "Future colliders": "future collider", "Affleck-Dine & other mechanisms": "AD/cogenesis",
+}
+_EFT_ACR = [("SMEFT", re.compile(r"(?-i:SMEFT)|standard model effective", re.I)),
+            ("LEFT", re.compile(r"(?-i:\bLEFT\b|\bWET\b)|low[-\s]energy effective field|weak effective theory", re.I)),
+            ("HEFT", re.compile(r"(?-i:\bHEFT\b)|Higgs effective field", re.I)),
+            ("HQET", re.compile(r"(?-i:HQET)|heavy[-\s]quark effective", re.I)),
+            ("NRQCD", re.compile(r"(?-i:NRQCD)|non-?relativistic QCD", re.I)),
+            ("SCET", re.compile(r"(?-i:SCET)|soft[-\s]collinear effective", re.I)),
+            ("ChPT", re.compile(r"(?-i:ChPT)|chiral perturbation", re.I))]
+_METHOD = [("lattice", re.compile(r"\blattice (QCD|calculation|simulation|study|determination)|(?-i:\bLQCD\b)", re.I)),
+           ("global fit", re.compile(r"global (fit|analysis)|Bayesian (fit|analysis)", re.I)),
+           ("2-loop", re.compile(r"two-loop|2-loop|three-loop|NNLO|N3LO", re.I)),
+           ("LCSR", re.compile(r"light[-\s]cone sum rules?|(?-i:LCSR)", re.I)),
+           ("ML", re.compile(r"machine learning|neural network|deep learning", re.I))]
+
+
+def short_tags(p):
+    """Brief research tags: method/experiment first, then topics."""
+    text = p["title"] + " " + p["abstract"]
+    tags = []
+    if p.get("primary") == "hep-ex":
+        tags.append("exp")
+    elif p.get("primary") == "hep-lat":
+        tags.append("lattice")
+    for lab, rx in _METHOD:
+        if lab not in tags and rx.search(text):
+            tags.append(lab)
+            break
+    for lab in p.get("subtopics", []):
+        t = SHORT.get(lab, lab)
+        if t not in tags:
+            tags.append(t)
+    for lab, rx in _EFT_ACR:
+        if lab not in tags and not any(lab in t for t in tags) and rx.search(text):
+            tags.append(lab)
+    return tags[:5]

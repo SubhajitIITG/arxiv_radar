@@ -2,13 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>Flavor Radar · arXiv hep digest</title>
-<meta name="description" content="Daily sorted arXiv hep-ph / hep-ex / hep-lat papers on flavor physics, EFT, neutrinos, dark matter and baryogenesis.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='28' fill='none' stroke='%235b6cff' stroke-width='5'/><circle cx='32' cy='32' r='15' fill='none' stroke='%2314b8a6' stroke-width='5'/><circle cx='32' cy='32' r='5' fill='%23f43f5e'/></svg>">
+<title>Flavor Radar</title>
+<meta name="description" content="A daily reading app for hep-ph, hep-ex and hep-lat: flavor physics, EFT, neutrinos, dark matter and baryogenesis.">
+<meta name="theme-color" content="#f5f6f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101215" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Radar">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
 <link rel="stylesheet" href="assets/style.css">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
@@ -16,158 +23,43 @@
 <script defer src="assets/app.js"></script>
 </head>
 <body>
-<header class="top">
-  <div class="wrap top-inner">
-    <a class="brand" href="#daily">
-      <svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="none" stroke="var(--c-flavor)" stroke-width="5"/><circle cx="32" cy="32" r="15" fill="none" stroke="var(--c-eft)" stroke-width="5"/><circle cx="32" cy="32" r="5" fill="var(--c-baryo)"/></svg>
-      <span><b>Flavor Radar</b><small>arXiv hep-ph · hep-ex · hep-lat</small></span>
+<div class="shell">
+  <nav class="rail" aria-label="Main">
+    <a class="mark" href="#today" aria-label="Flavor Radar">
+      <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path d="M6 22a12 12 0 0 1 20 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M10.5 22a7 7 0 0 1 11 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity=".6"/><circle cx="16" cy="22" r="2.4" fill="var(--accent)"/></svg>
+      <span>Flavor Radar</span>
     </a>
-    <nav class="tabs" id="tabs">
-      <a href="#daily" data-tab="daily">Daily</a>
-      <a href="#radar" data-tab="radar">🎯 My radar</a>
-      <a href="#browse" data-tab="browse">Browse &amp; search</a>
-      <a href="#hot" data-tab="hot">Hot topics</a>
-      <a href="#saved" data-tab="saved">Reading list <span id="savedCount" class="pill"></span></a>
-      <a href="#about" data-tab="about">About</a>
-    </nav>
-    <button id="themeBtn" class="icon-btn" title="Toggle light/dark">◐</button>
-  </div>
-</header>
+    <a href="#today" data-tab="today"><svg viewBox="0 0 24 24"><path d="M4 5h13v14H6a2 2 0 0 1-2-2V5Zm13 4h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 17h3"/></svg><span>Today</span></a>
+    <a href="#foryou" data-tab="foryou"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/></svg><span>For you</span></a>
+    <a href="#library" data-tab="library"><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20V4Z"/></svg><span>Library</span><i class="badge" id="libCount"></i></a>
+    <a href="#trends" data-tab="trends"><svg viewBox="0 0 24 24"><path d="M4 18l5-6 4 3 7-9M15 6h5v5"/></svg><span>Trends</span></a>
+    <a href="#search" data-tab="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span>Search</span></a>
+    <a href="#settings" data-tab="settings" class="rail-settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg><span>Settings</span></a>
+  </nav>
 
-<main class="wrap">
-  <!-- ============ DAILY ============ -->
-  <section id="view-daily" class="view">
-    <div class="day-head">
-      <div>
-        <h1 id="dayTitle">Loading…</h1>
-        <p class="muted" id="daySub"></p>
-      </div>
-      <div class="day-nav">
-        <button class="btn" id="dayPrev">← Prev</button>
-        <select id="daySelect" class="input"></select>
-        <button class="btn" id="dayNext">Next →</button>
-      </div>
-    </div>
-    <div id="dayForYou"></div>
-    <div class="cat-strip" id="dayCats"></div>
-    <div id="dayList"></div>
-  </section>
+  <header class="topbar">
+    <a class="mark" href="#today"><svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><path d="M6 22a12 12 0 0 1 20 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M10.5 22a7 7 0 0 1 11 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".6"/><circle cx="16" cy="22" r="2.6" fill="var(--accent)"/></svg><span>Flavor Radar</span></a>
+    <a href="#settings" class="icon-btn" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></a>
+  </header>
 
-  <!-- ============ RADAR ============ -->
-  <section id="view-radar" class="view" hidden>
-    <div class="day-head">
-      <div><h1>🎯 My radar</h1><p class="muted">New papers ranked by how well they match your research profile (<code>scripts/my_profile.py</code>), papers citing your group’s work, and new papers from people you follow.</p></div>
-      <select id="radarWin" class="input">
-        <option value="7">last 7 days</option><option value="14" selected>last 14 days</option>
-        <option value="30">last 30 days</option><option value="60">last 60 days</option><option value="120">last 120 days</option>
-      </select>
-    </div>
-    <div class="cat-strip" id="radarThemes"></div>
-    <div class="radar-grid">
-      <div><h2 class="sec-h" style="--c:var(--accent)"><span class="bar"></span>Best matches <small id="radarCount"></small></h2><div id="radarList"></div><div class="pager" id="radarMore"></div></div>
-      <aside>
-        <div class="panel"><h2>📣 Citing your work <small class="muted" id="citingSub"></small></h2><div id="citingList" class="mini-list"></div></div>
-        <div class="panel"><h2>👥 From people you follow</h2><div id="watchList" class="mini-list"></div></div>
-      </aside>
-    </div>
-  </section>
+  <main id="main">
+    <section id="v-today" class="view"></section>
+    <section id="v-foryou" class="view" hidden></section>
+    <section id="v-library" class="view" hidden></section>
+    <section id="v-trends" class="view" hidden></section>
+    <section id="v-search" class="view" hidden></section>
+    <section id="v-settings" class="view" hidden></section>
+  </main>
+</div>
 
-  <!-- ============ BROWSE ============ -->
-  <section id="view-browse" class="view" hidden>
-    <h1>Browse &amp; search</h1>
-    <form class="filters" id="filters" onsubmit="return false">
-      <div class="frow">
-        <label>From <select id="fFrom" class="input"></select></label>
-        <label>To <select id="fTo" class="input"></select></label>
-        <label class="grow">Search <input id="fText" class="input" type="search" placeholder="title, abstract, author, arXiv id… e.g. “R(D*)” or Buras"></label>
-      </div>
-      <div class="frow">
-        <div class="chips" id="fTopics"></div>
-        <label class="chk"><input type="checkbox" id="fPrimaryOnly"> main topic only</label>
-        <label class="chk"><input type="checkbox" id="fMine"> 🎯 matches my research only</label>
-      </div>
-      <div class="frow">
-        <label>Sub-topic <select id="fSub" class="input"><option value="">— any —</option></select></label>
-        <label>Archive
-          <select id="fArch" class="input"><option value="">all</option><option>hep-ph</option><option>hep-ex</option><option>hep-lat</option></select></label>
-        <label>Min. citations <input id="fCites" class="input num" type="number" min="0" value="0"></label>
-        <label>Sort
-          <select id="fSort" class="input">
-            <option value="new">newest first</option><option value="old">oldest first</option>
-            <option value="cites">most cited</option><option value="score">strongest topic match</option><option value="match">🎯 best match to my research</option>
-          </select></label>
-        <span class="grow"></span>
-        <button class="btn" id="fReset" type="button">Reset</button>
-      </div>
-      <div class="quick">Quick ranges:
-        <button type="button" class="link" data-q="1">this month</button>
-        <button type="button" class="link" data-q="3">last 3 months</button>
-        <button type="button" class="link" data-q="6">last 6 months</button>
-        <button type="button" class="link" data-q="0">everything</button>
-      </div>
-    </form>
-    <div class="result-bar">
-      <span id="resCount" class="muted"></span>
-      <span class="grow"></span>
-      <button class="btn" id="exportBib">⬇ BibTeX of results</button>
-      <button class="btn" id="copyIds">Copy arXiv IDs</button>
-      <button class="btn" id="copyLink">🔗 Share this search</button>
-    </div>
-    <div id="browseChart"></div>
-    <div id="browseList"></div>
-    <div class="pager" id="pager"></div>
-  </section>
-
-  <!-- ============ HOT ============ -->
-  <section id="view-hot" class="view" hidden>
-    <div class="day-head">
-      <div><h1>Hot topics</h1><p class="muted">What the community worked on most each month, from sub-topic counts and phrases trending against the previous three months.</p></div>
-      <select id="hotMonth" class="input"></select>
-    </div>
-    <div class="tiles" id="hotTiles"></div>
-    <div class="grid2">
-      <div class="panel"><h2>Sub-topic ranking <small class="muted">(papers · change vs previous month, rate-adjusted)</small></h2><div id="hotSubs"></div></div>
-      <div>
-        <div class="panel"><h2>Research areas over time</h2><div id="hotTrend"></div></div>
-        <div class="panel"><h2>Trending phrases</h2><p class="muted small">Size shows how often a phrase appears; ▲ marks the ones rising fastest against recent months. Click one to search for it.</p><div id="hotPhrases" class="cloud"></div></div>
-      </div>
-    </div>
-    <div class="panel"><h2>🎯 Your research themes this month <small class="muted">(papers matching each theme of your profile · change vs previous month, rate-adjusted)</small></h2><div id="hotProfile" class="two-col"></div></div>
-    <div class="grid2">
-      <div class="panel"><h2>Most cited papers of the month <small class="muted">(INSPIRE)</small></h2><ol id="hotCited" class="ranked"></ol></div>
-      <div class="panel"><h2>Most active authors</h2><ol id="hotAuthors" class="ranked"></ol><h2 style="margin-top:1.2rem">Daily activity</h2><div id="hotDays"></div></div>
-    </div>
-  </section>
-
-  <!-- ============ SAVED ============ -->
-  <section id="view-saved" class="view" hidden>
-    <div class="day-head"><div><h1>Reading list</h1><p class="muted">Papers you starred. They are stored in this browser only.</p></div>
-      <div><button class="btn" id="savedBib">⬇ BibTeX</button> <button class="btn" id="savedClear">Clear</button></div></div>
-    <div id="savedList"></div>
-  </section>
-
-  <!-- ============ ABOUT ============ -->
-  <section id="view-about" class="view" hidden>
-    <h1>About</h1>
-    <div class="panel prose">
-      <p>Every day a GitHub Action pulls all new submissions in <b>hep-ph</b>, <b>hep-ex</b> and <b>hep-lat</b> (cross-lists included) from the arXiv API. It sorts each paper into the research areas below by scoring keywords in the title and abstract, with title matches counting three times as much. A paper can belong to several areas; the highest-scoring one is its <i>main topic</i>.</p>
-      <div id="aboutCats"></div>
-      <p><b>Key points</b> are sentences taken straight from the abstract: one stating the aim and one stating the main result. <b>Citations</b> come from <a href="https://inspirehep.net">INSPIRE-HEP</a> and refresh daily for recent months. The <b>Cite</b> button fetches the official INSPIRE BibTeX, or builds an arXiv entry if INSPIRE has not indexed the paper yet.</p>
-      <p><b>My radar</b> scores every paper against the research themes in <code>scripts/my_profile.py</code>, which were built from your research statement and INSPIRE record. A paper scoring above the threshold is marked 🎯; papers by people you follow get +3. “Citing your work” asks INSPIRE every day for new papers that cite the tracked group papers, self-citations flagged.</p>
-      <p>To tune the sorting, edit the keyword lists in <code>scripts/classify.py</code>. The next daily run uses them, or you can re-sort everything stored so far by running the workflow with <i>reclassify</i>.</p>
-      <p class="muted" id="aboutUpdated"></p>
-    </div>
-  </section>
-</main>
-
-<div class="modal" id="modal" hidden>
-  <div class="modal-box">
-    <div class="modal-head"><b id="modalTitle">BibTeX</b><button class="icon-btn" id="modalClose">✕</button></div>
-    <pre id="modalBody"></pre>
-    <div class="modal-foot"><button class="btn primary" id="modalCopy">Copy</button></div>
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet-head"><b id="sheetTitle"></b><button class="icon-btn" id="sheetClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <pre id="sheetBody"></pre>
+    <div class="sheet-foot"><button class="btn primary" id="sheetCopy">Copy</button></div>
   </div>
 </div>
-<div class="toast" id="toast" hidden></div>
-<footer class="wrap foot muted">Maintained by <a href="https://sites.google.com/view/subhajitkala" target="_blank" rel="noopener">Subhajit Kala</a> (<a href="https://inspirehep.net/authors/2704894" target="_blank" rel="noopener">INSPIRE</a>) · IIT Guwahati · Data: arXiv API &amp; INSPIRE-HEP · updated <span id="footUpdated">—</span></footer>
+<div class="toast" id="toast" role="status" hidden></div>
+<input type="file" id="importFile" accept="application/json" hidden>
 </body>
 </html>

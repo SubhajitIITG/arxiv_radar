@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-29 09:40 UTC",
+ "updated": "2026-11-29 09:53 UTC",
  "latest_day": "2026-11-25",
  "months": [
   {
@@ -37,191 +37,238 @@
  "subtopics": [
   {
    "label": "b → s ℓℓ / R(K)",
-   "cat": "flavor"
+   "cat": "flavor",
+   "short": "b→sℓℓ"
   },
   {
    "label": "b → c τν / R(D(*))",
-   "cat": "flavor"
+   "cat": "flavor",
+   "short": "b→cτν"
   },
   {
    "label": "b → sνν̄ / B → Kνν̄",
-   "cat": "flavor"
+   "cat": "flavor",
+   "short": "b→sνν̄"
   },
   {
    "label": "|V_cb|, |V_ub| & CKM",
-   "cat": "flavor"
+   "cat": "flavor",
+   "short": "CKM"
   },
   {
    "label": "B_s / B mixing & CP violation",
-   "cat": "flavor"
+   "cat": "flavor",
+   "short": "mixing/CPV"
   },
   {
    "label": "Non-leptonic B decays",
-   "cat": "flavor"
+   "cat": "flavor",
+   "short": "non-lep B"
   },
   {
    "label": "Kaon physics",
-   "cat": "flavor"
+   "cat": "flavor",
+   "short": "kaons"
   },
   {
    "label": "Charm physics",
-   "cat": "flavor"
+   "cat": "flavor",
+   "short": "charm"
   },
   {
    "label": "Lepton flavor violation",
-   "cat": "flavor"
+   "cat": "flavor",
+   "short": "LFV"
   },
   {
    "label": "Muon g-2",
-   "cat": "flavor"
+   "cat": "flavor",
+   "short": "g−2"
   },
   {
    "label": "EDMs",
-   "cat": "flavor"
+   "cat": "flavor",
+   "short": "EDM"
   },
   {
    "label": "Heavy-flavor form factors (lattice)",
-   "cat": "flavor"
+   "cat": "flavor",
+   "short": "form factors"
   },
   {
    "label": "Exotic hadrons / quarkonium",
-   "cat": "flavor"
+   "cat": "flavor",
+   "short": "exotics"
   },
   {
    "label": "Inclusive B decays / heavy-quark expansion",
-   "cat": "flavor"
+   "cat": "flavor",
+   "short": "inclusive B"
   },
   {
    "label": "B_c & Λ_b decays",
-   "cat": "flavor"
+   "cat": "flavor",
+   "short": "Bc/Λb"
   },
   {
    "label": "Invisible / dark states in meson decays",
-   "cat": "flavor"
+   "cat": "flavor",
+   "short": "invisibles"
   },
   {
    "label": "Top-quark EFT & top FCNC",
-   "cat": "eft"
+   "cat": "eft",
+   "short": "top EFT"
   },
   {
    "label": "Dark-matter EFT",
-   "cat": "eft"
+   "cat": "eft",
+   "short": "DM-EFT"
   },
   {
    "label": "SMEFT fits & phenomenology",
-   "cat": "eft"
+   "cat": "eft",
+   "short": "SMEFT"
   },
   {
    "label": "SMEFT/LEFT matching & running",
-   "cat": "eft"
+   "cat": "eft",
+   "short": "matching/RGE"
   },
   {
    "label": "Dimension-8 & positivity",
-   "cat": "eft"
+   "cat": "eft",
+   "short": "dim-8"
   },
   {
    "label": "HEFT & Higgs couplings",
-   "cat": "eft"
+   "cat": "eft",
+   "short": "HEFT"
   },
   {
    "label": "HQET / NRQCD / SCET",
-   "cat": "eft"
+   "cat": "eft",
+   "short": "HQET/SCET"
   },
   {
    "label": "Chiral EFT / ChPT",
-   "cat": "eft"
+   "cat": "eft",
+   "short": "ChPT"
   },
   {
    "label": "νSMEFT / HNL EFT",
-   "cat": "eft"
+   "cat": "eft",
+   "short": "νSMEFT"
   },
   {
    "label": "0νββ decay",
-   "cat": "neutrino"
+   "cat": "neutrino",
+   "short": "0νββ"
   },
   {
    "label": "Neutrino mass models / seesaw",
-   "cat": "neutrino"
+   "cat": "neutrino",
+   "short": "seesaw"
   },
   {
    "label": "Oscillations & mass ordering",
-   "cat": "neutrino"
+   "cat": "neutrino",
+   "short": "oscillations"
   },
   {
    "label": "Sterile neutrinos & HNLs",
-   "cat": "neutrino"
+   "cat": "neutrino",
+   "short": "HNL"
   },
   {
    "label": "Neutrino NSI & CEvNS",
-   "cat": "neutrino"
+   "cat": "neutrino",
+   "short": "NSI/CEvNS"
   },
   {
    "label": "Astro / cosmic neutrinos",
-   "cat": "neutrino"
+   "cat": "neutrino",
+   "short": "astro-ν"
   },
   {
    "label": "Flavor symmetries (modular / discrete)",
-   "cat": "neutrino"
+   "cat": "neutrino",
+   "short": "flavor sym."
   },
   {
    "label": "WIMPs & freeze-out",
-   "cat": "dm"
+   "cat": "dm",
+   "short": "WIMP"
   },
   {
    "label": "Freeze-in / FIMP",
-   "cat": "dm"
+   "cat": "dm",
+   "short": "freeze-in"
   },
   {
    "label": "Axions & ALPs",
-   "cat": "dm"
+   "cat": "dm",
+   "short": "axion/ALP"
   },
   {
    "label": "Dark photons & dark sectors",
-   "cat": "dm"
+   "cat": "dm",
+   "short": "dark sector"
   },
   {
    "label": "Direct detection",
-   "cat": "dm"
+   "cat": "dm",
+   "short": "direct det."
   },
   {
    "label": "Indirect detection & signals",
-   "cat": "dm"
+   "cat": "dm",
+   "short": "indirect det."
   },
   {
    "label": "Ultralight / wave DM",
-   "cat": "dm"
+   "cat": "dm",
+   "short": "ultralight"
   },
   {
    "label": "Primordial black holes",
-   "cat": "dm"
+   "cat": "dm",
+   "short": "PBH"
   },
   {
    "label": "Self-interacting / small-scale",
-   "cat": "dm"
+   "cat": "dm",
+   "short": "SIDM"
   },
   {
    "label": "Leptogenesis",
-   "cat": "baryo"
+   "cat": "baryo",
+   "short": "leptogenesis"
   },
   {
    "label": "Thermal EFT / dimensional reduction",
-   "cat": "baryo"
+   "cat": "baryo",
+   "short": "thermal EFT"
   },
   {
    "label": "Electroweak baryogenesis & phase transitions",
-   "cat": "baryo"
+   "cat": "baryo",
+   "short": "EWPT"
   },
   {
    "label": "GWs from phase transitions",
-   "cat": "baryo"
+   "cat": "baryo",
+   "short": "GW"
   },
   {
    "label": "Future colliders",
-   "cat": "eft"
+   "cat": "eft",
+   "short": "future collider"
   },
   {
    "label": "Affleck-Dine & other mechanisms",
-   "cat": "baryo"
+   "cat": "baryo",
+   "short": "AD/cogenesis"
   }
  ],
  "profile": {

@@ -12,11 +12,19 @@ A static website (GitHub Pages) that downloads every new **hep-ph**, **hep-ex** 
 
 ## Features
 
-* **Daily** page: papers grouped by main topic, each with **key points** (an *aim* and a *result* sentence taken from the abstract) and a **citation summary**. The citation summary shows the INSPIRE citation count, a `\cite{texkey}` you can copy, the journal reference, and a **Cite** button that fetches the BibTeX.
-* **Browse & search**: pick any **month-to-month range** (for example, all EFT papers from Jun 2026 to Nov 2026), then filter by area, sub-topic, archive, minimum citations or free text. You can sort the results, export them as BibTeX, or share the search as a link.
-* **Hot topics**: monthly analysis. It shows the hottest and fastest-rising sub-topics, a ranking against the previous month, area trends over 12 months, trending phrases, the most-cited papers and the most active authors.
-* **Reading list**: star papers and export them as BibTeX. The list is stored in your browser.
-* Light/dark theme, LaTeX rendering (KaTeX), works on mobile.
+* **Installable reading app (PWA):** add it to your phone's home screen or install it from Chrome. It works offline with papers already loaded.
+* **Today:** a front page for each day. Your top match is the lead story, followed by more papers for you, new papers citing your group's work, and the rest of the day by area, collapsed to titles.
+* **Short research tags** such as `b→cτν`, `SMEFT`, `0νββ`, `EDM`, `LCSR`, `lattice` and `exp`, plus **Aim / Result** lines taken from the abstract.
+* **For you:** papers ranked against your research themes (`scripts/my_profile.py`), papers citing your work (INSPIRE), and papers by people you follow.
+* **Library:** save papers, mark them To read / Reading / Done, write notes on any paper, export BibTeX, and back up or restore everything as a JSON file.
+* **AI assistant (Claude):**
+  * *Summarise*: the paper's main theme with key phrases highlighted, key points, methods, and how it relates to your work.
+  * *Read full paper*: the same summary from the arXiv full text.
+  * *Brief me*: a morning briefing on the day's papers.
+
+  It uses your own Anthropic API key, which is stored only in your browser (Settings).
+* **Trends:** hot topics per month with pace-adjusted change, your themes, areas over time, rising phrases and the most-cited papers.
+* **Search:** any month range, area, tag, or "for you only", with BibTeX export.
 
 ## How it works
 
@@ -26,7 +34,7 @@ scripts/update.py              arXiv API fetch, merge, INSPIRE citations, monthl
 scripts/classify.py            keyword rules for areas + sub-topics, key-point extraction
 data/papers/YYYY-MM.json       relevant papers per month
 data/stats.json, index.json    hot-topic statistics and month index
-index.html, assets/            the website (no build step)
+index.html, assets/, sw.js     the app (no build step), manifest.webmanifest for install
 ```
 
 ## Setup (one time)

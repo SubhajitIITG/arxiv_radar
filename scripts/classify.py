@@ -1,0 +1,243 @@
+"""
+Rule-based classifier for hep-ph / hep-ex / hep-lat abstracts.
+
+Each research area is a list of (regex, weight) rules.  A paper scores
+3x for a hit in the title and 1x for a hit in the abstract; it is assigned
+to every area whose score reaches THRESHOLD.  Fine-grained "sub-topics"
+(used for the Hot-Topics page) are matched the same way.
+
+Edit the lists below to tune the sorting to your own taste - nothing else
+needs to change.
+"""
+import re
+
+THRESHOLD = 3.0
+
+# (pattern, weight, case_sensitive)
+def R(p, w=1.0, cs=False):
+    return (re.compile(p if cs else p, 0 if cs else re.I), w)
+
+CATEGORIES = {
+    "flavor": {
+        "name": "Flavor / B physics",
+        "rules": [
+            R(r"\bB[_\s^{]*[sdcu+\-0]?\}?[\s-]*mesons?\b", 3, cs=True),
+            R(r"\bB[-\s]?physics\b", 3), R(r"\bB[-\s]?factor(y|ies)\b", 3),
+            R(r"\b[Bb]\s*(\\to|\\rightarrow|→|->)\s*[scdu]", 3),
+            R(r"\bB[_{(]?[sdc0+\-]?\}?\)?\s*(\\to|\\rightarrow|→|->)", 3, cs=True),
+            R(r"\b(B_?s|B_?c|B\^\+|B\^0|\\bar\{?B)", 2, cs=True),
+            R(r"R\(D\^?\(?\*?\)?\)|R_?\{?D\^?\{?\(?\*|R_?\{?K\^?\(?\*?|R_\{?K", 3, cs=True),
+            R(r"lepton[-\s]flavou?r[-\s]universality|\bLFU\b", 3),
+            R(r"lepton[-\s]flavou?r[-\s]violat|\bc?LFV\b|\\mu\s*(\\to|→)\s*e|mu-to-e|\\tau\s*(\\to|→)\s*\\?mu", 3),
+            R(r"\bCKM\b|Cabibbo|unitarity triangle|V_\{?[cu][bsd]\}?|\|V_", 3),
+            R(r"flavou?r[-\s](physics|observables?|anomal|violat|changing|structure|puzzle|sector)", 3),
+            R(r"\bFCNC\b|flavou?r[-\s]changing neutral", 3),
+            R(r"semi-?leptonic", 2), R(r"rare (B|K|D|kaon|meson|decays?)", 2),
+            R(r"\bkaons?\b|\bK\s*(\\to|→)\s*\\?pi|\\epsilon_?K|\\varepsilon'?/\\varepsilon|\bK_?L\b", 2),
+            R(r"\bD[-\s]?mesons?|\bD\^?0[-\s]?\\?bar|charm (decays?|mixing|meson)", 2),
+            R(r"meson[-\s](anti-?meson )?mixing|\\Delta\s*[FB]\s*=\s*[12]|oscillation of B", 2),
+            R(r"CP[-\s]violat|CP asymmetr", 1.5),
+            R(r"\b(LHCb|Belle\s*II|Belle|BaBar|BESIII|NA62|KOTO)\b", 1.5, cs=True),
+            R(r"heavy[-\s]quark|bottom quark|\bb[-\s]quark|beauty", 0.5),
+            R(r"\bmuon g-?2\b|anomalous magnetic moment of the muon|\(g-2\)_\\?mu|a_\\?mu", 2),
+            R(r"electric dipole moments?|\bEDMs?\b", 1.5),
+            R(r"hadronic (matrix elements?|form factors?)|form factors?", 1),
+            R(r"\btau (lepton|decays?)|\\tau\s*(\\to|→)", 1.5),
+            R(r"\bflavou?r\b", 0.5),
+            # negative evidence: heavy-ion / generic QCD usage of "flavour"
+            R(r"heavy[-\s]ion|quark[-\s]gluon plasma|nucleus[-\s]nucleus|\b(pPb|PbPb|AuAu)\b|one-flavou?r|two-flavou?r|flavou?r-dependent quark", -3),
+        ],
+    },
+    "eft": {
+        "name": "EFT",
+        "rules": [
+            R(r"\bSMEFT\b|standard model effective (field )?theory", 4),
+            R(r"\b\\?nu?SMEFT\b|\\nu\s*SMEFT|νSMEFT", 4),
+            R(r"\bLEFT\b|\bWET\b", 4, cs=True),
+            R(r"low[-\s]energy effective (field )?theory|weak effective (field )?theory", 4),
+            R(r"\bHEFT\b|Higgs effective (field )?theory|electroweak chiral Lagrangian", 4),
+            R(r"\bHQET\b|heavy[-\s]quark effective theory", 4),
+            R(r"\bNRQCD\b|\bpNRQCD\b|non-?relativistic QCD|\bNREFT\b", 3),
+            R(r"\bSCET\b|soft[-\s]collinear effective", 3),
+            R(r"\bChPT\b|chiral perturbation theory|chiral effective", 3),
+            R(r"effective field theor(y|ies)|\bEFTs?\b", 3),
+            R(r"effective (theory|Lagrangian|operators?|interactions?)", 2),
+            R(r"Wilson coefficients?", 3),
+            R(r"dimension[-\s](five|six|seven|eight|5|6|7|8)\b|\bdim-?[5678]\b|\bd\s*=\s*[5678]\b", 3),
+            R(r"higher[-\s]dimension(al)? operators?|operator basis|Warsaw basis", 3),
+            R(r"one-loop matching|tree-level matching|matching (conditions?|onto|to)", 2),
+            R(r"anomalous dimensions?|renormali[sz]ation[-\s]group (evolution|running|equations?)|\bRGEs?\b", 1.5),
+            R(r"global fits?", 1), R(r"new physics scale", 1),
+        ],
+    },
+    "neutrino": {
+        "name": "Neutrino physics",
+        "rules": [
+            R(r"neutrinos?", 2),
+            R(r"\\nu", 1),
+            R(r"neutrinoless double[-\s]beta|0\s*\\?nu\s*\\?beta\s*\\?beta|0νββ|double[-\s]beta decay", 4),
+            R(r"seesaw|see-saw", 3), R(r"sterile", 2),
+            R(r"\bPMNS\b|mass ordering|mass hierarchy|leptonic (mixing|CP)", 3),
+            R(r"\b(DUNE|Hyper-?K(amiokande)?|JUNO|IceCube|KATRIN|NOvA|T2K|KM3NeT|Super-?K(amiokande)?|MicroBooNE|SBND|Daya Bay|IceCube-Gen2|Project 8)\b", 3, cs=True),
+            R(r"Majorana|Dirac neutrino|Dirac mass", 2),
+            R(r"\bCE\\?nu?NS\b|CEvNS|coherent elastic neutrino", 4),
+            R(r"\bNSIs?\b|non-?standard (neutrino )?interactions?", 3),
+            R(r"oscillations?", 1), R(r"right[-\s]handed neutrinos?|heavy neutral leptons?|\bHNLs?\b", 3),
+        ],
+    },
+    "dm": {
+        "name": "Dark matter",
+        "rules": [
+            R(r"dark matter", 4), R(r"\bDM\b", 3, cs=True),
+            R(r"\bWIMPs?\b|\bFIMPs?\b|\bSIMPs?\b", 3),
+            R(r"axions?|axion[-\s]like|\bALPs?\b", 2.5),
+            R(r"dark (photons?|sectors?|Higgs|scalars?|fermions?|radiation)|hidden sector", 2),
+            R(r"relic (abundance|density)|freeze[-\s](out|in)", 3),
+            R(r"(direct|indirect) detection|\b(XENONnT|LZ|LUX-ZEPLIN|PandaX|DarkSide|SuperCDMS|CRESST|Fermi-LAT|CTA|AMS-02)\b", 3),
+            R(r"primordial black holes?|\bPBHs?\b", 2),
+            R(r"self-?interacting dark|fuzzy dark|ultralight (dark|scalar|boson)", 3),
+            R(r"portal", 1), R(r"Sommerfeld", 1.5),
+        ],
+    },
+    "baryo": {
+        "name": "Baryogenesis",
+        "rules": [
+            R(r"baryogenesis", 5), R(r"leptogenesis", 5),
+            R(r"baryon asymmetry|matter[-\s]antimatter asymmetry|baryon[-\s]to[-\s]photon", 4),
+            R(r"sphaleron", 3), R(r"Affleck-?Dine", 4), R(r"Sakharov", 3),
+            R(r"(strong )?first[-\s]order (electroweak )?phase transitions?", 2),
+            R(r"electroweak phase transition|\bEWPT\b|bubble (nucleation|wall)", 2.5),
+            R(r"lepton (number )?asymmetry|\bB\s*-\s*L\b", 1.5, cs=True),
+            R(r"wash-?out|asymmetry generation", 1.5),
+        ],
+    },
+}
+
+# Fine-grained sub-topics for the monthly "Hot topics" analysis.
+# (label, parent category, pattern)
+SUBTOPICS = [
+    # {X} marks a case-sensitive acronym fragment; everything else ignores case.
+    ("b → s ℓℓ / R(K)", "flavor", r"b\s*(\\to|\\rightarrow|→|->)\s*s\s*(\\ell|ℓ|\\mu|μ|mu\b|e\^|ll\b|\\ell)|{R_\{?K\b}|{R_\{?K\^}|{R\(K}|B\s*(\\to|\\rightarrow|→|->)\s*K\^?\{?\(?\*?\)?\}?\s*(\\mu|μ|\\ell|ℓ|e\^)|{P_5'}|angular (analysis|observables) of {B}"),
+    ("b → c τν / R(D(*))", "flavor", r"b\s*(\\to|\\rightarrow|→|->)\s*c\s*(\\tau|τ|\\ell|ℓ)|{R\(D}|{R_\{?D}|{R\(J/}|{R_\{?J/}|charged[-\s]current (B )?anomal"),
+    ("b → sνν̄ / B → Kνν̄", "flavor", r"\\nu\s*\\bar\{?\\nu|νν̄|ν\s*ν̄|nu\s*nubar|{B}\s*(\\to|\\rightarrow|→|->)\s*K\^?\{?\(?\*?\)?\}?\s*(\\nu|ν)|b\s*(\\to|\\rightarrow|→|->)\s*s\s*(\\nu|ν)"),
+    ("|V_cb|, |V_ub| & CKM", "flavor", r"V_\{?[cu]b|\|V_|{CKM}|unitarity triangle|Cabibbo angle|{V_\{?ud}"),
+    ("B_s / B mixing & CP violation", "flavor", r"({B}|{B_s}|meson)[-\s]mixing|\\Delta M_|\\phi_s|\\sin\s*2\\beta|{B}.{0,40}CP[-\s](violat|asymm)|CP[-\s](violat|asymm).{0,40}{B}\b"),
+    ("Non-leptonic B decays", "flavor", r"non-?leptonic|two-body (hadronic )?(B )?decays?|QCD factori[sz]ation|charmless"),
+    ("Kaon physics", "flavor", r"\bkaons?\b|{K}\s*(\\to|\\rightarrow|→|->)\s*\\?pi|\\varepsilon'|\\epsilon'|{NA62}|{KOTO}|{K_L\b}"),
+    ("Charm physics", "flavor", r"charm (decays?|mixing|mesons?|baryons?|CP)|{D}[-\s]?mesons?|{\bD\^?0\b}|{\bD_s\b}|{\bD\^0}"),
+    ("Lepton flavor violation", "flavor", r"lepton[-\s]flavou?r[-\s]violat|{\bc?LFV\b}|\\mu\s*(\\to|\\rightarrow|→|->)\s*e|mu-to-e|{\bMEG\b}|{Mu2e}|{COMET}|{Mu3e}"),
+    ("Muon g-2", "flavor", r"\bg\s*-\s*2\b|\(g-2\)|anomalous magnetic moment|hadronic vacuum polari[sz]ation|{\bHVP\b}|light-by-light"),
+    ("EDMs", "flavor", r"electric dipole moments?|{\bEDMs?\b}"),
+    ("Heavy-flavor form factors (lattice)", "flavor", r"form factors?.{0,60}(lattice|{B}\b|{D}\b)|lattice.{0,60}form factors?|decay constants?|bag parameters?"),
+    ("Exotic hadrons / quarkonium", "flavor", r"tetraquark|pentaquark|exotic (hadrons?|states?)|{X\(3872\)}|{T_\{?cc}|quarkonium|charmonium|bottomonium|toponium"),
+    ("SMEFT fits & phenomenology", "eft", r"{SMEFT}|standard model effective"),
+    ("SMEFT/LEFT matching & running", "eft", r"(one|two)-loop (matching|running|renormali)|anomalous dimensions?|{\bRGEs?\b}|matching (onto|to|conditions)|{\bLEFT\b}|{\bWET\b}|weak effective theory|low-energy effective"),
+    ("Dimension-8 & positivity", "eft", r"dimension[-\s](eight|8)|\bdim-?8\b|positivity bounds?"),
+    ("HEFT & Higgs couplings", "eft", r"{\bHEFT\b}|Higgs effective|electroweak chiral|Higgs (self-)?couplings?|trilinear"),
+    ("HQET / NRQCD / SCET", "eft", r"{HQET}|heavy[-\s]quark effective|{NRQCD}|{SCET}|soft-collinear|heavy[-\s]quark expansion"),
+    ("Chiral EFT / ChPT", "eft", r"{ChPT}|chiral perturbation|chiral effective|pionless"),
+    ("νSMEFT / HNL EFT", "eft", r"{\\nu ?SMEFT}|νSMEFT|{N_?R ?SMEFT}|heavy neutral leptons?.{0,40}effective|sterile neutrinos?.{0,40}effective"),
+    ("0νββ decay", "neutrino", r"neutrinoless|0\s*\\?nu\s*\\?beta|0νββ|double[-\s]beta"),
+    ("Neutrino mass models / seesaw", "neutrino", r"seesaw|see-saw|radiative neutrino mass|scotogenic|neutrino mass (model|generation|matri)|Weinberg operator"),
+    ("Oscillations & mass ordering", "neutrino", r"neutrino oscillation|oscillation (experiment|parameter|data)|mass ordering|mass hierarchy|\\delta_\{?\\?(rm )?CP|leptonic CP|{DUNE}|{Hyper-?K}|{JUNO}|{T2K}|{NOvA}"),
+    ("Sterile neutrinos & HNLs", "neutrino", r"sterile|heavy neutral leptons?|{\bHNLs?\b}|right-?handed neutrinos?"),
+    ("Neutrino NSI & CEvNS", "neutrino", r"{\bNSIs?\b}|non-?standard (neutrino )?interactions?|{CEvNS}|{CE\\nu NS}|coherent elastic"),
+    ("Astro / cosmic neutrinos", "neutrino", r"{IceCube}|{KM3NeT}|supernova neutrino|solar neutrino|high-?energy neutrino|astrophysical neutrino|neutrino telescope|{N_\{?\\?(rm\s*)?eff}|{\\Sigma m_\\nu}|sum of neutrino masses|cosmic neutrino"),
+    ("Flavor symmetries (modular / discrete)", "neutrino", r"modular (symmetry|invarian|flavou?r|forms?)|{\bA_\{?4\b}|{\bS_\{?4\b}|{\bA_\{?5\b}|discrete flavou?r symmetr|texture zeros?|Froggatt-?Nielsen"),
+    ("WIMPs & freeze-out", "dm", r"{\bWIMPs?\b}|freeze-?out|thermal relic|weakly interacting massive"),
+    ("Freeze-in / FIMP", "dm", r"freeze-?in|{\bFIMPs?\b}|feebly"),
+    ("Axions & ALPs", "dm", r"axions?\b|axion-like|{\bALPs?\b}"),
+    ("Dark photons & dark sectors", "dm", r"dark photons?|dark sectors?|hidden sector|kinetic mixing|dark Higgs|Higgs portal|vector portal"),
+    ("Direct detection", "dm", r"direct detection|nuclear recoil|electron recoil|{XENON}|{\bLZ\b}|{PandaX}|{DarkSide}|{CRESST}|{SuperCDMS}|neutrino fog|neutrino floor"),
+    ("Indirect detection & signals", "dm", r"indirect detection|gamma-?ray|annihilation signal|Galactic Cent(er|re) excess|antiproton|positron excess|21[-\s]?cm"),
+    ("Ultralight / wave DM", "dm", r"ultralight|ultra-light|fuzzy dark|wave dark|scalar field dark matter|boson stars?"),
+    ("Primordial black holes", "dm", r"primordial black holes?|{\bPBHs?\b}"),
+    ("Self-interacting / small-scale", "dm", r"self-?interacting dark|{SIDM}|small-scale (structure|problem)|core-cusp"),
+    ("Leptogenesis", "baryo", r"leptogenesis"),
+    ("Electroweak baryogenesis & phase transitions", "baryo", r"electroweak baryogenesis|electroweak phase transition|first[-\s]order phase transition|bubble wall|{EWPT}|sphaleron"),
+    ("GWs from phase transitions", "baryo", r"gravitational[-\s]waves?.{0,80}(phase transition|bubble)|(phase transition|bubble).{0,80}gravitational[-\s]waves?|stochastic gravitational|{\bPTAs?\b}|{NANOGrav}|{\bLISA\b}"),
+    ("Affleck-Dine & other mechanisms", "baryo", r"Affleck-?Dine|Q-?balls?|cogenesis|asymmetric dark matter|darkogenesis|baryogenesis (via|from|through)"),
+]
+
+
+def _cs(p):
+    """Turn {...} fragments into case-sensitive groups (?-i:...)."""
+    out, depth, buf = [], 0, ""
+    i = 0
+    while i < len(p):
+        ch = p[i]
+        if ch == "\\" and i + 1 < len(p):
+            buf += p[i:i + 2]; i += 2; continue
+        if ch == "{" and depth == 0 and not re.match(r"\{\d", p[i:]):
+            out.append(buf); buf = ""; depth = 1; i += 1; continue
+        if ch == "}" and depth == 1:
+            out.append("(?-i:" + buf + ")"); buf = ""; depth = 0; i += 1; continue
+        buf += ch; i += 1
+    out.append(buf)
+    return "".join(out)
+
+
+SUBTOPICS = [(lab, cat, re.compile(_cs(p), re.I)) for lab, cat, p in SUBTOPICS]
+
+# Subtopic labels count only if the paper is also in their parent area,
+# except these "bridge" topics which are also useful on their own.
+BRIDGE = {"Muon g-2", "EDMs", "Exotic hadrons / quarkonium", "GWs from phase transitions",
+          "Flavor symmetries (modular / discrete)"}
+
+
+def _score(rules, title, abstract):
+    s = 0.0
+    for rx, w in rules:
+        if rx.search(title):
+            s += 3 * w
+        elif rx.search(abstract):
+            s += w
+    return s
+
+
+def classify(title, abstract):
+    """Return (categories sorted by score, {cat: score}, [subtopics])."""
+    scores = {}
+    for key, cat in CATEGORIES.items():
+        s = _score(cat["rules"], title, abstract)
+        if s >= THRESHOLD:
+            scores[key] = round(s, 1)
+    cats = sorted(scores, key=lambda k: -scores[k])
+    text = title + " \n " + abstract
+    subs = []
+    for lab, parent, rx in SUBTOPICS:
+        if (parent in scores or lab in BRIDGE) and rx.search(text):
+            subs.append(lab)
+    return cats, scores, subs
+
+
+# --------------------------------------------------------------------------
+# Extractive "key result" summary
+# --------------------------------------------------------------------------
+_SENT = re.compile(r"(?<=[.!?])\s+(?=[A-Z\\$(])")
+AIM = re.compile(r"\b(we|this (paper|work|letter|article)|here)\b.{0,40}\b(study|investigate|propose|present|consider|explore|analy[sz]e|revisit|introduce|develop|examine|perform|compute|calculate|report)", re.I)
+RESULT = re.compile(r"\b(we (find|show|obtain|demonstrate|conclude|observe|derive|measure|determine|establish|report|exclude|constrain|set)|(our )?results? (show|indicate|suggest|imply)|is (measured|found|observed|determined)|are (measured|found|observed|determined)|(upper )?limits? (of|on)|significance of|sigma|\\sigma|we set)\b", re.I)
+NUM = re.compile(r"\d|\\pm|σ|\\sigma|%")
+
+
+def summarize(abstract):
+    """Return {'aim': str, 'result': str} picked from the abstract."""
+    sents = [s.strip() for s in _SENT.split(abstract.strip()) if len(s.strip()) > 25]
+    if not sents:
+        return {"aim": abstract[:300], "result": ""}
+    aim = next((s for s in sents if AIM.search(s)), sents[0])
+    best, best_score = "", 0
+    for i, s in enumerate(sents):
+        if s == aim:
+            continue
+        sc = 0
+        if RESULT.search(s):
+            sc += 3
+        if NUM.search(s):
+            sc += 1
+        sc += i / len(sents)  # results tend to be late in the abstract
+        if sc > best_score:
+            best, best_score = s, sc
+    if best_score < 1.5:
+        best = sents[-1] if sents[-1] != aim else ""
+    return {"aim": aim, "result": best}

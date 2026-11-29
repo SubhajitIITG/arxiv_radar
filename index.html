@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flavor Radar · arXiv hep digest</title>
+<meta name="description" content="Daily sorted arXiv hep-ph / hep-ex / hep-lat papers on flavor physics, EFT, neutrinos, dark matter and baryogenesis.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='28' fill='none' stroke='%235b6cff' stroke-width='5'/><circle cx='32' cy='32' r='15' fill='none' stroke='%2314b8a6' stroke-width='5'/><circle cx='32' cy='32' r='5' fill='%23f43f5e'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="assets/style.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script defer src="assets/app.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="brand" href="#daily">
+      <svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="none" stroke="var(--c-flavor)" stroke-width="5"/><circle cx="32" cy="32" r="15" fill="none" stroke="var(--c-eft)" stroke-width="5"/><circle cx="32" cy="32" r="5" fill="var(--c-baryo)"/></svg>
+      <span><b>Flavor Radar</b><small>arXiv hep-ph · hep-ex · hep-lat</small></span>
+    </a>
+    <nav class="tabs" id="tabs">
+      <a href="#daily" data-tab="daily">Daily</a>
+      <a href="#browse" data-tab="browse">Browse &amp; search</a>
+      <a href="#hot" data-tab="hot">Hot topics</a>
+      <a href="#saved" data-tab="saved">Reading list <span id="savedCount" class="pill"></span></a>
+      <a href="#about" data-tab="about">About</a>
+    </nav>
+    <button id="themeBtn" class="icon-btn" title="Toggle light/dark">◐</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- ============ DAILY ============ -->
+  <section id="view-daily" class="view">
+    <div class="day-head">
+      <div>
+        <h1 id="dayTitle">Loading…</h1>
+        <p class="muted" id="daySub"></p>
+      </div>
+      <div class="day-nav">
+        <button class="btn" id="dayPrev">← Prev</button>
+        <select id="daySelect" class="input"></select>
+        <button class="btn" id="dayNext">Next →</button>
+      </div>
+    </div>
+    <div class="cat-strip" id="dayCats"></div>
+    <div id="dayList"></div>
+  </section>
+
+  <!-- ============ BROWSE ============ -->
+  <section id="view-browse" class="view" hidden>
+    <h1>Browse &amp; search</h1>
+    <form class="filters" id="filters" onsubmit="return false">
+      <div class="frow">
+        <label>From <select id="fFrom" class="input"></select></label>
+        <label>To <select id="fTo" class="input"></select></label>
+        <label class="grow">Search <input id="fText" class="input" type="search" placeholder="title, abstract, author, arXiv id… e.g. “R(D*)” or Buras"></label>
+      </div>
+      <div class="frow">
+        <div class="chips" id="fTopics"></div>
+        <label class="chk"><input type="checkbox" id="fPrimaryOnly"> main topic only</label>
+      </div>
+      <div class="frow">
+        <label>Sub-topic <select id="fSub" class="input"><option value="">— any —</option></select></label>
+        <label>Archive
+          <select id="fArch" class="input"><option value="">all</option><option>hep-ph</option><option>hep-ex</option><option>hep-lat</option></select></label>
+        <label>Min. citations <input id="fCites" class="input num" type="number" min="0" value="0"></label>
+        <label>Sort
+          <select id="fSort" class="input">
+            <option value="new">newest first</option><option value="old">oldest first</option>
+            <option value="cites">most cited</option><option value="score">most relevant</option>
+          </select></label>
+        <span class="grow"></span>
+        <button class="btn" id="fReset" type="button">Reset</button>
+      </div>
+      <div class="quick">Quick ranges:
+        <button type="button" class="link" data-q="1">this month</button>
+        <button type="button" class="link" data-q="3">last 3 months</button>
+        <button type="button" class="link" data-q="6">last 6 months</button>
+        <button type="button" class="link" data-q="0">everything</button>
+      </div>
+    </form>
+    <div class="result-bar">
+      <span id="resCount" class="muted"></span>
+      <span class="grow"></span>
+      <button class="btn" id="exportBib">⬇ BibTeX of results</button>
+      <button class="btn" id="copyIds">Copy arXiv IDs</button>
+      <button class="btn" id="copyLink">🔗 Share this search</button>
+    </div>
+    <div id="browseChart"></div>
+    <div id="browseList"></div>
+    <div class="pager" id="pager"></div>
+  </section>
+
+  <!-- ============ HOT ============ -->
+  <section id="view-hot" class="view" hidden>
+    <div class="day-head">
+      <div><h1>Hot topics</h1><p class="muted">What the community worked on most each month, from sub-topic counts and phrases trending against the previous three months.</p></div>
+      <select id="hotMonth" class="input"></select>
+    </div>
+    <div class="tiles" id="hotTiles"></div>
+    <div class="grid2">
+      <div class="panel"><h2>Sub-topic ranking <small class="muted">(papers · change vs previous month, rate-adjusted)</small></h2><div id="hotSubs"></div></div>
+      <div>
+        <div class="panel"><h2>Research areas over time</h2><div id="hotTrend"></div></div>
+        <div class="panel"><h2>Trending phrases</h2><p class="muted small">Size shows how often a phrase appears; ▲ marks the ones rising fastest against recent months. Click one to search for it.</p><div id="hotPhrases" class="cloud"></div></div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="panel"><h2>Most cited papers of the month <small class="muted">(INSPIRE)</small></h2><ol id="hotCited" class="ranked"></ol></div>
+      <div class="panel"><h2>Most active authors</h2><ol id="hotAuthors" class="ranked"></ol><h2 style="margin-top:1.2rem">Daily activity</h2><div id="hotDays"></div></div>
+    </div>
+  </section>
+
+  <!-- ============ SAVED ============ -->
+  <section id="view-saved" class="view" hidden>
+    <div class="day-head"><div><h1>Reading list</h1><p class="muted">Papers you starred. They are stored in this browser only.</p></div>
+      <div><button class="btn" id="savedBib">⬇ BibTeX</button> <button class="btn" id="savedClear">Clear</button></div></div>
+    <div id="savedList"></div>
+  </section>
+
+  <!-- ============ ABOUT ============ -->
+  <section id="view-about" class="view" hidden>
+    <h1>About</h1>
+    <div class="panel prose">
+      <p>Every day a GitHub Action pulls all new submissions in <b>hep-ph</b>, <b>hep-ex</b> and <b>hep-lat</b> (cross-lists included) from the arXiv API. It sorts each paper into the research areas below by scoring keywords in the title and abstract, with title matches counting three times as much. A paper can belong to several areas; the highest-scoring one is its <i>main topic</i>.</p>
+      <div id="aboutCats"></div>
+      <p><b>Key points</b> are sentences taken straight from the abstract: one stating the aim and one stating the main result. <b>Citations</b> come from <a href="https://inspirehep.net">INSPIRE-HEP</a> and refresh daily for recent months. The <b>Cite</b> button fetches the official INSPIRE BibTeX, or builds an arXiv entry if INSPIRE has not indexed the paper yet.</p>
+      <p>To tune the sorting, edit the keyword lists in <code>scripts/classify.py</code>. The next daily run uses them, or you can re-sort everything stored so far by running the workflow with <i>reclassify</i>.</p>
+      <p class="muted" id="aboutUpdated"></p>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-box">
+    <div class="modal-head"><b id="modalTitle">BibTeX</b><button class="icon-btn" id="modalClose">✕</button></div>
+    <pre id="modalBody"></pre>
+    <div class="modal-foot"><button class="btn primary" id="modalCopy">Copy</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+<footer class="wrap foot muted">Data: arXiv API &amp; INSPIRE-HEP · updated <span id="footUpdated">—</span></footer>
+</body>
+</html>

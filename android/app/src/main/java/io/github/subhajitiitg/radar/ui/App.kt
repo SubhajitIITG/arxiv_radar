@@ -43,6 +43,7 @@ class AppState(ctx: Context) {
     val repo = Repo(ctx.applicationContext)
     val library = Library(ctx.applicationContext)
     val settings = Settings(ctx.applicationContext)
+    val ai = io.github.subhajitiitg.radar.data.Ai(ctx.applicationContext)
     var tick by mutableIntStateOf(0)            // bumps whenever new data arrived
     var refreshing by mutableStateOf(false)
     var open: Paper? by mutableStateOf(null)     // paper shown on the detail screen

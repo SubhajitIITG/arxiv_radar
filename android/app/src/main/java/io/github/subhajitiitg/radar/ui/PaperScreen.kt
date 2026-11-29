@@ -91,6 +91,8 @@ fun PaperScreen(app: AppState, nav: NavHostController, initial: Paper) {
                 OutlinedButton(onClick = { scope.launch { shareText(ctx, "BibTeX ${p.arxiv}", bibtex(p)) } }) { Text("Cite") }
             }
 
+            SummaryBlock(app, p)
+
             if (p.aim.isNotEmpty() || p.result.isNotEmpty()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 if (p.aim.isNotEmpty()) Labeled("AIM", tex(p.aim), maxLines = 20)
@@ -119,6 +121,56 @@ fun PaperScreen(app: AppState, nav: NavHostController, initial: Paper) {
             Text(" ", Modifier.padding(bottom = 24.dp))
         }
     }
+}
+
+@Composable
+private fun SummaryBlock(app: AppState, p: Paper) {
+    val scope = rememberCoroutineScope()
+    var s by remember(p.key) { mutableStateOf(app.ai.cachedSummary(p)) }
+    var busy by remember(p.key) { mutableStateOf(false) }
+    var err by remember(p.key) { mutableStateOf<String?>(null) }
+    if (s == null && !busy) {
+        androidx.compose.material3.FilledTonalButton(onClick = {
+            if (!app.ai.ready) { app.message = "Add your free Gemini key in Settings to use Summarise"; return@FilledTonalButton }
+            busy = true; err = null
+            scope.launch {
+                runCatching { app.ai.summarize(p, app.repo.profileThemes) }.onSuccess { s = it }.onFailure { err = it.message }
+                busy = false
+            }
+        }) { Text("✦  Summarise with Gemini") }
+        err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+        return
+    }
+    androidx.compose.material3.Card(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("SUMMARY · GEMINI", fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            s?.let { sm ->
+                Text(highlighted(sm.theme, sm.highlights), fontFamily = Serif, fontSize = 17.sp, lineHeight = 24.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                sm.keyPoints.forEach { k -> Text("•  " + k, fontSize = 14.sp, color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                if (sm.methods.isNotEmpty()) Text("Methods: " + sm.methods.joinToString(" · "), fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                if (sm.relevance.isNotBlank()) Text("For you: " + sm.relevance, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+        }
+    }
+}
+
+/** Theme sentence with the key phrases in bold. */
+private fun highlighted(text: String, phrases: List<String>) = androidx.compose.ui.text.buildAnnotatedString {
+    val marks = phrases.filter { it.length >= 3 }.mapNotNull { ph -> text.indexOf(ph, ignoreCase = true).takeIf { it >= 0 }?.let { it until it + ph.length } }
+        .sortedBy { it.first }
+    var i = 0
+    for (r in marks) {
+        if (r.first < i) continue
+        append(text.substring(i, r.first))
+        pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold, background = androidx.compose.ui.graphics.Color(0x33FFD54F)))
+        append(text.substring(r.first, r.last + 1)); pop()
+        i = r.last + 1
+    }
+    append(text.substring(i))
 }
 
 /** Official BibTeX from INSPIRE, or one built from the arXiv / journal metadata. */

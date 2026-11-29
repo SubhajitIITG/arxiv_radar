@@ -347,9 +347,9 @@ async function geminiModel() {
   const key = lsGet("ar-gkey", "");
   const ms = await geminiModels(key);
   const ver = (n) => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
-  const flash = ms.filter((n) => /^gemini-[\d.]+-flash$/.test(n) || /^gemini-[\d.]+-flash-\d{3}$/.test(n) || /^gemini-flash-latest$/.test(n));
-  flash.sort((a, b) => ver(b) - ver(a) || a.length - b.length);
-  m = flash[0] || ms.find((n) => /flash/.test(n) && !/lite|image|tts|live|audio/.test(n)) || "gemini-2.5-flash";
+  const fam = lsGet("ar-gpref", "flash") === "pro" ? "pro" : "flash";
+  const pick = (f) => ms.filter((n) => new RegExp(`^gemini-[\\d.]+-${f}(-\\d{3})?$`).test(n)).sort((a, b) => ver(b) - ver(a) || a.length - b.length)[0];
+  m = pick(fam) || pick("flash") || ms.find((n) => /flash/.test(n) && !/lite|image|tts|live|audio/.test(n)) || "gemini-2.5-flash";
   lsSet("ar-gmodel", m);
   return m;
 }
@@ -1017,7 +1017,8 @@ function renderSettings(q, el) {
     <div class="set"><h3>AI assistant</h3>
       <p>Choose which AI powers Summarise, Brief me, Trends insights and the Ask Radar chat. Keys are stored only in this browser and sent only to that provider.</p>
       <div class="row"><div class="seg" id="provSeg"><button data-p="gemini" class="${prov === "gemini" ? "on" : ""}">Gemini (free)</button><button data-p="claude" class="${prov === "claude" ? "on" : ""}">Claude</button></div></div>
-      ${prov === "gemini" ? `<p><b>Gemini:</b> free key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (starts with <code>AIza</code>). Free tier: no cost, rate-limited; Google may use free-tier prompts to improve its models (only public arXiv data is sent). The model is picked automatically${lsGet("ar-gmodel", "") ? ` – now <code>${esc(lsGet("ar-gmodel", ""))}</code>` : ""}.</p>`
+      ${prov === "gemini" ? `<p><b>Gemini:</b> free key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (starts with <code>AIza</code>). Free tier: no cost, rate-limited; Google may use free-tier prompts to improve its models (only public arXiv data is sent). ${lsGet("ar-gmodel", "") ? ` Model now: <code>${esc(lsGet("ar-gmodel", ""))}</code>.` : ""}</p>
+        <div class="row"><span class="muted small">Model</span><div class="seg" id="gprefSeg"><button data-g="flash" class="${lsGet("ar-gpref", "flash") !== "pro" ? "on" : ""}">Flash · fast, higher free limits</button><button data-g="pro" class="${lsGet("ar-gpref", "flash") === "pro" ? "on" : ""}">Pro · stronger, lower free limits</button></div></div>`
         : `<p><b>Claude</b> (${MODEL}) with your Anthropic API key from <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>: about $0.02 per summary, $0.05–0.10 per briefing, $0.10–0.30 per full-paper read.</p>`}
       <div class="row"><input class="input" id="keyIn" type="password" autocomplete="off" placeholder="${prov === "gemini" ? "AIza…" : "sk-ant-…"}" value="${esc(key)}"><button class="btn primary" id="keySave">Save</button>${key ? `<button class="btn" id="keyTest">Test</button><button class="btn" id="keyClear">Remove</button>` : ""}</div>
       <span class="muted small" id="keyMsg">${key ? `${prov === "gemini" ? "Gemini" : "Claude"} key saved on this device.` : "No key yet."}</span>
@@ -1034,6 +1035,7 @@ function renderSettings(q, el) {
       <div class="row"><button class="btn" id="bk">Backup</button><button class="btn" id="rs">Restore</button></div></div>
     <div class="set"><h3>About</h3><p>Every morning a GitHub Action fetches new hep-ph, hep-ex and hep-lat papers from arXiv, sorts them, matches them to your profile (<code>scripts/my_profile.py</code>) and refreshes INSPIRE citations. Data last updated ${esc(S.index.updated)}.</p>
       <p>Maintained by <a href="https://sites.google.com/view/subhajitkala" target="_blank" rel="noopener">Subhajit Kala</a> · <a href="https://inspirehep.net/authors/2704894" target="_blank" rel="noopener">INSPIRE</a> · <a href="https://github.com/SubhajitIITG/arxiv_radar" target="_blank" rel="noopener">source</a></p></div>`;
+  $$("#gprefSeg [data-g]", el).forEach((b) => (b.onclick = () => { lsSet("ar-gpref", b.dataset.g); lsSet("ar-gmodel", ""); toast(b.dataset.g === "pro" ? "Using Gemini Pro" : "Using Gemini Flash"); route(); }));
   $$("#provSeg [data-p]", el).forEach((b) => (b.onclick = () => { lsSet("ar-provider", b.dataset.p); route(); }));
   $("#keySave", el).onclick = () => {
     const v = $("#keyIn", el).value.trim(); lsSet(keyName, v); if (prov === "gemini") lsSet("ar-gmodel", "");

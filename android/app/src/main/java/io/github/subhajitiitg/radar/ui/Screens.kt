@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -53,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -140,6 +142,7 @@ fun TodayScreen(app: AppState, nav: NavHostController) {
             IconButton(enabled = i in 0 until days.size - 1, onClick = { idx = i + 1 }) { Icon(Icons.Filled.KeyboardArrowRight, "Next day") }
             SettingsAction(nav)
         }
+        BriefCard(app, nav, day, all)
         val tabs = listOf("foryou" to "For you", "all" to "All") + AREAS.map { it to (AREA_NAME[it] ?: it) }
         PillRow(tabs, tab, dots = AREAS.associateWith { areaColor(it) }) { tab = it }
         Spacer(Modifier.height(10.dp))
@@ -148,6 +151,60 @@ fun TodayScreen(app: AppState, nav: NavHostController) {
         Spacer(Modifier.height(6.dp))
         PaperList(app, nav, shown, loading,
             empty = if (tab == "foryou" && kind.isEmpty()) "Nothing matched your profile on this day. Try All." else "No papers here on this day.")
+    }
+}
+
+@Composable
+private fun BriefCard(app: AppState, nav: NavHostController, day: String, papers: List<Paper>) {
+    val scope = rememberCoroutineScope()
+    var brief by remember(day) { mutableStateOf(app.ai.cachedBrief(day)) }
+    var busy by remember(day) { mutableStateOf(false) }
+    var err by remember(day) { mutableStateOf<String?>(null) }
+    var open by remember(day) { mutableStateOf(brief != null) }
+    if (day.isEmpty() || papers.isEmpty()) return
+    if (!open) {
+        Row(Modifier.padding(start = 16.dp, bottom = 8.dp)) {
+            AssistChip(onClick = {
+                if (!app.ai.ready) { app.message = "Add your free Gemini key in Settings to use Brief me"; return@AssistChip }
+                open = true
+                if (brief == null && !busy) {
+                    busy = true; err = null
+                    scope.launch {
+                        runCatching { app.ai.brief(day, papers.sortedByDescending { it.match }, app.repo.profileThemes) }
+                            .onSuccess { brief = it }.onFailure { err = it.message }
+                        busy = false
+                    }
+                }
+            }, label = { Text("✦  Brief me on this day") })
+        }
+        return
+    }
+    androidx.compose.material3.Card(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 10.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("BRIEFING · GEMINI", fontSize = 11.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.weight(1f))
+                TextButton(onClick = { open = false }) { Text("Hide") }
+            }
+            when {
+                busy -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                err != null -> Text(err!!, color = MaterialTheme.colorScheme.error, fontSize = 14.sp)
+                brief != null -> {
+                    Text(brief!!.overview, fontFamily = Serif, fontSize = 16.sp, lineHeight = 23.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    brief!!.picks.forEach { pk ->
+                        val p = papers.firstOrNull { it.key == pk.key }
+                        if (p != null) Column(Modifier.fillMaxWidth().clickable { nav.openPaper(app, p) }.padding(vertical = 4.dp)) {
+                            Text(io.github.subhajitiitg.radar.data.tex(p.title), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(pk.why, fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -332,13 +389,15 @@ fun SettingsScreen(app: AppState, nav: NavHostController) {
     var notify by remember { mutableStateOf(app.settings.notify) }
     Column {
         Bar("Settings", nav, back = true)
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Data", fontWeight = FontWeight.SemiBold)
             Text("Updated ${app.repo.updated}. New papers are published 4 times a day; the app checks in the background about every 6 hours and when you open it.", color = Muted, fontSize = 14.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip(onClick = { scope.launch { app.refresh(fresh = true) } }, label = { Text("Sync now") }, leadingIcon = { Icon(Icons.Filled.Refresh, null) })
                 AssistChip(onClick = { openUrl(ctx, "https://github.com/SubhajitIITG/arxiv_radar/actions/workflows/update.yml") }, label = { Text("Run update (owner)") })
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            AiSettings(app)
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -355,6 +414,37 @@ fun SettingsScreen(app: AppState, nav: NavHostController) {
             Text("Flavor Radar · data from arXiv, INSPIRE-HEP and the journals. Maintained by Subhajit Kala.", color = Muted, fontSize = 13.sp)
         }
     }
+}
+
+@Composable
+private fun AiSettings(app: AppState) {
+    val scope = rememberCoroutineScope()
+    var key by remember { mutableStateOf(app.ai.key) }
+    var status by remember { mutableStateOf(if (app.ai.ready) "Key saved on this phone." else "No key yet.") }
+    Text("AI assistant · Gemini (free)", fontWeight = FontWeight.SemiBold)
+    Text("Paste your free key from aistudio.google.com/apikey (starts with AIza). It powers Summarise on papers and Brief me on Today, and is stored only in this app.",
+        color = Muted, fontSize = 14.sp)
+    OutlinedTextField(
+        value = key, onValueChange = { key = it }, singleLine = true, placeholder = { Text("AIza…") },
+        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AssistChip(onClick = { app.ai.key = key; status = if (key.isBlank()) "Key removed." else "Key saved on this phone." }, label = { Text("Save") })
+        AssistChip(onClick = {
+            app.ai.key = key; status = "Testing…"
+            scope.launch { status = runCatching { app.ai.test() }.getOrElse { it.message ?: "Error" } }
+        }, label = { Text("Test") })
+    }
+    var pro by remember { mutableStateOf(app.ai.usePro) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Use Gemini Pro", fontWeight = FontWeight.Medium)
+            Text("Stronger, but lower free limits. Off = Flash (fast).", color = Muted, fontSize = 13.sp)
+        }
+        Switch(checked = pro, onCheckedChange = { pro = it; app.ai.usePro = it; status = if (it) "Gemini Pro selected" else "Gemini Flash selected" })
+    }
+    Text(status, color = Muted, fontSize = 13.sp)
 }
 
 @Suppress("unused")

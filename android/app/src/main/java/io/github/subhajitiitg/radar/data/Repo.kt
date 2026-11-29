@@ -33,6 +33,7 @@ class Repo(private val ctx: Context) {
     var updated = ""; private set
     var latestDay = ""; private set
     var threshold = 3.5; private set
+    var profileThemes: List<String> = emptyList(); private set
     var mainMonths: List<String> = emptyList(); private set
     var archMonths: Set<String> = emptySet(); private set
     var mainYears: Set<String> = emptySet(); private set
@@ -71,6 +72,7 @@ class Repo(private val ctx: Context) {
         updated = idx.optString("updated")
         latestDay = idx.optString("latest_day")
         threshold = idx.optJSONObject("profile")?.optDouble("threshold", 3.5) ?: 3.5
+        profileThemes = idx.optJSONObject("profile")?.optJSONArray("clusters")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
         mainMonths = idx.optJSONArray("months")?.let { a -> List(a.length()) { a.getJSONObject(it).optString("month") } }?.sorted() ?: emptyList()
         mainYears = idx.optJSONArray("years")?.let { a -> List(a.length()) { a.optString(it) }.toSet() } ?: emptySet()
         pubMonths = idx.optJSONArray("published")?.let { a -> List(a.length()) { a.getJSONObject(it).optString("month") } }?.sorted() ?: emptyList()

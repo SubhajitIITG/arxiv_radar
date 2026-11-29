@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -49,6 +50,21 @@ class AppState(ctx: Context) {
     var open: Paper? by mutableStateOf(null)     // paper shown on the detail screen
     var message: String? by mutableStateOf(null)
     var lastCheck = 0L
+    var syncStatus by mutableStateOf("")
+    private val scope = kotlinx.coroutines.MainScope()
+    private var syncJob: kotlinx.coroutines.Job? = null
+
+    init {
+        // library changes are pushed to the private sync repository a few seconds later
+        library.onChange = {
+            if (library.syncEnabled) {
+                syncJob?.cancel()
+                syncJob = scope.launch { kotlinx.coroutines.delay(4000); syncStatus = library.sync() }
+            }
+        }
+    }
+
+    suspend fun syncLibrary(): String { val m = library.sync(); syncStatus = m; return m }
 
     suspend fun refresh(fresh: Boolean, quiet: Boolean = false) {
         if (refreshing) return
@@ -58,6 +74,7 @@ class AppState(ctx: Context) {
         refreshing = false
         settings.lastSeenUpdate = repo.updated
         tick++
+        if (library.syncEnabled) syncStatus = library.sync()
         if (changed) message = "New papers loaded"
         else if (!quiet && fresh) message = "Up to date · data updated ${repo.updated}"
     }

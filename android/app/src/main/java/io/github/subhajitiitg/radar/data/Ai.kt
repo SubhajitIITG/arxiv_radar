@@ -72,21 +72,39 @@ class Ai(ctx: Context) {
     }
 
     private suspend fun generate(system: String, user: String, schema: JSONObject): JSONObject {
-        val m = pickModel()
         val body = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
             .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", user)))))
             .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseSchema", schema))
-        val r = http("POST", "models/$m:generateContent", body)
+        val r = callWithFallback(body)
         val parts = r.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
             ?: throw AiException("No answer from Gemini.")
         val text = (0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") }
         return runCatching { JSONObject(text) }.getOrElse { JSONObject(text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1)) }
     }
 
+    /** Free tier is often busy (503) or briefly rate-limited (429): retry, then try other free flash models. */
+    private suspend fun callWithFallback(body: JSONObject): JSONObject {
+        val first = pickModel()
+        var last: AiException? = null
+        for (m in listOf(first, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite").distinct()) {
+            for (wait in listOf(0L, 2500L, 6000L)) {
+                if (wait > 0) kotlinx.coroutines.delay(wait)
+                try { return http("POST", "models/$m:generateContent", body) } catch (e: AiException) {
+                    last = e
+                    val busy = e.message?.let { it.contains("limit") || it.contains("503") || it.contains("500") || it.contains("overloaded", true) } ?: false
+                    if (e.message?.contains("404") == true || e.message?.contains("not found", true) == true) break
+                    if (!busy) throw e
+                }
+            }
+        }
+        val lm = last?.message ?: ""
+        throw AiException(if (lm.contains("limit")) lm else "Gemini is overloaded right now (free tier). Try again in a minute.")
+    }
+
     suspend fun test(): String {
         val m = pickModel()
-        val r = http("POST", "models/$m:generateContent", JSONObject().put("contents",
+        val r = callWithFallback(JSONObject().put("contents",
             JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", "Reply with the single word: ok"))))))
         val t = r.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text")?.trim() ?: ""
         return "Key works · $m · replied “${t.take(20)}”"

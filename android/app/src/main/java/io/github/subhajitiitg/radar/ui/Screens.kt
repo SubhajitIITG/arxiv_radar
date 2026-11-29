@@ -398,6 +398,8 @@ fun SettingsScreen(app: AppState, nav: NavHostController) {
                 AssistChip(onClick = { openUrl(ctx, "https://github.com/SubhajitIITG/arxiv_radar/actions/workflows/update.yml") }, label = { Text("Run update (owner)") })
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            LibrarySettings(app)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             AiSettings(app)
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -415,6 +417,41 @@ fun SettingsScreen(app: AppState, nav: NavHostController) {
             Text("Flavor Radar · data from arXiv, INSPIRE-HEP and the journals. Maintained by Subhajit Kala.", color = Muted, fontSize = 13.sp)
         }
     }
+}
+
+@Composable
+private fun LibrarySettings(app: AppState) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var repo by remember { mutableStateOf(app.library.syncRepo) }
+    var token by remember { mutableStateOf(app.library.syncToken) }
+    var status by remember { mutableStateOf(if (app.library.syncEnabled) "Syncing with ${app.library.syncRepo}" + (if (app.library.lastSync.isNotEmpty()) " · last ${app.library.lastSync}" else "") else "Not set up.") }
+    val restore = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runCatching {
+            val text = ctx.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
+            val n = app.library.merge(org.json.JSONObject(text))
+            app.message = "Restored $n paper${if (n == 1) "" else "s"}"
+            app.library.onChange?.invoke()
+        }.onFailure { app.message = "That file isn't a Flavor Radar backup" }
+    }
+    Text("Library sync", fontWeight = FontWeight.SemiBold)
+    Text("Same saved papers, notes and reading status on the website and this app, through your private GitHub repository (e.g. SubhajitIITG/arxiv_radar_library) and a fine-grained token with Contents: Read and write.",
+        color = Muted, fontSize = 14.sp)
+    OutlinedTextField(repo, { repo = it }, singleLine = true, placeholder = { Text("owner/repository") },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(token, { token = it }, singleLine = true, placeholder = { Text("github_pat_…") },
+        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AssistChip(onClick = {
+            app.library.syncRepo = repo; app.library.syncToken = token; status = "Syncing…"
+            scope.launch { status = app.syncLibrary() }
+        }, label = { Text("Save & sync") })
+        if (app.library.syncEnabled) AssistChip(onClick = { status = "Syncing…"; scope.launch { status = app.syncLibrary() } }, label = { Text("Sync now") })
+        AssistChip(onClick = { shareText(ctx, "flavor-radar-library.json", app.library.exportJson()) }, label = { Text("Backup") })
+        AssistChip(onClick = { restore.launch(arrayOf("application/json", "text/plain", "*/*")) }, label = { Text("Restore") })
+    }
+    Text(status, color = Muted, fontSize = 13.sp)
 }
 
 @Composable

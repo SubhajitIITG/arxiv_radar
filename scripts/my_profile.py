@@ -122,18 +122,13 @@ WATCH_AUTHORS = [
 # so new publications are picked up automatically.
 #   Subhajit.Kala.1 -> https://inspirehep.net/authors/2704894
 #   S.Nandi.3       -> Soumitra Nandi (IIT Guwahati)
-INSPIRE_AUTHORS = ["Subhajit.Kala.1", "S.Nandi.3"]
+INSPIRE_AUTHORS = ["Subhajit.Kala.1"]  # "Cited you" tracks only S. Kala's papers
 # arXiv names of the group (self-citation flag + auto-tracking from the arXiv feed).
-GROUP_AUTHORS = ["Subhajit Kala", "Soumitra Nandi"]
+GROUP_AUTHORS = ["Subhajit Kala"]
 
 # Extra papers to track in addition to INSPIRE_AUTHORS (arXiv ids).
 TRACKED_PAPERS = [
-    # S. Kala
+    # S. Kala (INSPIRE author Subhajit.Kala.1 is also queried, so new papers are picked up automatically)
     "2609.36019", "2609.11914", "2608.27183", "2602.10201", "2505.07926",
-    # S. Nandi group
-    "2609.26886", "2609.11840", "2607.05527", "2606.24865", "2606.21642", "2602.02399",
-    "2601.05324", "2509.19445", "2503.15609", "2503.01693", "2403.20303", "2403.12155",
-    "2312.14872", "2311.00758", "2308.07033", "2305.11855", "2212.02528", "2208.14463",
-    "2111.01176", "2105.01732", "2104.03947", "2103.01809", "2102.03343",
 ]
 CITING_DAYS = 120  # how far back "Citing your work" looks

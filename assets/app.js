@@ -559,7 +559,7 @@ async function renderForYou(q, el) {
       (list.slice(0, n).map((p) => (p.lite ? briefHTML(p) : paperHTML(p))).join("") || `<div class="empty">Nothing matched in this period.</div>`) +
       (list.length > n ? `<div class="pager"><button class="btn" id="more">Show more · ${list.length - n} left</button></div>` : "");
   } else if (tab === "cited") {
-    body = `<p class="lede small" style="margin:.6rem 0">Papers since ${S.citing?.since || "—"} that cite your group's ${S.citing?.n_tracked || ""} papers on INSPIRE. Self-citations are marked.</p>` +
+    body = `<p class="lede small" style="margin:.6rem 0">Papers since ${S.citing?.since || "—"} that cite your ${S.citing?.n_tracked || ""} papers (INSPIRE profile Subhajit.Kala.1). Self-citations are marked.</p>` +
       (cited.map(citeRow).join("") || `<div class="empty">No new citations in this period.</div>`);
   } else {
     body = `<p class="lede small" style="margin:.6rem 0">New papers by people in <code>WATCH_AUTHORS</code> (scripts/my_profile.py).</p>` +

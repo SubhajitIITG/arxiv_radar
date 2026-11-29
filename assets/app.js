@@ -1064,7 +1064,7 @@ function mergeLib(remote) {
   for (const [k, t] of Object.entries(del)) if (lib[k] && (lib[k].updated || 0) <= t) delete lib[k];
   return { lib, del };
 }
-async function syncLibrary(verbose) {
+async function syncLibrary(verbose, attempt = 0) {
   const repo = lsGet("ar-sync-repo", ""), tok = lsGet("ar-sync-token", "");
   if (!repo || !tok) return "Not set up.";
   if (syncing) return "Sync already running…";
@@ -1089,8 +1089,12 @@ async function syncLibrary(verbose) {
     if (out.slice(out.indexOf(',"lib"')) !== JSON.stringify(remote).slice(JSON.stringify(remote).indexOf(',"lib"')) || !sha) {
       const p = await fetch(url, { method: "PUT", headers: { ...H, "Content-Type": "application/json" },
         body: JSON.stringify({ message: "Library sync", content: b64enc(out), ...(sha ? { sha } : {}) }) });
-      if (p.status === 409 || p.status === 422) { syncing = false; return syncLibrary(verbose); } // changed meanwhile: merge again
-      if (!p.ok) throw new Error(p.status === 403 ? "The token cannot write to this repository (needs Contents: Read and write)." : `GitHub error ${p.status} while saving`);
+      if (p.status === 409 || p.status === 422) { // changed meanwhile: merge again (a few times)
+        syncing = false;
+        if (attempt < 3) { await sleep(1500); return syncLibrary(verbose, attempt + 1); }
+        throw new Error("GitHub kept reporting a conflict. Try Sync now again in a minute.");
+      }
+      if (p && !p.ok) throw new Error(p.status === 403 ? "The token cannot write to this repository (needs Contents: Read and write)." : `GitHub error ${p.status} while saving`);
     }
     lsSet("ar-sync-last", new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC");
     if (changedLocal && location.hash.startsWith("#library")) route();

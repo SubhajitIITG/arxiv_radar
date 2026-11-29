@@ -373,7 +373,9 @@ fun LibraryScreen(app: AppState, nav: NavHostController) {
     val items = app.library.items.values.sortedByDescending { it.updated }
     val shown = items.filter { st.isEmpty() || it.status.name == st }.map { it.paper }
     Column {
-        ScreenHeader("Your papers", "Library", "${items.size} saved · ${items.count { it.note.isNotBlank() }} with notes") { SettingsAction(nav) }
+        LaunchedEffect(Unit) { if (app.library.syncEnabled) app.syncLibrary() }
+        ScreenHeader("Your papers", "Library",
+            "${items.size} saved · ${items.count { it.note.isNotBlank() }} with notes" + if (app.library.syncEnabled && app.syncStatus.isNotEmpty()) " · ${app.syncStatus}" else "") { SettingsAction(nav) }
         ChipsLine(listOf("" to "All ${items.size}") + Status.entries.map { s -> s.name to "${s.label} ${items.count { it.status == s }}" }, st) { st = it }
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             if (shown.isEmpty()) item { Empty(if (items.isEmpty()) "Tap ♥ on a paper to save it here." else "Nothing here.") }

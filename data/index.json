@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-29 22:13 UTC",
+ "updated": "2026-11-30 04:23 UTC",
  "latest_day": "2026-11-25",
  "months": [
   {
@@ -690,7 +690,62 @@
   {
    "label": "SMEFT/LEFT matching & running",
    "cat": "eft",
-   "short": "matching/RGE"
+   "short": "matching"
+  },
+  {
+   "label": "UV-complete theories",
+   "cat": "eft",
+   "short": "UV-complete"
+  },
+  {
+   "label": "Simplified models",
+   "cat": "eft",
+   "short": "simplified"
+  },
+  {
+   "label": "EFT framework",
+   "cat": "eft",
+   "short": "EFT"
+  },
+  {
+   "label": "Anomalous dimensions (ADM)",
+   "cat": "eft",
+   "short": "ADM"
+  },
+  {
+   "label": "RG running (RGE)",
+   "cat": "eft",
+   "short": "RGE"
+  },
+  {
+   "label": "On-shell methods & amplitudes",
+   "cat": "eft",
+   "short": "on-shell"
+  },
+  {
+   "label": "Unitarity bounds & methods",
+   "cat": "eft",
+   "short": "unitarity"
+  },
+  {
+   "label": "Positivity & causality bounds",
+   "cat": "eft",
+   "short": "positivity"
+  },
+  {
+   "label": "Heat kernel & functional methods",
+   "cat": "eft",
+   "short": "heat kernel"
+  },
+  {
+   "label": "Hilbert series & operator bases",
+   "cat": "eft",
+   "short": "Hilbert series"
+  },
+  {
+   "label": "Geometric SMEFT & field-space geometry",
+   "cat": "eft",
+   "short": "geoSMEFT"
   },
   {
    "label": "Dimension-8 & positivity",
@@ -804,7 +859,7 @@
   },
   {
    "label": "Thermal EFT / dimensional reduction",
-   "cat": "cosmo",
+   "cat": "eft",
    "short": "thermal EFT"
   },
   {

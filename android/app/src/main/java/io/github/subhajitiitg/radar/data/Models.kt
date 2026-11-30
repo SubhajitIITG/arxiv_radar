@@ -28,6 +28,7 @@ data class Paper(
     val pub: String,          // "PRL" | "PRD" | "JHEP" | "EPJC" | "PLB" | ""
     val lite: Boolean = false,
     val raw: String = "",
+    val cats: List<String> = emptyList(),
 ) {
     val kind: Kind
         get() = when {
@@ -75,6 +76,7 @@ data class Paper(
                 doi = doi,
                 pub = pub,
                 raw = o.toString(),
+                cats = o.optJSONArray("cats").strings(),
             )
         }
 
@@ -150,8 +152,17 @@ class People(val updated: String, val since: String, val minPapers: Int, val lis
 }
 
 
-/** arXiv listing order: new submissions first, then cross-lists (then journal papers), each by arXiv number. */
-val ARXIV_ORDER: Comparator<Paper> = compareBy<Paper> { it.kind.ordinal }.thenComparator { a, b -> arxivIdCompare(a.arxiv.ifEmpty { a.key }, b.arxiv.ifEmpty { b.key }) }
+/** Category section in the Full arXiv listing: hep-ph, then hep-ex, then hep-lat (journal papers last). */
+private val SECTION = listOf("hep-ph", "hep-ex", "hep-lat")
+fun Paper.section(): Int = when {
+    kind == Kind.PUBLISHED -> 9
+    primary in SECTION -> SECTION.indexOf(primary)
+    else -> SECTION.indexOfFirst { it in cats }.let { if (it < 0) 0 else it }
+}
+
+/** arXiv listing order: hep-ph, hep-ex, hep-lat; in each, new submissions then cross-lists, by arXiv number. */
+val ARXIV_ORDER: Comparator<Paper> = compareBy<Paper>({ it.section() }, { it.kind.ordinal })
+    .thenComparator { a, b -> arxivIdCompare(a.arxiv.ifEmpty { a.key }, b.arxiv.ifEmpty { b.key }) }
 
 fun arxivIdCompare(a: String, b: String): Int {
     val x = a.split('.', '/'); val y = b.split('.', '/')

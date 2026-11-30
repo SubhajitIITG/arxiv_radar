@@ -158,7 +158,7 @@ fun TodayScreen(app: AppState, nav: NavHostController) {
         Segmented(listOf(Triple("", "All", inTab.size), Triple("PREPRINT", "Preprint", kc[Kind.PREPRINT] ?: 0),
             Triple("CROSS", "Cross-list", kc[Kind.CROSS] ?: 0), Triple("PUBLISHED", "Published", kc[Kind.PUBLISHED] ?: 0)), kind) { kind = it }
         Spacer(Modifier.height(6.dp))
-        if (tab == "full") Text("Every hep-ph, hep-ex and hep-lat paper of the day in arXiv order: new submissions, then cross-lists, by arXiv number.",
+        if (tab == "full") Text("arXiv order: hep-ph, then hep-ex, then hep-lat; in each, new submissions then cross-lists, by arXiv number.",
             Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = Muted, fontSize = 12.5.sp)
         PaperList(app, nav, shown, loading,
             empty = if (tab == "foryou" && kind.isEmpty()) "Nothing matched your profile on this day. Try All." else "No papers here on this day.")

@@ -1137,6 +1137,9 @@ async function renderMe(box) { // owner profile (private/me.json) + live publica
         </div>
       </div></section>`;
   $$("[data-edit]", box).forEach((b) => (b.onclick = () => editMeList(box, me, b.dataset.edit)));
+  // photo from the private repo (private/photo.jpg); the initials stay if there is none
+  fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/photo.jpg`, { cache: "no-store", headers: { ...ghHeaders(ADMIN.token), Accept: "application/vnd.github.raw+json" } })
+    .then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b) $(".me-avatar", box).innerHTML = `<img src="${URL.createObjectURL(b)}" alt="${esc(me.name)}">`; }).catch(() => {});
   try {
     const q = encodeURIComponent("a " + me.inspire_bai);
     const d = await fetch(`https://inspirehep.net/api/literature?q=${q}&sort=mostrecent&size=100&fields=titles,arxiv_eprints,publication_info,citation_count,authors.full_name,earliest_date`).then((r) => r.json());

@@ -81,6 +81,8 @@ jobs:
           if [[ "$EARLY" == "yes" && "$(date -u +%u)" == "7" || "$PEOPLE" == "true" ]]; then
             python scripts/people.py || echo "people update failed (kept previous list)"
           fi
+          # owner-only Jobs page (INSPIRE + AcademicJobsOnline), written to the private repo
+          python scripts/jobs.py || echo "jobs update failed (kept previous list)"
           # move everything personal out of the public data (into private_repo/private when available)
           python scripts/privatize.py
 

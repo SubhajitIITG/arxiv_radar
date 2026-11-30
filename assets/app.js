@@ -47,7 +47,7 @@ const saveAI = () => lsSet("ar-ai", AI);
    Personal data never sits in this public repo: it is read from the private repo with the key. */
 const OWNER = "SubhajitIITG", PRIV_REPO = "SubhajitIITG/arxiv_radar_library";
 let ADMIN = lsGet("ar-admin", null); // { token, login }
-const ADMIN_TABS = new Set(["foryou", "library", "people", "admin"]);
+const ADMIN_TABS = new Set(["foryou", "library", "people", "admin", "jobs"]);
 const ghHeaders = (tok) => ({ Authorization: `Bearer ${tok}`, "X-GitHub-Api-Version": "2022-11-28" });
 async function privGet(path, tok = ADMIN?.token) {
   const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/${path}`, { cache: "no-store", headers: { ...ghHeaders(tok), Accept: "application/vnd.github.raw+json" } });
@@ -616,7 +616,7 @@ function go(tab, q) {
   const h = "#" + tab + (qs ? "?" + qs : "");
   if (location.hash === h) route(); else location.hash = h;
 }
-const VIEWS = { today: renderToday, foryou: renderForYou, people: renderPeople, topic: renderTopic, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings, admin: renderAdmin };
+const VIEWS = { today: renderToday, foryou: renderForYou, people: renderPeople, topic: renderTopic, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings, admin: renderAdmin, jobs: renderJobs };
 let lastTab = null;
 function route() {
   const { tab, q } = parseHash();
@@ -955,6 +955,114 @@ async function renderPeople(q, el) {
   if ($("#pClear", el)) $("#pClear", el).onclick = () => nav({ a: "", m: "", s: "", n: "" });
   $$("#pRole [data-r]", el).forEach((b) => (b.onclick = () => nav({ r: b.dataset.r, n: "" })));
   $$("[data-c]", el).forEach((b) => (b.onclick = () => nav({ c: b.dataset.c, n: "" })));
+}
+
+/* ---------------------------------------------------------------- JOBS (owner only) */
+let JOBS = null, JTRACK = null, JSHA = null, jSaveT = null;
+const JSTATUS = { saved: "Saved", applied: "Applied", interview: "Interview", offer: "Offer", rejected: "Rejected" };
+const JMAIN = ["flavor", "eft", "collider", "neutrino", "cosmo"];
+async function loadJobTrack() {
+  const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/jobs_track.json`, { cache: "no-store", headers: ghHeaders(ADMIN.token) });
+  if (r.status === 404) { JTRACK = {}; JSHA = null; return; }
+  const d = await r.json(); JSHA = d.sha;
+  JTRACK = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(d.content.replace(/\n/g, "")), (c) => c.charCodeAt(0))));
+}
+function saveJobTrack() { // debounced write to the private repo
+  clearTimeout(jSaveT);
+  jSaveT = setTimeout(async () => {
+    const put = () => fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/jobs_track.json`, { method: "PUT", headers: { ...ghHeaders(ADMIN.token), "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Jobs: update applications", ...(JSHA ? { sha: JSHA } : {}), content: btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(JTRACK, null, 1)))) }) });
+    let r = await put();
+    if (r.status === 409 || r.status === 422) { const mine = JTRACK; await loadJobTrack(); JTRACK = { ...JTRACK, ...mine }; r = await put(); }
+    if (r.ok) { JSHA = (await r.json()).content.sha; toast("Saved"); } else toast(r.status === 403 ? "This key cannot write to the private repo" : "Could not save (" + r.status + ")");
+  }, 800);
+}
+const daysLeft = (d) => (d ? Math.round((new Date(d + "T23:59") - new Date()) / 864e5) : null);
+function jobCard(j) {
+  const t = JTRACK[j.id] || {}, hl = j.areas.some((a) => JMAIN.includes(a)), dl = daysLeft(j.deadline);
+  const main = j.areas.find((a) => JMAIN.includes(a)) || j.areas[0];
+  return `<article class="job ${hl ? "hl" : ""}" style="${hl ? `--jc:${ac(main)}` : ""}" data-job="${esc(j.id)}">
+    <div class="job-top"><span class="pill src">${j.source}${j.ajo ? " + AJO" : ""}</span>
+      ${j.deadline ? `<span class="dl ${dl < 0 ? "past" : dl <= 7 ? "soon" : ""}">${dl < 0 ? "deadline passed" : dl === 0 ? "deadline today" : `${dl} days left`} · ${esc(fmtD(j.deadline))}</span>` : `<span class="dl">no deadline given</span>`}
+      ${t.status ? `<span class="pill st st-${t.status}">${JSTATUS[t.status]}</span>` : ""}</div>
+    <h3 class="job-t">${esc(j.title)}</h3>
+    <div class="job-m">${esc(j.institution)}${j.region ? ` · ${esc(j.region)}` : ""}${j.posted ? ` · posted ${esc(fmtD(j.posted))}` : ""}</div>
+    <div class="job-tags">${j.areas.map((a) => `<span class="area"><span class="dot" style="--c:${ac(a)}"></span>${esc(AREA_NAME[a] || a)}</span>`).join("")}${(j.tags || []).map((x) => `<span class="t">${esc(x)}</span>`).join("")}${(j.why || []).length ? `<span class="match">for you</span>` : ""}</div>
+    <p class="job-s">${esc(j.summary)}</p>
+    <div class="job-f muted small">${esc((j.fields || []).slice(0, 6).join(" · "))}${j.experiments?.length ? ` · ${esc(j.experiments.join(", "))}` : ""}${j.contact ? ` · contact: ${esc(j.contact)}` : ""}</div>
+    <div class="job-a">
+      <a class="btn" href="${esc(j.url)}" target="_blank" rel="noopener">Full details on ${j.source === "INSPIRE" ? "INSPIRE" : "AJO"} ↗</a>
+      ${j.ajo ? `<a class="btn" href="${esc(j.ajo)}" target="_blank" rel="noopener">AJO ↗</a>` : ""}
+      ${j.apply && j.apply !== j.url ? `<a class="btn" href="${esc(j.apply)}" target="_blank" rel="noopener">How to apply ↗</a>` : ""}
+      <span class="grow"></span>
+      <div class="seg jst">${Object.entries(JSTATUS).map(([k, v]) => `<button data-js="${k}" class="${t.status === k ? "on" : ""}">${v}</button>`).join("")}</div>
+    </div>
+    <textarea class="input job-note" data-jn placeholder="Notes (documents sent, referees, dates…)" rows="${t.note ? 3 : 1}">${esc(t.note || "")}</textarea>
+  </article>`;
+}
+async function renderJobs(q, el) {
+  if (!JOBS || q.reload) {
+    el.innerHTML = `<div class="loading">Loading jobs…</div>`;
+    try { [JOBS] = await Promise.all([privGet("jobs.json"), loadJobTrack()]); } catch { el.innerHTML = `<div class="empty">The job list is not ready yet. It is built with the next daily update.</div>`; return; }
+  }
+  const view = ["all", "mine", "track"].includes(q.v) ? q.v : "mine";
+  const area = AREAS.includes(q.a) ? q.a : "", src = ["INSPIRE", "AJO"].includes(q.s) ? q.s : "", reg = q.r || "", text = (q.q || "").toLowerCase();
+  const past = q.p === "1", sort = q.o || "deadline";
+  const nav = (o) => go("jobs", { v: view, a: area, s: src, r: reg, q: q.q || "", p: past ? "1" : "", o: sort === "deadline" ? "" : sort, ...o });
+  const all = JOBS.jobs, open = all.filter((j) => past || daysLeft(j.deadline) === null || daysLeft(j.deadline) >= 0);
+  const inMine = (j) => j.areas.some((a) => JMAIN.includes(a)) || (j.why || []).length;
+  const regions = [...new Set(all.flatMap((j) => (j.source === "INSPIRE" ? j.region.split(", ") : [j.region.split(", ").at(-1)])).filter(Boolean))].sort();
+  let list = (view === "mine" ? open.filter(inMine) : open).filter((j) => (!area || j.areas.includes(area)) && (!src || j.source === src) &&
+    (!reg || j.region.includes(reg)) && (!text || (j.title + " " + j.institution + " " + j.summary + " " + j.region + " " + (j.tags || []).join(" ")).toLowerCase().includes(text)));
+  list.sort(sort === "new" ? (a, b) => (b.posted || b.first_seen || "").localeCompare(a.posted || a.first_seen || "") : sort === "match" ? (a, b) => (b.match || 0) - (a.match || 0)
+    : (a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
+  const tracked = Object.entries(JTRACK).filter(([, t]) => t.status || t.note);
+  const head = `<header class="head"><div class="kicker">Owner only · INSPIRE-HEP + AcademicJobsOnline</div><h1 class="h-page">Jobs</h1>
+      <p class="lede">Open postdoc positions in hep-ph / hep-th from INSPIRE, and AcademicJobsOnline ads in your disciplines. Jobs in your areas (Flavor, EFT, Collider, Neutrino, DM) are highlighted. Updated with every data update · last ${esc(ago(JOBS.updated))}.</p></header>
+    <div class="toolbar"><div class="seg" id="jView">${[["mine", "In my areas", open.filter(inMine).length], ["all", "All jobs", open.length], ["track", "My applications", tracked.length]]
+      .map(([k, l, n]) => `<button data-v="${k}" class="${view === k ? "on" : ""}">${l}<span class="c">${n}</span></button>`).join("")}</div></div>`;
+  if (view === "track") {
+    const groups = Object.keys(JSTATUS).concat([""]).map((s) => [s, tracked.filter(([, t]) => (t.status || "") === s)]).filter(([, l]) => l.length);
+    el.innerHTML = head + (groups.map(([s, l]) => `<div class="sec"><h2>${s ? JSTATUS[s] : "Notes only"}</h2><span class="n">${l.length}</span></div>` + l.map(([id, t]) => {
+      const j = all.find((x) => x.id === id);
+      return j ? jobCard(j) : `<article class="job" data-job="${esc(id)}"><div class="job-top"><span class="pill src">${esc(id.split(":")[0])}</span><span class="dl past">no longer listed</span></div>
+        <h3 class="job-t">${esc(t.snap?.title || id)}</h3><div class="job-m">${esc(t.snap?.institution || "")}${t.snap?.deadline ? ` · deadline ${esc(fmtD(t.snap.deadline))}` : ""}</div>
+        <div class="job-a">${t.snap?.url ? `<a class="btn" href="${esc(t.snap.url)}" target="_blank" rel="noopener">Open ↗</a>` : ""}<span class="grow"></span><div class="seg jst">${Object.entries(JSTATUS).map(([k, v]) => `<button data-js="${k}" class="${t.status === k ? "on" : ""}">${v}</button>`).join("")}</div></div>
+        <textarea class="input job-note" data-jn rows="${t.note ? 3 : 1}" placeholder="Notes">${esc(t.note || "")}</textarea></article>`;
+    }).join("")).join("") || `<div class="empty">Mark jobs as Saved or Applied and they are listed here, with your notes.</div>`);
+  } else {
+    el.innerHTML = head + `
+      <div class="chips">${AREAS.map((k) => `<span class="chip ${area === k ? "on" : ""}" data-ja="${k}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}</span>`).join("")}</div>
+      <div class="toolbar"><input class="input" id="jQ" type="search" placeholder="Search title, institution, topic…" value="${esc(q.q || "")}" style="flex:1;min-width:12rem">
+        <select class="input" id="jSrc"><option value="">All sources</option><option>INSPIRE</option><option value="AJO">AcademicJobsOnline</option></select>
+        <select class="input" id="jReg"><option value="">All regions</option>${regions.map((r) => `<option ${r === reg ? "selected" : ""}>${esc(r)}</option>`).join("")}</select>
+        <select class="input" id="jSort"><option value="deadline">Deadline first</option><option value="new">Newest</option><option value="match">Best match for you</option></select>
+        <label class="small"><input type="checkbox" id="jPast" ${past ? "checked" : ""}> past deadlines</label></div>
+      <p class="feedhead">${list.length} jobs</p>
+      <div id="jList">${list.map(jobCard).join("") || `<div class="empty">No jobs match.</div>`}</div>`;
+    $("#jSrc", el).value = src; $("#jSort", el).value = sort;
+    $$("[data-ja]", el).forEach((c) => (c.onclick = () => nav({ a: area === c.dataset.ja ? "" : c.dataset.ja })));
+    $("#jSrc", el).onchange = (e) => nav({ s: e.target.value });
+    $("#jReg", el).onchange = (e) => nav({ r: e.target.value });
+    $("#jSort", el).onchange = (e) => nav({ o: e.target.value });
+    $("#jPast", el).onchange = (e) => nav({ p: e.target.checked ? "1" : "" });
+    let tq; $("#jQ", el).oninput = (e) => { clearTimeout(tq); tq = setTimeout(() => nav({ q: e.target.value.trim() }), 400); };
+    if (q.q) { const i = $("#jQ", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+  }
+  $$("#jView [data-v]", el).forEach((b) => (b.onclick = () => nav({ v: b.dataset.v })));
+  $$(".job", el).forEach((card) => {
+    const id = card.dataset.job, j = all.find((x) => x.id === id);
+    const rec = () => (JTRACK[id] = JTRACK[id] || {});
+    const snap = () => { if (j) rec().snap = { title: j.title, institution: j.institution, deadline: j.deadline, url: j.url }; };
+    $$("[data-js]", card).forEach((b) => (b.onclick = () => {
+      const t = rec(); t.status = t.status === b.dataset.js ? "" : b.dataset.js; t.updated = new Date().toISOString().slice(0, 10);
+      if (t.status === "applied" && !t.applied_on) t.applied_on = t.updated;
+      snap(); saveJobTrack(); renderJobs(q, el);
+    }));
+    const n = $("[data-jn]", card);
+    if (n) { let tn; n.oninput = () => { clearTimeout(tn); tn = setTimeout(() => { rec().note = n.value; rec().updated = new Date().toISOString().slice(0, 10); snap(); saveJobTrack(); }, 600); };
+      n.onfocus = () => (n.rows = Math.max(n.rows, 3)); }
+  });
 }
 
 /* ---------------------------------------------------------------- ADMIN */

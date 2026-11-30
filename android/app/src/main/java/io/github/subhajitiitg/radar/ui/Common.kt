@@ -139,11 +139,12 @@ fun KindPill(p: Paper) {
     val (fg, bg) = when (p.kind) {
         Kind.PUBLISHED -> Color(0xFF1D8A5A) to Color(0x1A1D8A5A)
         Kind.CROSS -> Color(0xFFA15C00) to Color(0x1AD98A06)
-        Kind.PREPRINT -> Muted to MaterialTheme.colorScheme.surfaceVariant
+        Kind.PREPRINT, Kind.REPLACED -> Muted to MaterialTheme.colorScheme.surfaceVariant
     }
     val label = when (p.kind) {
         Kind.CROSS -> "Cross-list · ${p.primary}"
         Kind.PUBLISHED -> if (p.journalRef.isNotEmpty()) p.journalRef else "Published"
+        Kind.REPLACED -> "Replacement · v${p.version.coerceAtLeast(2)} · ${p.primary}"
         else -> if (p.primary.isNotEmpty()) "Preprint · ${p.primary}" else "Preprint"
     }
     Pill(label.uppercase().takeIf { p.kind != Kind.PUBLISHED } ?: label, fg, bg, bold = true)
@@ -273,6 +274,7 @@ fun ScreenHeader(kicker: String, title: String, subtitle: String = "", actions: 
 fun kindLabel(p: Paper): String = when (p.kind) {
     Kind.PUBLISHED -> p.pub.ifEmpty { "Published" }
     Kind.CROSS -> "Cross-list · ${p.primary}"
+    Kind.REPLACED -> "Replacement · v${p.version.coerceAtLeast(2)} · ${p.primary}"
     Kind.PREPRINT -> if (p.primary.isNotEmpty()) "Preprint · ${p.primary}" else "Preprint"
 }
 

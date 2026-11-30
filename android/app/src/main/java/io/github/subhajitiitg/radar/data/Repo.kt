@@ -103,7 +103,7 @@ class Repo(private val ctx: Context) {
                     o.optBoolean("self"))
             }
         }
-        if (before != updated) { months.clear(); pubs.clear(); others.clear(); years.keys.filter { it >= latestDay.take(4) }.forEach { years.remove(it) } }
+        if (before != updated) { months.clear(); pubs.clear(); others.clear(); repl.clear(); years.keys.filter { it >= latestDay.take(4) }.forEach { years.remove(it) } }
         loaded = true
         return before.isNotEmpty() && before != updated
     }
@@ -141,6 +141,13 @@ class Repo(private val ctx: Context) {
     }
 
     private val others = ConcurrentHashMap<String, List<Paper>>()
+    private val repl = ConcurrentHashMap<String, List<Paper>>()
+
+    /** New versions of earlier papers (arXiv "Replacements"), by the month of the new version. */
+    suspend fun replaced(m: String): List<Paper> = repl[m] ?: run {
+        val t = text("${MAIN}replaced/$m.json", false) ?: return emptyList()
+        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { i -> arr.getJSONObject(i).let { o -> Paper.fromJson(o).copy(replaced = true, date = o.optString("updated")) } } }.also { repl[m] = it }
+    }
 
     /** Papers outside the research areas ("Full arXiv"): main repo from 2026-06, archive before. */
     suspend fun other(m: String): List<Paper> = others[m] ?: run {

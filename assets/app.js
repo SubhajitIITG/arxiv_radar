@@ -84,9 +84,11 @@ const aid = (p) => p.arxiv || (p.id && !p.id.startsWith("doi:") && !p.id.startsW
 const JNAME = { PRL: "Phys. Rev. Lett.", PRD: "Phys. Rev. D", JHEP: "JHEP", EPJC: "Eur. Phys. J. C", PLB: "Phys. Lett. B" };
 const jShort = (ref) => (/Phys\.?\s*Rev\.?\s*Lett/.test(ref) ? "PRL" : /Phys\.?\s*Rev\.?\s*D\b/.test(ref) ? "PRD" : /JHEP|High\s*Energy\s*Phys/.test(ref) ? "JHEP" : /Eur\.?\s*Phys\.?\s*J\.?\s*C/.test(ref) ? "EPJC" : /Phys\.?\s*Lett\.?\s*B/.test(ref) ? "PLB" : "");
 const HEP = new Set(["hep-ph", "hep-ex", "hep-lat"]);
-const kindOf = (p) => (p.pub ? "published" : !p.primary || HEP.has(p.primary) ? "preprint" : "cross");
-const KIND_LABEL = { preprint: "Preprint", cross: "Cross-list", published: "Published" };
-const KIND_PLURAL = { preprint: "preprints", cross: "cross-lists", published: "published papers" };
+const kindOf = (p) => (p.pub ? "published" : p.replaced ? "replaced" : !p.primary || HEP.has(p.primary) ? "preprint" : "cross");
+const KIND_LABEL = { preprint: "Preprint", cross: "Cross-list", published: "Published", replaced: "Replacement" };
+const KIND_PLURAL = { preprint: "preprints", cross: "cross-lists", published: "published papers", replaced: "replacements" };
+const REPL = {};
+const getReplaced = async (m) => (REPL[m] = REPL[m] || ((S.index.replaced || []).includes(m) ? getJSON(`data/replaced/${m}.json`).then((l) => l.map((x) => ({ ...x, replaced: true }))).catch(() => []) : Promise.resolve([])));
 const monthsBetween = (a, b) => { if (a > b) [a, b] = [b, a]; return S.months.filter((m) => m >= a && m <= b); };
 const getRange = async (a, b) => (await Promise.all(monthsBetween(a, b).map(getMonth))).flat();
 const paper = (id) => (id?.startsWith("pub:") ? S.pubById.get(id) : S.byId.get(id)) || LIB[id]?.p || S.idx.get(id);
@@ -176,7 +178,7 @@ function tagsHTML(p) {
   const main = p.topics[0];
   const jb = p.pub || jShort(p.journal || "");
   const kd = kindOf(p);
-  const parts = [`<span class="kind kind-${kd}" title="${kd === "cross" ? "Cross-listed from " + esc(p.primary) + " into hep-ph/ex/lat" : kd === "preprint" ? "New arXiv submission in " + esc(p.primary || "hep") : KIND_LABEL[kd]}">${KIND_LABEL[kd]}${kd !== "published" && p.primary ? ` · ${esc(p.primary)}` : ""}</span>`];
+  const parts = [`<span class="kind kind-${kd}" title="${kd === "cross" ? "Cross-listed from " + esc(p.primary) + " into hep-ph/ex/lat" : kd === "preprint" ? "New arXiv submission in " + esc(p.primary || "hep") : kd === "replaced" ? `New version (v${p.version || 2}) of a paper first submitted ${esc(p.date)}` : KIND_LABEL[kd]}">${KIND_LABEL[kd]}${kd === "replaced" ? ` · v${p.version || 2}` : ""}${kd !== "published" && p.primary ? ` · ${esc(p.primary)}` : ""}</span>`];
   if (jb) parts.push(`<span class="jbadge" title="${esc(p.jref || p.journal || JNAME[jb])}">${jb}</span>`);
   parts.push(`<span class="area" style="--c:${ac(main)}"><span class="dot" style="--c:${ac(main)}"></span>${esc(AREA_NAME[main] || main)}</span>`);
   if (p.pub && p.jref) parts[0] += ` <span class="jref nomath">${esc(p.jref.replace(/^\S+\s*/, ""))}</span>`;
@@ -575,7 +577,7 @@ async function renderToday(q, el) {
   const citing = (S.citing?.papers || []).filter((c) => !c.self && c.date >= addDays(day, -6) && c.date <= day);
   const pubAll = S.pubMonths.includes(day.slice(0, 7)) ? await getPub(day.slice(0, 7)) : [];
   const pubDay = pubAll.filter((x) => x.date === day).sort((a, b) => (b.match || 0) - (a.match || 0));
-  const kind = ["preprint", "cross", "published"].includes(q.k) ? q.k : "";
+  const kind = ["preprint", "cross", "published", "replaced"].includes(q.k) ? q.k : "";
   const everything = [...arx, ...pubDay];
   const dayK = { preprint: 0, cross: 0, published: 0 }; everything.forEach((p) => dayK[kindOf(p)]++);
   const papers = everything.filter((p) => !kind || kindOf(p) === kind);
@@ -583,20 +585,22 @@ async function renderToday(q, el) {
   const counts = {}; papers.forEach((p) => p.topics.forEach((t) => (counts[t] = (counts[t] || 0) + 1)));
   const tab = q.a || (everything.some(isMatch) ? "foryou" : "all");
   const otherN = S.stats[day.slice(0, 7)]?.other_days?.[day] || S.arch?.other_days?.[day] || 0;
-  const fullAll = tab === "full" ? [...everything, ...(await getOther(day.slice(0, 7))).filter((p) => p.date === day)] : [];
+  const fullAll = tab === "full" ? [...everything, ...(await getOther(day.slice(0, 7))).filter((p) => p.date === day), ...(await getReplaced(day.slice(0, 7))).filter((p) => p.updated === day)] : [];
   // kind counts follow the selected tab, so an empty combination shows 0 instead of looking broken
   const inTabOf = (p) => (tab === "foryou" ? isMatch(p) : tab === "all" || tab === "full" ? true : p.topics.includes(tab));
   const base = (tab === "full" ? fullAll : everything).filter(inTabOf);
-  const kcount = { preprint: 0, cross: 0, published: 0 }; base.forEach((p) => kcount[kindOf(p)]++);
+  const kcount = { preprint: 0, cross: 0, published: 0, replaced: 0 }; base.forEach((p) => kcount[kindOf(p)]++);
   const inTab = base.filter((p) => !kind || kindOf(p) === kind);
   const subc = {};
   if (tab === "full") inTab.forEach((p) => (subc[p.primary] = (subc[p.primary] || 0) + 1));
   else inTab.forEach((p) => (p.tags || []).forEach((t) => (subc[t] = (subc[t] || 0) + 1)));
   const sub = q.t && subc[q.t] ? q.t : "";
   // Full arXiv keeps arXiv's own listing order: new submissions, then cross-lists (then journal papers), each by arXiv number
-  const KR = { preprint: 0, cross: 1, published: 2 }, SEC = ["hep-ph", "hep-ex", "hep-lat"];
-  const secOf = (p) => (kindOf(p) === "published" ? 9 : SEC.includes(p.primary) ? SEC.indexOf(p.primary) : Math.max(0, SEC.findIndex((c) => (p.cats || []).includes(c))));
-  const arxivOrder = (a, b) => secOf(a) - secOf(b) || KR[kindOf(a)] - KR[kindOf(b)] || String(aid(a) || a.id).localeCompare(String(aid(b) || b.id), undefined, { numeric: true });
+  // sections as on arXiv: new submissions (hep-ph, hep-ex, hep-lat), cross-lists, replacements; journal papers last
+  const SEC = ["hep-ph", "hep-ex", "hep-lat"];
+  const SEC_NAME = ["New submissions · hep-ph", "New submissions · hep-ex", "New submissions · hep-lat", "Cross-lists", "Replacements"];
+  const secOf = (p) => { const k = kindOf(p); return k === "published" ? 9 : k === "replaced" ? 4 : k === "cross" ? 3 : Math.max(0, SEC.indexOf(p.primary)); };
+  const arxivOrder = (a, b) => secOf(a) - secOf(b) || String(aid(a) || a.id).localeCompare(String(aid(b) || b.id), undefined, { numeric: true });
   const list = inTab.filter((p) => !sub || (tab === "full" ? p.primary === sub : (p.tags || []).includes(sub)))
     .sort(tab === "full" ? arxivOrder : (a, b) => (tab === "all" ? prio(a) - prio(b) : 0) || (b.match || 0) - (a.match || 0) || (tab in (b.scores || {}) ? b.scores[tab] - a.scores[tab] : 0));
   // best paper per area: suggestions beyond the main interest
@@ -625,12 +629,12 @@ async function renderToday(q, el) {
     <div class="layout">
       <div>
         <div class="tabs-area" id="areaTabs">${tabBtn("foryou", "For you", fy.length)}${tabBtn("all", "All", papers.length)}${AREAS.map((k) => tabBtn(k, AREA_NAME[k], counts[k] || 0, true)).join("")}${tabBtn("full", "Full arXiv", papers.length + otherN)}</div>
-        <div class="kindbar" id="kindBar">${[["", "All", base.length], ["preprint", "Preprints", kcount.preprint], ["cross", "Cross-lists", kcount.cross], ["published", "Published", kcount.published]]
+        <div class="kindbar" id="kindBar">${[["", "All", base.length], ["preprint", "Preprints", kcount.preprint], ["cross", "Cross-lists", kcount.cross], ...(tab === "full" ? [["replaced", "Replacements", kcount.replaced]] : []), ["published", "Published", kcount.published]]
           .map(([k, l, n]) => `<button data-k="${k}" class="${kind === k ? "on" : ""}">${k ? `<span class="kind kind-${k}"></span>` : ""}${l}<span class="c">${n}</span></button>`).join("")}</div>
-        ${tab === "full" ? `<p class="feedhead">Every paper of the day in arXiv order: hep-ph, then hep-ex, then hep-lat; in each, new submissions then cross-lists, by arXiv number. Your suggestions stay in “For you”.</p>` : ""}
+        ${tab === "full" ? `<p class="feedhead">Every paper of the day in arXiv order: new submissions (hep-ph, hep-ex, hep-lat), then cross-lists, then replacements, each by arXiv number. Your suggestions stay in “For you”.</p>` : ""}
         ${Object.keys(subc).length > 1 ? `<div class="subchips">${Object.entries(subc).sort((a, b) => b[1] - a[1]).slice(0, 16).map(([t, n]) => `<span class="chip ${sub === t ? "on" : ""}" data-sub="${esc(t)}">${esc(t)} <span class="c">${n}</span></span>`).join("")}</div>` : ""}
         <div class="briefing" id="briefBox" hidden></div>
-        ${(tab === "full" ? (() => { let last = -1; return list.map((p) => { const sc = secOf(p); const h = sc !== last ? `<div class="daygroup">${sc === 9 ? "Published in journals" : SEC[sc]}</div>` : ""; last = sc; return h + paperHTML(p); }).join(""); })() : list.map((p) => paperHTML(p)).join("")) || `<div class="empty">${kind
+        ${(tab === "full" ? (() => { let last = -1; return list.map((p) => { const sc = secOf(p); const h = sc !== last ? `<div class="daygroup">${sc === 9 ? "Published in journals" : SEC_NAME[sc]}</div>` : ""; last = sc; return h + paperHTML(p); }).join(""); })() : list.map((p) => paperHTML(p)).join("")) || `<div class="empty">${kind
           ? `No ${KIND_PLURAL[kind]} ${tab === "foryou" ? "match your profile" : tab === "all" ? "" : "in " + esc(AREA_NAME[tab] || "Full arXiv")} on this day.${dayK[kind] ? ` <a href="#" data-goto="today?d=${day}&a=all&k=${kind}">Show all ${dayK[kind]} ${KIND_PLURAL[kind]} of the day</a>` : ""}`
           : tab === "foryou" ? "Nothing matched your profile today. Try another area." : "No papers here today."}</div>`}
       </div>

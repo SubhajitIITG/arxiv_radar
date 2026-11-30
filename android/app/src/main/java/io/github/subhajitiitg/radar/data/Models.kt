@@ -29,10 +29,13 @@ data class Paper(
     val lite: Boolean = false,
     val raw: String = "",
     val cats: List<String> = emptyList(),
+    val version: Int = 0,
+    val replaced: Boolean = false,   // a new version listed under arXiv "Replacements"
 ) {
     val kind: Kind
         get() = when {
             pub.isNotEmpty() -> Kind.PUBLISHED
+            replaced -> Kind.REPLACED
             primary.isEmpty() || primary in HEP -> Kind.PREPRINT
             else -> Kind.CROSS
         }
@@ -77,6 +80,7 @@ data class Paper(
                 pub = pub,
                 raw = o.toString(),
                 cats = o.optJSONArray("cats").strings(),
+                version = o.optInt("version", 0),
             )
         }
 
@@ -92,7 +96,7 @@ data class Paper(
     }
 }
 
-enum class Kind(val label: String) { PREPRINT("Preprint"), CROSS("Cross-list"), PUBLISHED("Published") }
+enum class Kind(val label: String) { PREPRINT("Preprint"), CROSS("Cross-list"), PUBLISHED("Published"), REPLACED("Replacement") }
 
 data class Citing(val title: String, val arxiv: String, val inspire: Long, val authors: List<String>, val date: String, val refers: List<String>, val self: Boolean) {
     val url: String get() = if (arxiv.isNotEmpty()) "https://arxiv.org/abs/$arxiv" else "https://inspirehep.net/literature/$inspire"
@@ -152,16 +156,18 @@ class People(val updated: String, val since: String, val minPapers: Int, val lis
 }
 
 
-/** Category section in the Full arXiv listing: hep-ph, then hep-ex, then hep-lat (journal papers last). */
+/** Sections as on arXiv: new submissions in hep-ph, hep-ex, hep-lat, then cross-lists, then replacements (journal papers last). */
 private val SECTION = listOf("hep-ph", "hep-ex", "hep-lat")
-fun Paper.section(): Int = when {
-    kind == Kind.PUBLISHED -> 9
-    primary in SECTION -> SECTION.indexOf(primary)
-    else -> SECTION.indexOfFirst { it in cats }.let { if (it < 0) 0 else it }
+val SECTION_NAME = listOf("New submissions · hep-ph", "New submissions · hep-ex", "New submissions · hep-lat", "Cross-lists", "Replacements")
+fun Paper.section(): Int = when (kind) {
+    Kind.PUBLISHED -> 9
+    Kind.REPLACED -> 4
+    Kind.CROSS -> 3
+    Kind.PREPRINT -> SECTION.indexOf(primary).coerceAtLeast(0)
 }
 
-/** arXiv listing order: hep-ph, hep-ex, hep-lat; in each, new submissions then cross-lists, by arXiv number. */
-val ARXIV_ORDER: Comparator<Paper> = compareBy<Paper>({ it.section() }, { it.kind.ordinal })
+/** arXiv listing order: by section, then by arXiv number. */
+val ARXIV_ORDER: Comparator<Paper> = compareBy<Paper> { it.section() }
     .thenComparator { a, b -> arxivIdCompare(a.arxiv.ifEmpty { a.key }, b.arxiv.ifEmpty { b.key }) }
 
 fun arxivIdCompare(a: String, b: String): Int {

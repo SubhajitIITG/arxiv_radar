@@ -123,6 +123,62 @@ def fetch(start, end):
     return list(papers.values())
 
 
+# ------------------------------------------------------------- replacements
+REPLACED = DATA / "replaced"   # revised versions (arXiv "Replacements"), by the day of the new version
+REPLACED_KEEP_MONTHS = 6
+
+
+def fetch_replaced(start, end):
+    """Papers in hep-ph/ex/lat with a new version between start and end (first submitted earlier)."""
+    q = "(" + " OR ".join(f"cat:{c}" for c in ARCHIVES) + ")" + \
+        f" AND lastUpdatedDate:[{start:%Y%m%d}0000 TO {end:%Y%m%d}2359]"
+    out, offset = [], 0
+    while True:
+        params = urllib.parse.urlencode({"search_query": q, "start": offset, "max_results": 400,
+                                         "sortBy": "lastUpdatedDate", "sortOrder": "ascending"})
+        root = ET.fromstring(http_get(f"{ARXIV_API}?{params}"))
+        total = int(root.find("os:totalResults", NS).text)
+        entries = root.findall("a:entry", NS)
+        for e in entries:
+            p = parse_entry(e)
+            v = re.search(r"v(\d+)$", e.find("a:id", NS).text)
+            if p["updated"] > p["date"] and v and int(v.group(1)) > 1:
+                p["version"] = int(v.group(1))
+                out.append(p)
+        offset += len(entries)
+        log(f"  replacements {start}..{end}: {offset}/{total}")
+        if not entries or offset >= total:
+            break
+        time.sleep(3.5)
+    return out
+
+
+def update_replaced(start, end):
+    """Store replacements by month of the new version (lite records: no abstract), keeping the last few months."""
+    try:
+        new = fetch_replaced(start, end)
+    except Exception as e:  # noqa: BLE001 - never let this break the daily run
+        log(f"  ! replacements failed: {e}")
+        return
+    REPLACED.mkdir(parents=True, exist_ok=True)
+    by_m = collections.defaultdict(list)
+    for p in new:
+        p, _ = enrich(p)
+        for k in ("abstract", "scores", "why", "watch", "comment"):
+            p.pop(k, None)
+        by_m[p["updated"][:7]].append(p)
+    for m, lst in by_m.items():
+        f = REPLACED / f"{m}.json"
+        old = {(x["id"], x["updated"]): x for x in (json.loads(f.read_text()) if f.exists() else [])}
+        for x in lst:
+            old[(x["id"], x["updated"])] = x
+        f.write_text(json.dumps(sorted(old.values(), key=lambda x: (x["updated"], x["id"])), ensure_ascii=False, separators=(",", ":")))
+    files = sorted(REPLACED.glob("*.json"))
+    for f in files[:-REPLACED_KEEP_MONTHS]:
+        f.unlink()
+    log(f"  {len(new)} replacements stored")
+
+
 # ------------------------------------------------------------- storage
 OTHER = DATA / "other"   # papers outside the research areas ("Full arXiv" view)
 
@@ -440,6 +496,7 @@ def write_index(months, stats):
         "published": published_index(),
         "years": write_year_index(),
         "other_years": write_other_index(),
+        "replaced": sorted(f.stem for f in REPLACED.glob("*.json")) if REPLACED.exists() else [],
         "subtopics": [{"label": lab, "cat": cat, "short": SHORT.get(lab, lab)} for lab, cat, _ in SUBTOPICS],
         "profile": {"clusters": [lab for lab, _, _ in PROFILE], "threshold": MATCH_THRESHOLD,
                     "watch": my_profile.WATCH_AUTHORS},
@@ -507,6 +564,7 @@ def main():
         new = fetch(start, end)
         log(f"  {len(new)} papers fetched")
         merge(new)
+        update_replaced(start, end)
 
     if not a.no_published and (not a.no_fetch or a.pub_start):
         pe = a.pub_end or a.end or dt.datetime.now(dt.timezone.utc).date()

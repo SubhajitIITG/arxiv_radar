@@ -69,6 +69,7 @@ import io.github.subhajitiitg.radar.data.JOURNALS
 import io.github.subhajitiitg.radar.data.Kind
 import io.github.subhajitiitg.radar.data.Paper
 import io.github.subhajitiitg.radar.data.Status
+import io.github.subhajitiitg.radar.data.section
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -94,14 +95,21 @@ private fun since(daysBack: Long, latest: String): String =
 
 @Composable
 private fun PaperList(app: AppState, nav: NavHostController, papers: List<Paper>, loading: Boolean, empty: String,
-                      header: @Composable () -> Unit = {}) {
+                      sections: Boolean = false, header: @Composable () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     PullToRefreshBox(isRefreshing = app.refreshing, onRefresh = { scope.launch { app.refresh(fresh = true) } }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
             item { header() }
             if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
             else if (papers.isEmpty()) item { Empty(empty) }
-            items(papers.distinctBy { it.key }, key = { it.key }) { p ->
+            val list = papers.distinctBy { it.key }
+            items(list.size, key = { list[it].key }) { i ->
+                val p = list[i]
+                if (sections) {
+                    val sc = p.section()
+                    if (i == 0 || list[i - 1].section() != sc)
+                        SectionTitle(if (sc == 9) "Published in journals" else io.github.subhajitiitg.radar.data.SECTION_NAME[sc])
+                }
                 if (p.lite) BriefRow(p) { nav.openPaper(app, it) } else PaperCard(p, app) { nav.openPaper(app, it) }
             }
         }
@@ -130,7 +138,8 @@ fun TodayScreen(app: AppState, nav: NavHostController) {
     }
     // the rest of hep-ph/ex/lat ("Full arXiv") is loaded only when that tab is opened
     LaunchedEffect(day, tab, app.tick) {
-        if (tab == "full" && day.isNotEmpty() && others.isEmpty()) others = app.repo.other(day.take(7)).filter { it.date == day }
+        if (tab == "full" && day.isNotEmpty() && others.isEmpty())
+            others = app.repo.other(day.take(7)).filter { it.date == day } + app.repo.replaced(day.take(7)).filter { it.date == day }
     }
     val th = app.repo.threshold
     val inTab = when (tab) { "foryou" -> all.filter { it.isMatch(th) }; "all" -> all; "full" -> all + others; else -> all.filter { tab in it.topics } }
@@ -156,11 +165,12 @@ fun TodayScreen(app: AppState, nav: NavHostController) {
         PillRow(tabs, tab, dots = AREAS.associateWith { areaColor(it) }) { tab = it }
         Spacer(Modifier.height(10.dp))
         Segmented(listOf(Triple("", "All", inTab.size), Triple("PREPRINT", "Preprint", kc[Kind.PREPRINT] ?: 0),
-            Triple("CROSS", "Cross-list", kc[Kind.CROSS] ?: 0), Triple("PUBLISHED", "Published", kc[Kind.PUBLISHED] ?: 0)), kind) { kind = it }
+            Triple("CROSS", "Cross-list", kc[Kind.CROSS] ?: 0)) + (if (tab == "full") listOf(Triple("REPLACED", "Replaced", kc[Kind.REPLACED] ?: 0)) else emptyList()) +
+            Triple("PUBLISHED", "Published", kc[Kind.PUBLISHED] ?: 0), kind) { kind = it }
         Spacer(Modifier.height(6.dp))
-        if (tab == "full") Text("arXiv order: hep-ph, then hep-ex, then hep-lat; in each, new submissions then cross-lists, by arXiv number.",
+        if (tab == "full") Text("arXiv order: new submissions (hep-ph, hep-ex, hep-lat), then cross-lists, then replacements, by arXiv number.",
             Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = Muted, fontSize = 12.5.sp)
-        PaperList(app, nav, shown, loading,
+        PaperList(app, nav, shown, loading, sections = tab == "full",
             empty = if (tab == "foryou" && kind.isEmpty()) "Nothing matched your profile on this day. Try All." else "No papers here on this day.")
     }
 }

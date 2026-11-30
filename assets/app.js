@@ -958,6 +958,54 @@ async function renderPeople(q, el) {
 }
 
 /* ---------------------------------------------------------------- ADMIN */
+async function renderMe(box) { // owner profile (private/me.json) + live publications and citations from INSPIRE
+  let me;
+  try { me = await privGet("me.json"); } catch { box.innerHTML = `<div class="empty">Add private/me.json to show your profile here.</div>`; return; }
+  const initials = me.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2);
+  const link = (l) => `<a class="mechip" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`;
+  box.innerHTML = `<section class="me">
+      <div class="me-hero">
+        <div class="me-avatar">${esc(initials)}</div>
+        <div class="me-id"><div class="kicker">${esc(me.position)} · ${esc(me.since || "")}</div>
+          <h1 class="me-name">${esc(me.name)}</h1>
+          <div class="me-aff">${esc(me.affiliation)}${me.supervisor ? ` · with <a href="${esc(me.supervisor.inspire)}" target="_blank" rel="noopener">${esc(me.supervisor.name)}</a>` : ""}</div></div>
+      </div>
+      <p class="me-bio">${esc(me.bio)} ${esc(me.interest)}</p>
+      <div class="me-topics">${(me.topics || []).map((t) => `<span class="chip">${esc(t)}</span>`).join("")}</div>
+      <div class="me-links">${(me.links || []).map(link).join("")}${(me.emails || []).map((e) => `<a class="mechip" href="mailto:${esc(e)}">${esc(e)}</a>`).join("")}</div>
+      <div class="me-stats" id="meStats">${["Papers", "Citations", "h-index", "Talks"].map((l) => `<div class="me-stat"><b>…</b><span>${l}</span></div>`).join("")}</div>
+      <div class="me-cols">
+        <div><div class="sec"><h2>Publications</h2><span class="n">live from INSPIRE</span></div><ol class="me-pubs" id="mePubs"><li class="muted">Loading…</li></ol></div>
+        <div>
+          <div class="sec"><h2>Talks & posters</h2></div>
+          <ul class="me-list">${(me.talks || []).map((t) => `<li><span class="me-k">${esc(t.kind)}</span><b>${esc(t.title)}</b><span class="muted small">${esc(t.event)} · ${esc(t.when)}</span></li>`).join("")}</ul>
+          <div class="sec"><h2>Education</h2></div>
+          <ul class="me-list">${(me.education || []).map((e) => `<li><b>${esc(e.what)}</b> · ${esc(e.where)}<span class="muted small">${esc(e.when)}</span></li>`).join("")}</ul>
+          <div class="sec"><h2>Schools & workshops</h2></div>
+          <ul class="me-list">${(me.schools || []).map((e) => `<li>${esc(e.event)}<span class="muted small">${esc(e.when)}</span></li>`).join("")}</ul>
+          <div class="sec"><h2>Group</h2></div>
+          <p class="small">${esc((me.group || []).join(" · "))}</p>
+          <p class="muted small">${esc(me.open_to || "")}</p>
+        </div>
+      </div></section>`;
+  try {
+    const q = encodeURIComponent("a " + me.inspire_bai);
+    const d = await fetch(`https://inspirehep.net/api/literature?q=${q}&sort=mostrecent&size=100&fields=titles,arxiv_eprints,publication_info,citation_count,authors.full_name,earliest_date`).then((r) => r.json());
+    const ps = d.hits.hits.map((h) => h.metadata);
+    const cites = ps.map((m) => m.citation_count || 0).sort((a, b) => b - a);
+    const h = cites.filter((c, i) => c >= i + 1).length;
+    $("#meStats", box).innerHTML = [[ps.length, "Papers"], [cites.reduce((a, b) => a + b, 0), "Citations"], [h, "h-index"], [(me.talks || []).length, "Talks"]]
+      .map(([v, l]) => `<div class="me-stat"><b>${v}</b><span>${l}</span></div>`).join("");
+    $("#mePubs", box).innerHTML = ps.map((m) => {
+      const ax = (m.arxiv_eprints || [])[0]?.value, pi = (m.publication_info || [])[0] || {};
+      const jr = pi.journal_title ? `${pi.journal_title} ${pi.journal_volume || ""} (${pi.year || ""})` : "Preprint";
+      const au = (m.authors || []).map((a) => a.full_name.split(",").reverse().join(" ").trim()).join(", ");
+      return `<li><a class="me-pt" href="${ax ? "https://arxiv.org/abs/" + ax : "#"}" target="_blank" rel="noopener">${esc(m.titles[0].title)}</a>
+        <span class="muted small">${esc(au)}</span><span class="small">${esc(jr)}${ax ? ` · arXiv:${ax}` : ""} · <b>${m.citation_count || 0}</b> citations</span></li>`;
+    }).join("");
+    typeset($("#mePubs", box));
+  } catch { $("#mePubs", box).innerHTML = `<li class="muted">INSPIRE could not be reached.</li>`; }
+}
 function csToRx(p) { // same as classify._cs: {...} marks a case-sensitive part
   let out = "", depth = 0;
   for (let i = 0; i < p.length; i++) {
@@ -984,7 +1032,8 @@ async function renderAdmin(q, el) {
     if ($("#adSync", el)) $("#adSync", el).onclick = () => go(syncTok);
     return;
   }
-  el.innerHTML = head + `<p class="lede">Logged in as <b>${esc(ADMIN.login)}</b> on this device. <button class="link" id="adOut">Log out</button></p>
+  el.innerHTML = `<div id="adMe"><div class="loading">Loading your profile…</div></div>
+    <p class="muted small" style="margin-top:1.4rem">Logged in as <b>${esc(ADMIN.login)}</b> on this device · <button class="link" id="adOut">Log out</button></p>
     <div class="sec"><h2>Updates</h2></div><div id="adRuns" class="muted small">Loading…</div>
     <div class="toolbar"><a class="btn" href="https://github.com/SubhajitIITG/arxiv_radar/actions/workflows/update.yml" target="_blank" rel="noopener">Run an update on GitHub ↗</a>
       <span class="muted small">There you can also tick Reclassify (after editing your profile), Cite all or People.</span></div>
@@ -993,6 +1042,7 @@ async function renderAdmin(q, el) {
     <p class="muted small">One regular expression per line ({…} = case-sensitive part). New papers use it at the next update; tick “Reclassify” when running an update to re-score stored papers.</p>
     <div id="adProf">Loading…</div>`;
   $("#adOut", el).onclick = () => adminLogout();
+  renderMe($("#adMe", el));
   const n = (x) => x.toLocaleString();
   $("#adData", el).innerHTML = `Papers in your areas: ${n(Object.values(S.stats).reduce((t, v) => t + (v.total || 0), 0))} (${S.months[0]} – ${S.months.at(-1)}) · journal months: ${S.pubMonths.length} (${S.pubMonths[0] || "—"} – ${S.pubMonths.at(-1) || "—"}) · data updated ${esc(ago(S.index.updated))}`;
   fetch("https://api.github.com/repos/SubhajitIITG/arxiv_radar/actions/workflows/update.yml/runs?per_page=6").then((r) => r.json()).then((d) => {

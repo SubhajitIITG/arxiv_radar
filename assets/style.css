@@ -409,3 +409,27 @@ button.link:hover { background: var(--accent-soft); }
 html:not(.is-admin) [data-admin], html:not(.is-admin) .act[data-act="save"], html:not(.is-admin) .act[data-act="note"], html:not(.is-admin) .note-view { display: none !important; }
 .adgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: .7rem; margin: .6rem 0; }
 .adgrid textarea { width: 100%; font: .78rem/1.45 var(--mono); }
+
+/* owner profile (Admin) */
+.me { border: 1px solid var(--rule); background: var(--surface); border-radius: 16px; padding: 1.4rem 1.5rem; }
+.me-hero { display: flex; gap: 1.1rem; align-items: center; }
+.me-avatar { flex: none; width: 4.4rem; height: 4.4rem; border-radius: 50%; display: grid; place-items: center; font: 600 1.5rem var(--serif); color: #fff; background: linear-gradient(135deg, var(--accent), var(--a-eft)); }
+.me-name { font: 600 1.9rem/1.15 var(--serif); margin: .15rem 0 .2rem; letter-spacing: -.01em; }
+.me-aff { color: var(--ink-2); font-size: .95rem; }
+.me-bio { margin: 1rem 0 .6rem; color: var(--ink-2); max-width: 52rem; }
+.me-topics, .me-links { display: flex; flex-wrap: wrap; gap: .35rem; margin: .4rem 0; }
+.mechip { font-size: .82rem; padding: .25rem .6rem; border-radius: 99px; border: 1px solid var(--rule); color: var(--ink-2); text-decoration: none; background: var(--paper); }
+.mechip:hover { border-color: var(--accent); color: var(--accent); }
+.me-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; margin: 1rem 0 .4rem; }
+.me-stat { border: 1px solid var(--rule); border-radius: 12px; padding: .7rem .9rem; background: var(--paper); }
+.me-stat b { display: block; font: 600 1.5rem var(--serif); }
+.me-stat span { font-size: .75rem; color: var(--ink-3); text-transform: uppercase; letter-spacing: .06em; }
+.me-cols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1.6rem; }
+.me-pubs { margin: 0; padding-left: 1.2rem; }
+.me-pubs li { margin: 0 0 .9rem; display: grid; gap: .1rem; }
+.me-pt { font: 500 1rem/1.35 var(--serif); color: var(--ink); text-decoration: none; }
+.me-pt:hover { color: var(--accent); }
+.me-list { list-style: none; margin: 0 0 .6rem; padding: 0; }
+.me-list li { display: grid; gap: .1rem; padding: .45rem 0; border-bottom: 1px solid var(--rule); font-size: .9rem; }
+.me-k { font: 600 .68rem var(--sans); letter-spacing: .07em; text-transform: uppercase; color: var(--accent); }
+@media (max-width: 760px) { .me-cols { grid-template-columns: 1fr; } .me-stats { grid-template-columns: repeat(2, 1fr); } .me { padding: 1rem; } }

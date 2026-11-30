@@ -75,7 +75,8 @@ function getOther(m) {
   return S.cache[k];
 }
 function getPub(m) {
-  if (!S.pubCache[m]) S.pubCache[m] = getJSON(`data/published/${m}.json`).then((ps) => {
+  const src = !S.mainPub?.has(m) && S.archPub?.has(m) ? `${ARCH}published/${m}.json` : `data/published/${m}.json`;
+  if (!S.pubCache[m]) S.pubCache[m] = getJSON(src).then((ps) => {
     ps.forEach((p) => { p.key = "pub:" + (p.doi || p.id); S.pubById.set(p.key, p); }); return ps;
   }).catch(() => []);
   return S.pubCache[m];
@@ -1149,7 +1150,8 @@ async function syncNow(quiet = false) {
       S.index = idx; Object.assign(S.stats, st);
       S.months = [...new Set([...S.months, ...idx.months.map((m) => m.month)])].sort();
       S.days = S.months.flatMap((m) => Object.keys(S.stats[m]?.days || {})).sort();
-      S.pubMonths = (idx.published || []).map((x) => x.month).sort();
+      S.mainPub = new Set((idx.published || []).map((x) => x.month));
+      S.pubMonths = [...new Set([...S.mainPub, ...(S.archPub || [])])].sort();
       toast("New papers loaded");
       const y = window.scrollY; route(); if (quiet) setTimeout(() => window.scrollTo(0, y), 300);
       return;
@@ -1348,12 +1350,14 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     S.archYears = new Set(ai.years || []);
     S.archOtherYears = new Set(ai.other_years || []);
     S.archOther = new Set(ai.other_months || []);
+    S.archPub = new Set((ai.published || []).map((x) => x.month));
     for (const m of S.archMonths) if (!S.stats[m] && as[m]) S.stats[m] = as[m];
     S.months = [...new Set([...S.months, ...S.archMonths])].sort();
   } catch { /* archive not reachable */ }
   S.days = S.months.flatMap((m) => Object.keys(S.stats[m]?.days || {})).sort();
   S.profile = S.index.profile || null;
-  S.pubMonths = (S.index.published || []).map((x) => x.month).sort();
+  S.mainPub = new Set((S.index.published || []).map((x) => x.month));
+  S.pubMonths = [...new Set([...S.mainPub, ...(S.archPub || [])])].sort();
   S.shortOf = Object.fromEntries((S.index.subtopics || []).map((s) => [s.label, s.short || s.label]));
   getJSON("data/citing.json").then((c) => { S.citing = c; if (["today", "foryou"].includes(parseHash().tab)) route(); }).catch(() => {});
   if (!window.renderMathInElement) await new Promise((r) => { window.addEventListener("load", r, { once: true }); setTimeout(r, 1500); });

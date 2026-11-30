@@ -180,7 +180,7 @@ def arxiv_replacements(start, end, fetch_xml, log):
     return out
 
 
-def build(start, end, http_get, fetch_xml, arxiv_lookup, data_dir, log):
+def build(start, end, http_get, fetch_xml, arxiv_lookup, data_dir, log, titles=True, replacements=True):
     """Fetch, merge, classify and store published papers between start and end (ISO dates)."""
     items = {}
     for j in JOURNALS:
@@ -189,8 +189,9 @@ def build(start, end, http_get, fetch_xml, arxiv_lookup, data_dir, log):
         time.sleep(1)
     need = [d for d, it in items.items()]
     info = inspire_by_doi(need, http_get, log)
-    missing = [it for d, it in items.items() if d not in info]
-    info.update(inspire_by_title(missing, http_get, log))
+    if titles:  # only needed for brand-new articles; old DOIs are already linked on INSPIRE
+        missing = [it for d, it in items.items() if d not in info]
+        info.update(inspire_by_title(missing, http_get, log))
     for d, it in items.items():
         x = info.get(d)
         if x:
@@ -202,7 +203,7 @@ def build(start, end, http_get, fetch_xml, arxiv_lookup, data_dir, log):
             if not it["abstract"]:
                 it["abstract"] = x["abstract"]
     try:
-        for r in arxiv_replacements(start, end, fetch_xml, log):
+        for r in (arxiv_replacements(start, end, fetch_xml, log) if replacements else []):
             key = r["doi"] or ("arxiv:" + r["arxiv"])
             if key in items:
                 items[key]["sources"] = sorted(set(items[key]["sources"] + ["arXiv"]))

@@ -39,6 +39,8 @@ class Repo(private val ctx: Context) {
     var mainYears: Set<String> = emptySet(); private set
     var archYears: Set<String> = emptySet(); private set
     var pubMonths: List<String> = emptyList(); private set
+    private var mainPub: Set<String> = emptySet()
+    private var archPub: Set<String> = emptySet()
     var days: List<String> = emptyList(); private set
     var subtopicShort: Map<String, String> = emptyMap(); private set
     var subtopicCat: Map<String, String> = emptyMap(); private set
@@ -75,7 +77,7 @@ class Repo(private val ctx: Context) {
         profileThemes = idx.optJSONObject("profile")?.optJSONArray("clusters")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
         mainMonths = idx.optJSONArray("months")?.let { a -> List(a.length()) { a.getJSONObject(it).optString("month") } }?.sorted() ?: emptyList()
         mainYears = idx.optJSONArray("years")?.let { a -> List(a.length()) { a.optString(it) }.toSet() } ?: emptySet()
-        pubMonths = idx.optJSONArray("published")?.let { a -> List(a.length()) { a.getJSONObject(it).optString("month") } }?.sorted() ?: emptyList()
+        mainPub = idx.optJSONArray("published")?.let { a -> List(a.length()) { a.getJSONObject(it).optString("month") } }?.toSet() ?: emptySet()
         idx.optJSONArray("subtopics")?.let { a ->
             val sh = HashMap<String, String>(); val ct = HashMap<String, String>()
             for (i in 0 until a.length()) a.getJSONObject(i).let { sh[it.optString("label")] = it.optString("short"); ct[it.optString("short")] = it.optString("cat") }
@@ -92,7 +94,9 @@ class Repo(private val ctx: Context) {
             val o = JSONObject(a)
             archMonths = o.optJSONArray("months")?.let { arr -> List(arr.length()) { arr.getJSONObject(it).optString("month") } }?.toSet() ?: emptySet()
             archYears = o.optJSONArray("years")?.let { arr -> List(arr.length()) { arr.optString(it) }.toSet() } ?: emptySet()
+            archPub = o.optJSONArray("published")?.let { arr -> List(arr.length()) { arr.getJSONObject(it).optString("month") } }?.toSet() ?: emptySet()
         }
+        pubMonths = (mainPub + archPub).sorted()
         text(MAIN + "citing.json", fresh)?.let { c ->
             val arr = JSONObject(c).optJSONArray("papers") ?: JSONArray()
             citing = List(arr.length()) { i ->
@@ -116,7 +120,7 @@ class Repo(private val ctx: Context) {
 
     suspend fun published(m: String): List<Paper> = pubs[m] ?: run {
         if (m !in pubMonths) return emptyList()
-        val t = text("${MAIN}published/$m.json", false) ?: return emptyList()
+        val t = text(if (m !in mainPub && m in archPub) "${ARCH}published/$m.json" else "${MAIN}published/$m.json", false) ?: return emptyList()
         withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { Paper.fromJson(arr.getJSONObject(it)) } }.also { pubs[m] = it }
     }
 

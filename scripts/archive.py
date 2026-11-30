@@ -79,6 +79,7 @@ def finalize():
         "other_years": oyears,
         "other_months": sorted(f.stem for f in U.OTHER.glob("*.json")),
         "other_days": odays,
+        "published": [{"month": f.stem, "total": len(json.loads(f.read_text()))} for f in sorted((U.DATA / "published").glob("*.json"))],
     }
     (U.DATA / "index.json").write_text(json.dumps(idx, ensure_ascii=False, separators=(",", ":")))
     U.log(f"archive: {len(months)} months in areas, {len(idx['other_months'])} months of other papers")

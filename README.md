@@ -18,7 +18,7 @@ A static website (GitHub Pages) that downloads every new **hep-ph**, **hep-ex** 
 * **Today:** a front page for each day. Your top match is the lead story, followed by more papers for you, new papers citing your group's work, and the rest of the day by area, collapsed to titles.
 * **Short research tags** such as `b→cτν`, `SMEFT`, `0νββ`, `EDM`, `LCSR`, `lattice` and `exp`, plus **Aim / Result** lines taken from the abstract.
 * **Today:** a dashboard for each day with tabs for For you, All, Flavor, EFT, Neutrino, Dark matter, Baryogenesis and **Full arXiv** (every hep-ph/ex/lat paper of the day). Each area has sub-topic filters such as `SMEFT`, `matching/RGE`, `LHCb/Belle` or `0νββ`. A side panel shows the best paper from each area, new citations of your work and just-published papers.
-* **Published:** new papers in your areas from **PRL, PRD, JHEP, EPJC and PLB**. These are checked daily against what each journal published (via Crossref, linked to arXiv/INSPIRE) and against arXiv papers that gained one of these journal references.
+* **Published:** new papers in your areas from **PRL, PRD, JHEP, EPJC, PLB and Nucl. Phys. B**. These are checked daily against what each journal published (via Crossref, linked to arXiv/INSPIRE) and against arXiv papers that gained one of these journal references.
 * **For you:** papers ranked against your research themes (`scripts/my_profile.py`), papers citing your work (INSPIRE), and papers by people you follow.
 * **Library:** save papers, mark them To read / Reading / Done, write notes on any paper, export BibTeX, and back up or restore everything as a JSON file.
 * **AI assistant (Claude):**

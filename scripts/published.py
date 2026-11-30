@@ -22,12 +22,13 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from classify import MATCH_THRESHOLD, classify, profile_match, short_tags, summarize  # noqa: E402
 
-JOURNALS = {  # short name -> (Crossref ISSN, journal-ref regex)
+JOURNALS = {  # short name -> (Crossref ISSN(s), journal-ref regex)
     "PRL": ("0031-9007", r"Phys\.?\s*Rev\.?\s*Lett"),
-    "PRD": ("2470-0010", r"Phys\.?\s*Rev\.?\s*D\b"),
+    "PRD": (("2470-0010", "1550-2368", "1550-7998"), r"Phys\.?\s*Rev\.?\s*D\b"),  # ISSN changed in 2016
     "JHEP": ("1029-8479", r"\bJHEP\b|J\.?\s*High\s*Energy\s*Phys"),
-    "EPJC": ("1434-6052", r"Eur\.?\s*Phys\.?\s*J\.?\s*C\b"),
+    "EPJC": (("1434-6052", "1434-6044"), r"Eur\.?\s*Phys\.?\s*J\.?\s*C\b"),
     "PLB": ("0370-2693", r"Phys\.?\s*Lett\.?\s*B\b"),
+    "NPB": ("0550-3213", r"Nucl\.?\s*Phys\.?\s*B\b"),
 }
 CROSSREF = "https://api.crossref.org/journals/{issn}/works"
 INSPIRE = "https://inspirehep.net/api/literature"
@@ -44,7 +45,18 @@ def _jats_abstract(a):
 
 
 def crossref(journal, start, end, http_get, log):
-    issn = JOURNALS[journal][0]
+    issns = JOURNALS[journal][0]
+    out, seen = [], set()
+    for issn in ([issns] if isinstance(issns, str) else issns):
+        for it in _crossref_issn(journal, issn, start, end, http_get, log):
+            if it["doi"] not in seen:
+                seen.add(it["doi"])
+                out.append(it)
+    log(f"  Crossref {journal}: {len(out)} articles {start}..{end}")
+    return out
+
+
+def _crossref_issn(journal, issn, start, end, http_get, log):
     out, cursor = [], "*"
     while True:
         q = urllib.parse.urlencode({
@@ -74,7 +86,6 @@ def crossref(journal, start, end, http_get, log):
         if len(items) < 500 or not cursor:
             break
         time.sleep(1)
-    log(f"  Crossref {journal}: {len(out)} articles {start}..{end}")
     return out
 
 
@@ -180,10 +191,10 @@ def arxiv_replacements(start, end, fetch_xml, log):
     return out
 
 
-def build(start, end, http_get, fetch_xml, arxiv_lookup, data_dir, log, titles=True, replacements=True):
+def build(start, end, http_get, fetch_xml, arxiv_lookup, data_dir, log, titles=True, replacements=True, journals=None):
     """Fetch, merge, classify and store published papers between start and end (ISO dates)."""
     items = {}
-    for j in JOURNALS:
+    for j in (journals or JOURNALS):
         for it in crossref(j, start, end, http_get, log):
             items[it["doi"]] = {**it, "sources": ["journal"]}
         time.sleep(1)

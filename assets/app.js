@@ -82,8 +82,8 @@ function getPub(m) {
   return S.pubCache[m];
 }
 const aid = (p) => p.arxiv || (p.id && !p.id.startsWith("doi:") && !p.id.startsWith("pub:") ? p.id : "");
-const JNAME = { PRL: "Phys. Rev. Lett.", PRD: "Phys. Rev. D", JHEP: "JHEP", EPJC: "Eur. Phys. J. C", PLB: "Phys. Lett. B" };
-const jShort = (ref) => (/Phys\.?\s*Rev\.?\s*Lett/.test(ref) ? "PRL" : /Phys\.?\s*Rev\.?\s*D\b/.test(ref) ? "PRD" : /JHEP|High\s*Energy\s*Phys/.test(ref) ? "JHEP" : /Eur\.?\s*Phys\.?\s*J\.?\s*C/.test(ref) ? "EPJC" : /Phys\.?\s*Lett\.?\s*B/.test(ref) ? "PLB" : "");
+const JNAME = { PRL: "Phys. Rev. Lett.", PRD: "Phys. Rev. D", JHEP: "JHEP", EPJC: "Eur. Phys. J. C", PLB: "Phys. Lett. B", NPB: "Nucl. Phys. B" };
+const jShort = (ref) => (/Phys\.?\s*Rev\.?\s*Lett/.test(ref) ? "PRL" : /Phys\.?\s*Rev\.?\s*D\b/.test(ref) ? "PRD" : /JHEP|High\s*Energy\s*Phys/.test(ref) ? "JHEP" : /Eur\.?\s*Phys\.?\s*J\.?\s*C/.test(ref) ? "EPJC" : /Phys\.?\s*Lett\.?\s*B/.test(ref) ? "PLB" : /Nucl\.?\s*Phys\.?\s*B/.test(ref) ? "NPB" : "");
 const HEP = new Set(["hep-ph", "hep-ex", "hep-lat"]);
 const kindOf = (p) => (p.pub ? "published" : p.replaced ? "replaced" : !p.primary || HEP.has(p.primary) ? "preprint" : "cross");
 const KIND_LABEL = { preprint: "Preprint", cross: "Cross-list", published: "Published", replaced: "Replacement" };
@@ -886,7 +886,7 @@ async function renderPeople(q, el) {
 
 /* ---------------------------------------------------------------- PUBLISHED */
 async function renderPublished(q, el) {
-  const J = ["PRL", "PRD", "JHEP", "EPJC", "PLB"];
+  const J = ["PRL", "PRD", "JHEP", "EPJC", "PLB", "NPB"];
   const j = J.includes(q.j) ? q.j : "";
   const mine = q.mine === "1";
   if (!S.pubMonths.length) { el.innerHTML = `<header class="head"><h1 class="h-page">Published</h1></header><div class="empty">No journal data yet. It arrives with the next daily update.</div>`; return; }
@@ -913,7 +913,7 @@ async function renderPublished(q, el) {
   }
   const nav = (o) => go("published", { j, a: area, r: rg.r, from: rg.r === "custom" ? rg.from : "", to: rg.r === "custom" ? rg.to : "", mine: mine ? "1" : "", ...o });
   el.innerHTML = `<header class="head"><div class="kicker">Journals · ${esc(lastM)}</div><h1 class="h-page">Published</h1>
-      <p class="lede">New papers in your areas from Phys. Rev. Lett., Phys. Rev. D, JHEP, Eur. Phys. J. C and Phys. Lett. B, checked daily against what each journal published, plus arXiv papers that gained one of these journal references.</p></header>
+      <p class="lede">New papers in your areas from Phys. Rev. Lett., Phys. Rev. D, JHEP, Eur. Phys. J. C, Phys. Lett. B and Nucl. Phys. B, checked daily against what each journal published, plus arXiv papers that gained one of these journal references.</p></header>
     <div class="toolbar"><div class="seg" id="jSeg">${["", ...J].map((k) => `<button data-j="${k}" class="${j === k ? "on" : ""}">${k || "All"}<span class="c">${cnt[k] || 0}</span></button>`).join("")}</div>
       <span class="grow"></span><span class="chip ${mine ? "on" : ""}" id="pMine">For you only</span></div>
     <div class="tabs-area" id="pAreas"><button data-pa="" class="${area ? "" : "on"}">All areas<span class="c">${acnt[""] || 0}</span></button>${AREAS.map((k) => `<button data-pa="${k}" class="${area === k ? "on" : ""}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}<span class="c">${acnt[k] || 0}</span></button>`).join("")}</div>

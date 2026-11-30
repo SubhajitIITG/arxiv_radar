@@ -51,6 +51,8 @@ def main():
     ap.add_argument("--from", dest="start", required=True)
     ap.add_argument("--to", dest="end", required=True)
     ap.add_argument("--archive", type=pathlib.Path, default=U.DATA.parent.parent / "arxiv_radar_archive")
+    ap.add_argument("--journals", default="", help="comma list, e.g. NPB (default: all)")
+    ap.add_argument("--main", action="store_true", help="write into the main repo (current months) instead of the archive")
     a = ap.parse_args()
     stores = [U.DATA / "papers", U.DATA / "other", a.archive.resolve() / "data" / "papers", a.archive.resolve() / "data" / "other"]
     cache = {}
@@ -79,18 +81,21 @@ def main():
                     return p
         return None
 
-    out = a.archive.resolve() / "data"   # journal history lives in the archive repo (keeps the main repo small)
+    out = U.DATA if a.main else a.archive.resolve() / "data"   # journal history lives in the archive repo (keeps the main repo small)
+    js = [j for j in a.journals.split(",") if j] or None
+    tag = (",".join(js) + ":") if js else ""
     prog_f = U.DATA / "cache" / "published_backfill.json"
     done = set(json.loads(prog_f.read_text())) if prog_f.exists() else set()
     for m in months(a.start, a.end):
-        if m in done:
+        if tag + m in done:
             continue
         y, mo = int(m[:4]), int(m[5:])
         start, end = f"{m}-01", f"{m}-{calendar.monthrange(y, mo)[1]:02d}"
         U.log(f"== {m}")
-        published.build(start, end, U.http_get, None, lookup, out, U.log, titles=False, replacements=False)
-        write_archive_index(out)
-        done.add(m)
+        published.build(start, end, U.http_get, None, lookup, out, U.log, titles=False, replacements=False, journals=js)
+        if not a.main:
+            write_archive_index(out)
+        done.add(tag + m)
         prog_f.parent.mkdir(parents=True, exist_ok=True)
         prog_f.write_text(json.dumps(sorted(done)))
     U.log("backfill done")

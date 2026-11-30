@@ -107,7 +107,7 @@ val AREAS = listOf("flavor", "eft", "collider", "neutrino", "cosmo", "ml")
 val AREA_NAME = mapOf("flavor" to "Flavor", "eft" to "EFT", "collider" to "Collider", "neutrino" to "Neutrino", "cosmo" to "DM & Cosmo", "ml" to "AI/ML",
     "dm" to "DM & Cosmo", "baryo" to "DM & Cosmo", "other" to "Other")
 fun areaPriority(a: String) = AREAS.indexOf(a).let { if (it < 0) 99 else it }
-val JOURNALS = listOf("PRL", "PRD", "JHEP", "EPJC", "PLB")
+val JOURNALS = listOf("PRL", "PRD", "JHEP", "EPJC", "PLB", "NPB")
 
 /** Light LaTeX clean-up for titles/abstracts shown as plain text. */
 fun tex(s: String): String {

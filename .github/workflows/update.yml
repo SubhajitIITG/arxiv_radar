@@ -79,6 +79,10 @@ jobs:
             echo "No changes."
           else
             git commit -m "data: arXiv update $(date -u +%F)"
-            git pull --rebase
-            git push
+            # another push may have landed meanwhile: replay on top, keeping this run's fresh data on conflicts
+            for i in 1 2 3 4; do
+              git pull --rebase -X theirs && git push && break
+              git rebase --abort 2>/dev/null || true
+              sleep $((i * 15))
+            done
           fi

@@ -526,7 +526,9 @@ function renderBriefing(box, day) {
 const CLAUDE_URL = (prompt) => "https://claude.ai/new?q=" + encodeURIComponent(prompt.slice(0, 6000));
 function paperPrompt(p) {
   const a = aid(p);
-  return `Help me understand this physics paper. Give its main theme, the key results (with numbers where the abstract has them), the methods/frameworks used, and open questions it raises.\n\n` +
+  // the arXiv number leads the message so claude.ai names the chat after it (easy to find later)
+  const head = a ? `arXiv:${a}${p.title ? ` · ${p.title.replace(/\s+/g, " ").slice(0, 80)}` : ""}\n(Please title this chat "arXiv:${a}".)\n\n` : "";
+  return head + `Help me understand this physics paper. Give its main theme, the key results (with numbers where the abstract has them), the methods/frameworks used, and open questions it raises.\n\n` +
     `Title: ${p.title}\nAuthors: ${(p.authors || []).slice(0, 10).join(", ") || p.au || ""}\n${a ? `arXiv: https://arxiv.org/abs/${a}\n` : ""}${p.jref ? `Published: ${p.jref}\n` : ""}` +
     `${p.abstract ? `Abstract: ${p.abstract}` : ""}`;
 }

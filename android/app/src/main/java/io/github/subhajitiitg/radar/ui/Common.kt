@@ -101,6 +101,8 @@ fun shareText(ctx: Context, subject: String, text: String) {
 /** claude.ai with the paper prefilled: works with any Claude account (free or paid). */
 fun askClaudeUrl(p: Paper): String {
     val prompt = buildString {
+        // the arXiv number leads the message so claude.ai names the chat after it
+        if (p.arxiv.isNotEmpty()) append("arXiv:${p.arxiv} · ${p.title.replace(Regex("\\s+"), " ").take(80)}\n(Please title this chat \"arXiv:${p.arxiv}\".)\n\n")
         append("Help me understand this physics paper. Give its main theme, the key results (with numbers where available), ")
         append("the methods/frameworks used, and open questions it raises.\n\n")
         append("Title: ${p.title}\n")

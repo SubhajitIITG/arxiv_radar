@@ -172,6 +172,19 @@ SUBTOPICS = [
     ("Dark-matter EFT", "eft", r"dark[-\s]matter effective (field )?theor|{DM ?EFT}|dark ?{SMEFT}|{DSMEFT}|effective (operators?|interactions?).{0,60}dark (matter|fermions?)|dark (matter|fermions?).{0,60}effective (operators?|interactions?|field)"),
     ("SMEFT fits & phenomenology", "eft", r"{SMEFT}|standard model effective"),
     ("SMEFT/LEFT matching & running", "eft", r"(one|two)-loop (matching|running|renormali)|anomalous dimensions?|{\bRGEs?\b}|matching (onto|to|conditions)|{\bLEFT\b}|{\bWET\b}|weak effective theory|low-energy effective"),
+    # approach: full model vs simplified model vs EFT
+    ("UV-complete theories", "eft", r"{UV}[-\s]complet(e|ion|ions)|ultraviolet[-\s]complet(e|ion|ions)|{UV} (models?|theor(y|ies)) (behind|for|that|generating)|(tree|one)-level (UV )?completions?|explicit (UV )?(models?|completions?)|renormali[sz]able (UV )?(models?|completions?)|{UV} origin"),
+    ("Simplified models", "eft", r"simplified (models?|theor(y|ies)|scenarios?|frameworks?|mediators?)|single[-\s]mediator (models?|extensions?)|minimal (extensions?|models?) with (a|one) (single )?(new )?(mediator|scalar|vector|fermion)"),
+    ("EFT framework", "eft", r"effective field theor(y|ies)|{\bEFTs?\b}|effective (operators?|Lagrangians?|interactions?|couplings?) (of|at|in|for|with)|higher[-\s]dimensional operators?|dimension[-\s](five|six|seven|eight|5|6|7|8) operators?|Wilson coefficients?"),
+    # EFT foundations
+    ("Anomalous dimensions (ADM)", "eft", r"anomalous[-\s]dimension (matri(x|ces)|of)|anomalous dimensions? (of|for) (the )?(dimension|operators?|Wilson)|{\bADMs?\b}|(one|two|three)-loop anomalous dimension"),
+    ("RG running (RGE)", "eft", r"{\bRGEs?\b}|renormali[sz]ation[-\s]group (equations?|evolution|running|improve|flow|mixing)|{\bRG\b} (running|evolution|equations?|flow|mixing|improve)|(one|two)-loop running|operator mixing|renormali[sz]ation of (the )?(dimension|operators?|effective)"),
+    ("On-shell methods & amplitudes", "eft", r"on-?shell (methods?|amplitudes?|renormali[sz]ation|recursion|approach|techniques?|constructi|basis|perspective)|spinor[-\s]helicity|amplitude[-\s](based|methods?|bootstrap)|(scattering )?amplitudes?.{0,40}(EFT|effective field|anomalous dimension|renormali)|{BCFW}|form factors? of (EFT )?operators"),
+    ("Unitarity bounds & methods", "eft", r"(perturbative|partial[-\s]wave|tree-level|s-wave) unitarity|unitarity (bounds?|constraints?|violation|limits?|cuts?|methods?|of the (S|s)[-\s]matrix)|generali[sz]ed unitarity|{\bS}-matrix unitarity"),
+    ("Positivity & causality bounds", "eft", r"positivity (bounds?|constraints?|conditions?)|causality (bounds?|constraints?)|dispersion relations?.{0,50}(EFT|effective|Wilson|coefficients?)|(EFT|S-matrix) bootstrap|analyticity.{0,30}(bounds?|constraints?)"),
+    ("Heat kernel & functional methods", "eft", r"heat[-\s]kernel|covariant derivative expansion|{\bCDE\b}|functional (matching|methods?|approach)|universal one-loop effective action|{UOLEA}|path[-\s]integral (matching|methods?)|method of regions"),
+    ("Hilbert series & operator bases", "eft", r"Hilbert series|operator bas(is|es)|Young (tableau|diagram)|{Green'?s?} basis|field redefinitions?|redundant operators|counting (of )?(independent )?operators|{\bBasisGen\b}|{Sym2Int}"),
+    ("Geometric SMEFT & field-space geometry", "eft", r"{geoSMEFT}|field[-\s]space (geometry|curvature)|geometric (SMEFT|formulation|approach to (the )?EFT)|{\bHEFT\b}.{0,40}(geometry|curvature)"),
     ("Dimension-8 & positivity", "eft", r"dimension[-\s](eight|8)|\bdim-?8\b|positivity bounds?"),
     ("HEFT & Higgs couplings", "eft", r"{\bHEFT\b}|Higgs effective|electroweak chiral|Higgs (self-)?couplings?|trilinear"),
     ("HQET / NRQCD / SCET", "eft", r"{HQET}|heavy[-\s]quark effective|{NRQCD}|{SCET}|soft-collinear|heavy[-\s]quark expansion"),
@@ -194,7 +207,7 @@ SUBTOPICS = [
     ("Primordial black holes", "cosmo", r"primordial black holes?|{\bPBHs?\b}"),
     ("Self-interacting / small-scale", "cosmo", r"self-?interacting dark|{SIDM}|small-scale (structure|problem)|core-cusp"),
     ("Leptogenesis", "cosmo", r"leptogenesis"),
-    ("Thermal EFT / dimensional reduction", "cosmo", r"dimensional reduction|high-temperature effective|{3d} (EFT|effective)|thermal (effective|field theory|resummation)"),
+    ("Thermal EFT / dimensional reduction", "eft", r"dimensional reduction|high-temperature effective|{3d} (EFT|effective)|thermal (effective|field theory|resummation|EFT)|finite[-\s]temperature (EFT|effective)|{\bEFT\b} at finite temperature"),
     ("Electroweak baryogenesis & phase transitions", "cosmo", r"electroweak baryogenesis|electroweak phase transition|first[-\s]order phase transition|bubble wall|{EWPT}|sphaleron"),
     ("GWs from phase transitions", "cosmo", r"gravitational[-\s]waves?.{0,80}(phase transition|bubble)|(phase transition|bubble).{0,80}gravitational[-\s]waves?|stochastic gravitational|{\bPTAs?\b}|{NANOGrav}|{\bLISA\b}"),
     ("Future colliders", "collider", r"{FCC-?ee}|{FCC}|{CEPC}|{\bILC\b}|{CLIC}|muon collider|{MUonE}|{HL-LHC}|Tera-?Z|{EIC}\b"),
@@ -232,7 +245,10 @@ SUBTOPICS = [(lab, cat, re.compile(_cs(p), re.I)) for lab, cat, p in SUBTOPICS]
 # Subtopic labels count only if the paper is also in their parent area,
 # except these "bridge" topics which are also useful on their own.
 BRIDGE = {"Muon g-2", "EDMs", "Future colliders", "Dark-matter EFT", "Higgs physics", "Invisible / dark states in meson decays", "Exotic hadrons / quarkonium", "GWs from phase transitions",
-          "Flavor symmetries (modular / discrete)"}
+          "Flavor symmetries (modular / discrete)", "Anomalous dimensions (ADM)", "RG running (RGE)", "On-shell methods & amplitudes",
+          "Unitarity bounds & methods", "Positivity & causality bounds", "Heat kernel & functional methods", "Hilbert series & operator bases",
+          "Geometric SMEFT & field-space geometry", "Thermal EFT / dimensional reduction",
+          "UV-complete theories", "Simplified models", "EFT framework"}
 
 
 def _score(rules, title, abstract):
@@ -347,7 +363,12 @@ SHORT = {
     "Inclusive B decays / heavy-quark expansion": "inclusive B", "Flavor experiments (LHCb, Belle II, BESIII)": "LHCb/Belle", "B_c & Λ_b decays": "Bc/Λb",
     "Invisible / dark states in meson decays": "invisibles", "Top-quark EFT & top FCNC": "top EFT",
     "Dark-matter EFT": "DM-EFT", "SMEFT fits & phenomenology": "SMEFT",
-    "SMEFT/LEFT matching & running": "matching/RGE", "Dimension-8 & positivity": "dim-8",
+    "SMEFT/LEFT matching & running": "matching", "Dimension-8 & positivity": "dim-8",
+    "Anomalous dimensions (ADM)": "ADM", "RG running (RGE)": "RGE", "On-shell methods & amplitudes": "on-shell",
+    "Unitarity bounds & methods": "unitarity", "Positivity & causality bounds": "positivity",
+    "Heat kernel & functional methods": "heat kernel", "Hilbert series & operator bases": "Hilbert series",
+    "Geometric SMEFT & field-space geometry": "geoSMEFT",
+    "UV-complete theories": "UV-complete", "Simplified models": "simplified", "EFT framework": "EFT",
     "HEFT & Higgs couplings": "HEFT", "HQET / NRQCD / SCET": "HQET/SCET", "Chiral EFT / ChPT": "ChPT",
     "νSMEFT / HNL EFT": "νSMEFT", "0νββ decay": "0νββ", "Neutrino mass models / seesaw": "seesaw",
     "Oscillations & mass ordering": "oscillations", "Sterile neutrinos & HNLs": "HNL",

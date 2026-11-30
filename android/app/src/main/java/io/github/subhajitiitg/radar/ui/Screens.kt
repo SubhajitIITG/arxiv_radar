@@ -377,12 +377,27 @@ fun SearchScreen(app: AppState, nav: NavHostController, q: String) {
 fun LibraryScreen(app: AppState, nav: NavHostController) {
     var st by rememberSaveable { mutableStateOf("") }
     val items = app.library.items.values.sortedByDescending { it.updated }
-    val shown = items.filter { st.isEmpty() || it.status.name == st }.map { it.paper }
+    var area by rememberSaveable { mutableStateOf("") }
+    var tag by rememberSaveable { mutableStateOf("") }
+    fun areasOf(p: Paper) = p.topics.map { if (it == "dm" || it == "baryo") "cosmo" else it }.distinct()
+    val inSt = items.filter { st.isEmpty() || it.status.name == st }.map { it.paper }
+    val inArea = inSt.filter { area.isEmpty() || area in areasOf(it) }
+    val tagCounts = inArea.flatMap { it.tags }.groupingBy { it }.eachCount().toList().sortedByDescending { it.second }.take(20)
+    val shown = inArea.filter { tag.isEmpty() || tag in it.tags }
     Column {
         LaunchedEffect(Unit) { if (app.library.syncEnabled) app.syncLibrary() }
         ScreenHeader("Your papers", "Library",
             "${items.size} saved · ${items.count { it.note.isNotBlank() }} with notes" + if (app.library.syncEnabled && app.syncStatus.isNotEmpty()) " · ${app.syncStatus}" else "") { SettingsAction(nav) }
         ChipsLine(listOf("" to "All ${items.size}") + Status.entries.map { s -> s.name to "${s.label} ${items.count { it.status == s }}" }, st) { st = it }
+        if (items.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            PillRow(listOf("" to "All areas ${inSt.size}") + AREAS.map { a -> a to "${AREA_NAME[a]} ${inSt.count { a in areasOf(it) }}" }, area,
+                dots = AREAS.associateWith { areaColor(it) }) { area = it; tag = "" }
+            if (tagCounts.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                PillRow(listOf("" to "Any tag") + tagCounts.map { (t, n) -> t to "$t $n" }, tag) { tag = it }
+            }
+        }
         LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
             if (shown.isEmpty()) item { Empty(if (items.isEmpty()) "Tap ♥ on a paper to save it here." else "Nothing here.") }
             items(shown.distinctBy { it.key }, key = { it.key }) { p -> PaperCard(p, app) { nav.openPaper(app, it) } }

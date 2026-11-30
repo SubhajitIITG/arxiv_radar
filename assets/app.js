@@ -925,25 +925,39 @@ const STATUS = { toread: "To read", reading: "Reading", done: "Done" };
 function renderLibrary(q, el) {
   const st = ["all", "toread", "reading", "done"].includes(q.s) ? q.s : "all";
   const qq = (q.q || "").toLowerCase();
+  const area = AREAS.includes(q.a) ? q.a : "", tag = q.t || "";
+  // areas and tags from the current classification when the paper is loaded; older saves map dm/baryo to DM & Cosmo
+  const cur = (x) => paper(x.p.key || x.p.id) || x.p;
+  const areasOf = (x) => [...new Set((cur(x).topics || []).map((t) => (t === "dm" || t === "baryo" ? "cosmo" : t)))];
+  const tagsOf = (x) => cur(x).tags || [];
   const items = Object.values(LIB).sort((a, b) => b.updated - a.updated);
   const cnt = { all: items.length }; items.forEach((x) => (cnt[x.status] = (cnt[x.status] || 0) + 1));
-  const list = items.filter((x) => (st === "all" || x.status === st) &&
-    (!qq || (x.p.title + " " + x.note + " " + x.p.authors.join(" ") + " " + (x.p.tags || []).join(" ")).toLowerCase().includes(qq)));
+  const inSt = items.filter((x) => (st === "all" || x.status === st) &&
+    (!qq || (x.p.title + " " + x.note + " " + x.p.authors.join(" ") + " " + tagsOf(x).join(" ")).toLowerCase().includes(qq)));
+  const acnt = {}; inSt.forEach((x) => areasOf(x).forEach((a) => (acnt[a] = (acnt[a] || 0) + 1)));
+  const inArea = inSt.filter((x) => !area || areasOf(x).includes(area));
+  const tcnt = {}; inArea.forEach((x) => tagsOf(x).forEach((t) => (tcnt[t] = (tcnt[t] || 0) + 1)));
+  const list = inArea.filter((x) => !tag || tagsOf(x).includes(tag));
+  const libGo = (o) => go("library", { s: st, q: q.q || "", a: area, t: tag, ...o });
   el.innerHTML = `<header class="head"><div class="kicker">Reading list</div><h1 class="h-page">Library</h1>
       <p class="lede">Saved papers and your notes. They stay in this browser; use Backup to move them to another device.</p></header>
     <div class="toolbar"><div class="seg" id="libSeg">${["all", "toread", "reading", "done"].map((k) => `<button data-s="${k}" class="${st === k ? "on" : ""}">${k === "all" ? "All" : STATUS[k]}<span class="c">${cnt[k] || 0}</span></button>`).join("")}</div>
       <span class="grow"></span><input class="input" id="libQ" type="search" placeholder="Search notes and titles" value="${esc(q.q || "")}"></div>
+    ${items.length ? `<div class="tabs-area" id="libAreas"><button data-la="" class="${area ? "" : "on"}">All areas<span class="c">${inSt.length}</span></button>${AREAS.map((k) => `<button data-la="${k}" class="${area === k ? "on" : ""}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}<span class="c">${acnt[k] || 0}</span></button>`).join("")}</div>
+    ${Object.keys(tcnt).length ? `<div class="tags" id="libTags" style="margin:-.2rem 0 .9rem">${Object.entries(tcnt).sort((a, b) => b[1] - a[1]).slice(0, 24).map(([t, n]) => `<span class="t ${tag === t ? "on" : ""}" data-lt="${esc(t)}" style="cursor:pointer;${tag === t ? "background:var(--ink);color:var(--surface)" : ""}">${esc(t)} ${n}</span>`).join("")}${tag ? ` <button class="link" data-lt="">clear tag</button>` : ""}</div>` : ""}` : ""}
     <div id="libList">${list.map((x) => paperHTML(paper(x.p.key || x.p.id) || x.p).replace('<div class="acts">', `<div class="acts"><div class="seg" style="margin-right:.4rem">${Object.entries(STATUS).map(([k, v]) => `<button data-act="status" data-v="${k}" class="${x.status === k ? "on" : ""}">${v}</button>`).join("")}</div>`)).join("")
       || `<div class="empty">${items.length ? "Nothing here." : "Save papers with the bookmark button. Notes you write are kept here too."}</div>`}</div>
     <div class="toolbar" style="margin-top:1.6rem"><button class="btn" id="libBib">Export BibTeX</button><button class="btn" id="libBackup">Backup</button><button class="btn" id="libRestore">Restore</button></div>`;
   typeset(el);
-  $$("#libSeg button", el).forEach((b) => (b.onclick = () => go("library", { s: b.dataset.s, q: q.q })));
-  let t; $("#libQ", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { history.replaceState(null, "", `#library?s=${st}&q=${encodeURIComponent(e.target.value)}`); renderLibraryList(el, st, e.target.value); }, 250); };
+  $$("#libSeg button", el).forEach((b) => (b.onclick = () => libGo({ s: b.dataset.s })));
+  $$("#libAreas [data-la]", el).forEach((b) => (b.onclick = () => libGo({ a: b.dataset.la, t: "" })));
+  $$("#libTags [data-lt]", el).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); libGo({ t: tag === b.dataset.lt ? "" : b.dataset.lt }); }));
+  let t; $("#libQ", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { history.replaceState(null, "", `#library?s=${st}&a=${area}&t=${encodeURIComponent(tag)}&q=${encodeURIComponent(e.target.value)}`); renderLibraryList(el, st, e.target.value, area, tag); }, 250); };
   $("#libBib", el).onclick = () => download("library.bib", list.map((x) => localBib(x.p)).join("\n\n"));
   $("#libBackup", el).onclick = backup;
   $("#libRestore", el).onclick = () => $("#importFile").click();
 }
-function renderLibraryList(el, st, qv) { const q = { s: st, q: qv }; renderLibrary(q, el); const i = $("#libQ", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+function renderLibraryList(el, st, qv, a = "", t = "") { const q = { s: st, q: qv, a, t }; renderLibrary(q, el); const i = $("#libQ", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 function backup() { download(`flavor-radar-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ v: 1, lib: LIB, ai: AI }, null, 1), "application/json"); }
 $("#importFile").onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;

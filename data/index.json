@@ -929,45 +929,5 @@
    "cat": "cosmo",
    "short": "AD/cogenesis"
   }
- ],
- "profile": {
-  "clusters": [
-   "SMEFT / LEFT & Wilson coefficients",
-   "Rare decays, meson mixing & LFV",
-   "Top-quark SMEFT & top FCNC",
-   "EDMs & CP-violating operators",
-   "Dark-matter EFT (DSMEFT)",
-   "Invisible & light dark states in meson decays",
-   "Anomalous dimensions, matching & multiloop EFT",
-   "|V_cb|, |V_ub| & semileptonic b decays",
-   "B_c & Λ_b decays, form factors, LCSR",
-   "B-physics measurements (LHCb, Belle II)",
-   "Global fits & precision constraints",
-   "Future colliders (FCC-ee, muon collider, ILC, MUonE)",
-   "Thermal EFT & electroweak baryogenesis",
-   "Neutrino EFT, νSMEFT & right-handed neutrinos",
-   "Cosmology of EFT couplings (N_eff, BBN)",
-   "ALPs & light mediators in flavor"
-  ],
-  "threshold": 3.5,
-  "watch": [
-   "Subhajit Kala",
-   "Soumitra Nandi",
-   "Lipika Kolay",
-   "Aritra Biswas",
-   "Ipsita Ray",
-   "Shantanu Sahoo",
-   "Utsab Dey",
-   "Lopamudra Mukherjee",
-   "Sunando Kumar Patra",
-   "Sonakshi Saha",
-   "Ria Sain",
-   "Abhik Sarkar",
-   "Amir Subba",
-   "Paolo Gambino",
-   "Bernat Capdevila",
-   "Anirban Kundu",
-   "Debajyoti Choudhury"
-  ]
- }
+ ]
 }

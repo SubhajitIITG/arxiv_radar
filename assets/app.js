@@ -42,10 +42,55 @@ let LIB_DEL = lsGet("ar-lib-del", {}); // deletions, so they sync too
 const saveLib = () => { lsSet("ar-lib", LIB); lsSet("ar-lib-del", LIB_DEL); updateLibCount(); scheduleSync(); };
 const saveAI = () => lsSet("ar-ai", AI);
 
+/* ---- Admin: only the owner's GitHub key unlocks the private sections and personal data ----
+   The key is checked with GitHub (/user must be the owner and the private repo must be readable).
+   Personal data never sits in this public repo: it is read from the private repo with the key. */
+const OWNER = "SubhajitIITG", PRIV_REPO = "SubhajitIITG/arxiv_radar_library";
+let ADMIN = lsGet("ar-admin", null); // { token, login }
+const ADMIN_TABS = new Set(["foryou", "library", "people", "admin"]);
+const ghHeaders = (tok) => ({ Authorization: `Bearer ${tok}`, "X-GitHub-Api-Version": "2022-11-28" });
+async function privGet(path, tok = ADMIN?.token) {
+  const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/${path}`, { cache: "no-store", headers: { ...ghHeaders(tok), Accept: "application/vnd.github.raw+json" } });
+  if (r.status === 401) { adminLogout("Your admin key is no longer valid. Log in again."); throw new Error("unauthorised"); }
+  if (!r.ok) throw new Error(path + " " + r.status);
+  return r.json();
+}
+const OV = {}; // year -> Map(id -> [match, why labels, watch])
+function getOv(y) {
+  if (!ADMIN) return Promise.resolve(null);
+  if (!OV[y]) OV[y] = privGet(`overlay/${y}.json`).then((d) => new Map(Object.entries(d.p).map(([id, e]) => [id, [e[0], e[1].map((i) => d.themes[i]), e[2]]]))).catch(() => new Map());
+  return OV[y];
+}
+async function applyOv(ps) { // put the private "For you" scores back on papers (admin only)
+  if (!ADMIN || !ps.length) return ps;
+  const years = [...new Set(ps.map((p) => (p.date || "0000").slice(0, 4)))];
+  const maps = Object.fromEntries(await Promise.all(years.map(async (y) => [y, await getOv(y)])));
+  for (const p of ps) { const e = maps[(p.date || "0000").slice(0, 4)]?.get(p.id); if (e) { p.match = e[0]; p.why = e[1]; p.watch = e[2]; } }
+  return ps;
+}
+async function loadPrivate() { // profile, profile stats and "Cited you"
+  const [prof, sp] = await Promise.all([privGet("profile.json"), privGet("stats_profile.json").catch(() => ({}))]);
+  S.profile = { clusters: prof.clusters.map((c) => c.label), threshold: prof.match_threshold, watch: prof.watch_authors };
+  for (const [m, v] of Object.entries(sp)) if (S.stats[m]) Object.assign(S.stats[m], v);
+  privGet("citing.json").then((c) => { S.citing = c; if (["today", "foryou"].includes(parseHash().tab)) route(); }).catch(() => {});
+}
+function adminLogout(msg) { ADMIN = null; try { localStorage.removeItem("ar-admin"); } catch {} if (msg) toast(msg); setTimeout(() => location.reload(), msg ? 1200 : 0); }
+async function adminLogin(tok) {
+  tok = tok.trim();
+  const r = await fetch("https://api.github.com/user", { headers: ghHeaders(tok) });
+  if (!r.ok) throw new Error("GitHub did not accept this key.");
+  const u = await r.json();
+  if ((u.login || "").toLowerCase() !== OWNER.toLowerCase()) throw new Error(`This key belongs to ${u.login}, not the owner.`);
+  await privGet("profile.json", tok).catch(() => { throw new Error("The key works but cannot read the private repo (it needs Contents access to arxiv_radar_library)."); });
+  ADMIN = { token: tok, login: u.login };
+  lsSet("ar-admin", ADMIN);
+}
+document.documentElement.classList.toggle("is-admin", !!ADMIN);
+
 async function getJSON(u) { const r = await fetch(u, { cache: "no-cache" }); if (!r.ok) throw new Error(u + " " + r.status); return r.json(); }
 function getMonth(m) {
   const src = !S.mainMonths.has(m) && S.archMonths.has(m) ? `${ARCH}papers/${m}.json` : `data/papers/${m}.json`;
-  if (!S.cache[m]) S.cache[m] = getJSON(src).then((ps) => { ps.forEach((p) => S.byId.set(p.id, p)); return ps; }).catch(() => []);
+  if (!S.cache[m]) S.cache[m] = getJSON(src).then(applyOv).then((ps) => { ps.forEach((p) => S.byId.set(p.id, p)); return ps; }).catch(() => []);
   return S.cache[m];
 }
 function getOtherYear(y) {
@@ -55,7 +100,7 @@ function getOtherYear(y) {
     const p = { id: r[0], date: r[1], title: r[2], au: r[3], topics: r[4], tags: r[5], match: r[6], cites: r[7], primary: r[8], subtopics: r[9] || [], lite: true, other: true };
     if (!S.byId.has(p.id) && !S.idx.has(p.id)) S.idx.set(p.id, p);
     return p;
-  }));
+  })).then(applyOv);
   return S.cache[k];
 }
 function getYear(y) {
@@ -65,7 +110,7 @@ function getYear(y) {
     const p = { id: r[0], date: r[1], title: r[2], au: r[3], allAu: r[10] || r[3], topics: r[4], tags: r[5], match: r[6], cites: r[7], primary: r[8], subtopics: r[9] || [], lite: true };
     if (!S.byId.has(p.id)) S.idx.set(p.id, p);
     return p;
-  })).catch(() => []);
+  })).then(applyOv).catch(() => []);
   return S.cache[k];
 }
 function getOther(m) {
@@ -76,7 +121,7 @@ function getOther(m) {
 }
 function getPub(m) {
   const src = !S.mainPub?.has(m) && S.archPub?.has(m) ? `${ARCH}published/${m}.json` : `data/published/${m}.json`;
-  if (!S.pubCache[m]) S.pubCache[m] = getJSON(src).then((ps) => {
+  if (!S.pubCache[m]) S.pubCache[m] = getJSON(src).then(applyOv).then((ps) => {
     ps.forEach((p) => { p.key = "pub:" + (p.doi || p.id); S.pubById.set(p.key, p); }); return ps;
   }).catch(() => []);
   return S.pubCache[m];
@@ -571,11 +616,12 @@ function go(tab, q) {
   const h = "#" + tab + (qs ? "?" + qs : "");
   if (location.hash === h) route(); else location.hash = h;
 }
-const VIEWS = { today: renderToday, foryou: renderForYou, people: renderPeople, topic: renderTopic, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings };
+const VIEWS = { today: renderToday, foryou: renderForYou, people: renderPeople, topic: renderTopic, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings, admin: renderAdmin };
 let lastTab = null;
 function route() {
   const { tab, q } = parseHash();
-  const t = VIEWS[tab] ? tab : "today";
+  let t = VIEWS[tab] ? tab : "today";
+  if (ADMIN_TABS.has(t) && !ADMIN) t = "admin"; // private sections: ask for the key
   $$(".view").forEach((v) => (v.hidden = v.id !== "v-" + t));
   $$(".rail a[data-tab]").forEach((a) => a.classList.toggle("active", a.dataset.tab === t));
   if (lastTab !== t) window.scrollTo(0, 0);
@@ -609,7 +655,7 @@ async function renderToday(q, el) {
   const papers = everything.filter((p) => !kind || kindOf(p) === kind);
   const fy = papers.filter(isMatch).sort((a, b) => b.match - a.match);
   const counts = {}; papers.forEach((p) => p.topics.forEach((t) => (counts[t] = (counts[t] || 0) + 1)));
-  const tab = q.a || (everything.some(isMatch) ? "foryou" : "all");
+  const tab = (q.a === "foryou" && !ADMIN ? "" : q.a) || (ADMIN && everything.some(isMatch) ? "foryou" : "all");
   const otherN = ms.reduce((n, m) => n + (S.stats[m]?.other_listed?.[day] || 0), 0) ||
     subDays.reduce((n, d) => n + (S.stats[d.slice(0, 7)]?.other_days?.[d] || S.arch?.other_days?.[d] || 0), 0);
   const fullAll = tab === "full" ? [...everything, ...(await Promise.all(ms.map(getOther))).flat().filter((p) => listedOf(p) === day),
@@ -646,7 +692,7 @@ async function renderToday(q, el) {
       <div><div class="kicker">Daily feed · hep-ph · hep-ex · hep-lat</div>
         <h1 class="h-date">${fmtDay(day)} ${day.slice(0, 4)}</h1>
         <p class="feedhead" style="margin:-.3rem 0 .5rem">arXiv listing of this day, as on arxiv.org/list/…/new${subDays.length ? ` · submitted ${subDays.map((d) => new Date(d + "T12:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })).join(", ")} (deadline 14:00 ET)` : ""} · data updated ${esc(ago(S.index.updated))}</p>
-        <div class="stats"><span><b>${dayK.preprint}</b> preprints</span><span><b>${dayK.cross}</b> cross-lists</span><span><b>${dayK.published}</b> published</span><span><b>${fy.length}</b> for you</span>${citing.length ? `<span><b>${citing.length}</b> citing you</span>` : ""}</div></div>
+        <div class="stats"><span><b>${dayK.preprint}</b> preprints</span><span><b>${dayK.cross}</b> cross-lists</span><span><b>${dayK.published}</b> published</span>${ADMIN ? `<span><b>${fy.length}</b> for you</span>` : ""}${citing.length ? `<span><b>${citing.length}</b> citing you</span>` : ""}</div></div>
       <div class="toolbar" style="margin:0">
         <button class="icon-btn" data-day="${LD[i - 1] || ""}" ${i > 0 ? "" : "disabled"} aria-label="Previous listing">${ICON.left}</button>
         <select class="input" id="daySel" aria-label="Choose listing day">${[...LD].reverse().slice(0, 150).map((d) => `<option value="${d}" ${d === day ? "selected" : ""}>${d}</option>`).join("")}</select>
@@ -656,7 +702,7 @@ async function renderToday(q, el) {
       </div></div></header>
     <div class="layout">
       <div>
-        <div class="tabs-area" id="areaTabs">${tabBtn("foryou", "For you", fy.length)}${tabBtn("all", "All", papers.length)}${AREAS.map((k) => tabBtn(k, AREA_NAME[k], counts[k] || 0, true)).join("")}${tabBtn("full", "Full arXiv", papers.length + otherN)}</div>
+        <div class="tabs-area" id="areaTabs">${ADMIN ? tabBtn("foryou", "For you", fy.length) : ""}${tabBtn("all", "All", papers.length)}${AREAS.map((k) => tabBtn(k, AREA_NAME[k], counts[k] || 0, true)).join("")}${tabBtn("full", "Full arXiv", papers.length + otherN)}</div>
         <div class="kindbar" id="kindBar">${[["", "All", base.length], ["preprint", "Preprints", kcount.preprint], ["cross", "Cross-lists", kcount.cross], ...(tab === "full" ? [["replaced", "Replacements", kcount.replaced]] : []), ["published", "Published", kcount.published]]
           .map(([k, l, n]) => `<button data-k="${k}" class="${kind === k ? "on" : ""}">${k ? `<span class="kind kind-${k}"></span>` : ""}${l}<span class="c">${n}</span></button>`).join("")}</div>
         ${tab === "full" ? `<p class="feedhead">Every paper of the day in arXiv order: new submissions (hep-ph, hep-ex, hep-lat), then cross-lists, then replacements, each by arXiv number. Your suggestions stay in “For you”.</p>` : ""}
@@ -857,7 +903,7 @@ function personCard(x, first = []) {
     </div></article>`;
 }
 async function renderPeople(q, el) {
-  if (!PEOPLE) { el.innerHTML = `<div class="loading">Loading researchers…</div>`; try { PEOPLE = await getJSON("data/people.json"); } catch { el.innerHTML = `<div class="empty">The researcher directory is being built. It appears after the next weekly update.</div>`; return; } }
+  if (!PEOPLE) { el.innerHTML = `<div class="loading">Loading researchers…</div>`; try { PEOPLE = await privGet("people.json"); } catch { el.innerHTML = `<div class="empty">The researcher directory is being built. It appears after the next weekly update.</div>`; return; } }
   // areas in the order you pick them: researchers are ranked by their share in the 1st, then the 2nd, ...
   const order = [...new Set((q.a || "").split(",").filter((a) => AREAS.includes(a)))];
   const c = q.c || "", role = q.r || "", text = (q.q || "").toLowerCase();
@@ -911,6 +957,87 @@ async function renderPeople(q, el) {
   $$("[data-c]", el).forEach((b) => (b.onclick = () => nav({ c: b.dataset.c, n: "" })));
 }
 
+/* ---------------------------------------------------------------- ADMIN */
+function csToRx(p) { // same as classify._cs: {...} marks a case-sensitive part
+  let out = "", depth = 0;
+  for (let i = 0; i < p.length; i++) {
+    const ch = p[i];
+    if (ch === "\\" && i + 1 < p.length) { out += p.slice(i, i + 2); i++; continue; }
+    if (ch === "{" && depth === 0 && !/^\{\d/.test(p.slice(i))) { out += "(?-i:"; depth = 1; continue; }
+    if (ch === "}" && depth === 1) { out += ")"; depth = 0; continue; }
+    out += ch;
+  }
+  return out;
+}
+async function renderAdmin(q, el) {
+  const head = `<header class="head"><div class="kicker">Owner only</div><h1 class="h-page">Admin</h1></header>`;
+  if (!ADMIN) {
+    const syncTok = lsGet("ar-sync-token", "");
+    el.innerHTML = head + `<p class="lede">For you, Cited you, Library and People are private. Log in with your GitHub key to open them.</p>
+      <div class="panel" style="max-width:34rem">
+        <label class="field">GitHub key (fine-grained token with access to your private repo)<input class="input" id="adKey" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+        <div class="toolbar" style="margin-top:.6rem"><button class="btn accent" id="adGo">Log in</button>${syncTok ? `<button class="btn" id="adSync">Use my Library sync key</button>` : ""}</div>
+        <p class="muted small" id="adMsg">The key is checked with GitHub: it must belong to <b>${OWNER}</b> and be able to read the private repo. It is stored only in this browser.</p></div>`;
+    const go = async (tok) => { $("#adMsg", el).textContent = "Checking with GitHub…"; try { await adminLogin(tok); toast("Welcome back"); history.replaceState(null, "", "#admin"); setTimeout(() => location.reload(), 400); } catch (e) { $("#adMsg", el).textContent = e.message; } };
+    $("#adGo", el).onclick = () => go($("#adKey", el).value);
+    $("#adKey", el).onkeydown = (e) => { if (e.key === "Enter") go(e.target.value); };
+    if ($("#adSync", el)) $("#adSync", el).onclick = () => go(syncTok);
+    return;
+  }
+  el.innerHTML = head + `<p class="lede">Logged in as <b>${esc(ADMIN.login)}</b> on this device. <button class="link" id="adOut">Log out</button></p>
+    <div class="sec"><h2>Updates</h2></div><div id="adRuns" class="muted small">Loading…</div>
+    <div class="toolbar"><a class="btn" href="https://github.com/SubhajitIITG/arxiv_radar/actions/workflows/update.yml" target="_blank" rel="noopener">Run an update on GitHub ↗</a>
+      <span class="muted small">There you can also tick Reclassify (after editing your profile), Cite all or People.</span></div>
+    <div class="sec"><h2>Data</h2></div><div id="adData" class="muted small"></div>
+    <div class="sec"><h2>Research profile</h2><span class="n">private · used for For you</span></div>
+    <p class="muted small">One regular expression per line ({…} = case-sensitive part). New papers use it at the next update; tick “Reclassify” when running an update to re-score stored papers.</p>
+    <div id="adProf">Loading…</div>`;
+  $("#adOut", el).onclick = () => adminLogout();
+  const n = (x) => x.toLocaleString();
+  $("#adData", el).innerHTML = `Papers in your areas: ${n(Object.values(S.stats).reduce((t, v) => t + (v.total || 0), 0))} (${S.months[0]} – ${S.months.at(-1)}) · journal months: ${S.pubMonths.length} (${S.pubMonths[0] || "—"} – ${S.pubMonths.at(-1) || "—"}) · data updated ${esc(ago(S.index.updated))}`;
+  fetch("https://api.github.com/repos/SubhajitIITG/arxiv_radar/actions/workflows/update.yml/runs?per_page=6").then((r) => r.json()).then((d) => {
+    $("#adRuns", el).innerHTML = (d.workflow_runs || []).map((r) => `<div>${r.conclusion === "success" ? "✓" : r.status !== "completed" ? "…" : "✗"} <a href="${r.html_url}" target="_blank" rel="noopener">${esc(r.created_at.replace("T", " ").slice(0, 16))} UTC</a> · ${esc(r.event)} · ${esc(r.conclusion || r.status)}</div>`).join("") || "No runs.";
+  }).catch(() => { $("#adRuns", el).textContent = "Could not reach GitHub."; });
+  let prof, sha;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/profile.json`, { cache: "no-store", headers: ghHeaders(ADMIN.token) });
+    const d = await r.json(); sha = d.sha; prof = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(d.content.replace(/\n/g, "")), (c) => c.charCodeAt(0))));
+  } catch { $("#adProf", el).textContent = "Could not load the profile."; return; }
+  const lines = (a) => esc((a || []).join("\n"));
+  const draw = () => {
+    $("#adProf", el).innerHTML = `<div class="adgrid">${prof.clusters.map((c, i) => `<div class="panel"><div class="toolbar" style="margin:0 0 .4rem"><input class="input" data-cl="${i}" data-f="label" value="${esc(c.label)}" style="flex:1"><label class="field inline">weight<input class="input" data-cl="${i}" data-f="weight" type="number" step="0.5" value="${c.weight}" style="width:5rem"></label><button class="link" data-del="${i}">remove</button></div>
+        <textarea class="input" data-cl="${i}" data-f="patterns" rows="${Math.min(8, c.patterns.length + 1)}" spellcheck="false">${lines(c.patterns)}</textarea></div>`).join("")}</div>
+      <div class="toolbar"><button class="btn" id="adAdd">+ Add theme</button></div>
+      <div class="adgrid">
+        <label class="field">Match threshold (score needed for “For you”)<input class="input" id="adThr" type="number" step="0.5" value="${prof.match_threshold}"></label>
+        <label class="field">People you follow (one name per line, as arXiv prints it)<textarea class="input" id="adWatch" rows="6">${lines(prof.watch_authors)}</textarea></label>
+        <label class="field">Your INSPIRE ids (BAI), for Cited you<textarea class="input" id="adBai" rows="2">${lines(prof.inspire_authors)}</textarea></label>
+        <label class="field">Extra papers to track (arXiv ids)<textarea class="input" id="adTrack" rows="4">${lines(prof.tracked_papers)}</textarea></label>
+      </div>
+      <div class="toolbar"><button class="btn accent" id="adSave">Save profile</button><span class="muted small" id="adSaveMsg"></span></div>`;
+    $$("[data-del]", el).forEach((b) => (b.onclick = () => { prof = collect(); prof.clusters.splice(+b.dataset.del, 1); draw(); }));
+    $("#adAdd", el).onclick = () => { prof = collect(); prof.clusters.push({ label: "New theme", weight: 1.5, patterns: [""] }); draw(); };
+    $("#adSave", el).onclick = () => put(collect());
+  };
+  const collect = () => {
+    const cl = prof.clusters.map((c, i) => ({ label: $(`[data-cl="${i}"][data-f="label"]`, el).value.trim(), weight: +$(`[data-cl="${i}"][data-f="weight"]`, el).value || 1,
+      patterns: $(`[data-cl="${i}"][data-f="patterns"]`, el).value.split("\n").map((x) => x.trim()).filter(Boolean) }));
+    const L = (id) => $(id, el).value.split("\n").map((x) => x.trim()).filter(Boolean);
+    return { ...prof, clusters: cl, match_threshold: +$("#adThr", el).value || prof.match_threshold, watch_authors: L("#adWatch"), inspire_authors: L("#adBai"), tracked_papers: L("#adTrack") };
+  };
+  const put = async (p) => {
+    const msg = $("#adSaveMsg", el);
+    p = { ...p, clusters: p.clusters.filter((c) => c.label && c.patterns.length) };
+    for (const c of p.clusters) for (const pat of c.patterns) { try { new RegExp(csToRx(pat).replace(/\(\?-i:/g, "(?:")); } catch { msg.textContent = `Not a valid pattern in “${c.label}”: ${pat}`; return; } }
+    msg.textContent = "Saving…";
+    const body = { message: "Edit research profile (Admin page)", sha, content: btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(p, null, 1)))) };
+    const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/profile.json`, { method: "PUT", headers: { ...ghHeaders(ADMIN.token), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) { msg.textContent = r.status === 403 ? "This key can read but not write the private repo (it needs Contents: read and write)." : `Saving failed (${r.status}).`; return; }
+    sha = (await r.json()).content.sha; prof = p; draw(); toast("Profile saved");
+  };
+  draw();
+}
+
 /* ---------------------------------------------------------------- PUBLISHED */
 async function renderPublished(q, el) {
   const J = ["PRL", "PRD", "JHEP", "EPJC", "PLB", "NPB"];
@@ -942,7 +1069,7 @@ async function renderPublished(q, el) {
   el.innerHTML = `<header class="head"><div class="kicker">Journals · ${esc(lastM)}</div><h1 class="h-page">Published</h1>
       <p class="lede">New papers in your areas from Phys. Rev. Lett., Phys. Rev. D, JHEP, Eur. Phys. J. C, Phys. Lett. B and Nucl. Phys. B, checked daily against what each journal published, plus arXiv papers that gained one of these journal references.</p></header>
     <div class="toolbar"><div class="seg" id="jSeg">${["", ...J].map((k) => `<button data-j="${k}" class="${j === k ? "on" : ""}">${k || "All"}<span class="c">${cnt[k] || 0}</span></button>`).join("")}</div>
-      <span class="grow"></span><span class="chip ${mine ? "on" : ""}" id="pMine">For you only</span></div>
+      <span class="grow"></span>${ADMIN ? `<span class="chip ${mine ? "on" : ""}" id="pMine">For you only</span>` : ""}</div>
     <div class="tabs-area" id="pAreas"><button data-pa="" class="${area ? "" : "on"}">All areas<span class="c">${acnt[""] || 0}</span></button>${AREAS.map((k) => `<button data-pa="${k}" class="${area === k ? "on" : ""}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}<span class="c">${acnt[k] || 0}</span></button>`).join("")}</div>
     ${rangeHTML(rg, "pRange")}
     <p class="feedhead">${fmtD(since)} – ${fmtD(until)}${S.pubMonths.length && since.slice(0, 7) < S.pubMonths[0] ? ` · journal tracking starts ${fmtMonth(S.pubMonths[0])}` : ""}</p>
@@ -950,7 +1077,7 @@ async function renderPublished(q, el) {
     ${list.length > n ? `<div class="pager"><button class="btn" id="pMore">Show more · ${list.length - n} left</button></div>` : ""}`;
   typeset(el);
   $$("#jSeg button", el).forEach((b) => (b.onclick = () => nav({ j: b.dataset.j })));
-  $("#pMine", el).onclick = () => nav({ mine: mine ? "" : "1" });
+  if ($("#pMine", el)) $("#pMine", el).onclick = () => nav({ mine: mine ? "" : "1" });
   $$("#pAreas [data-pa]", el).forEach((b) => (b.onclick = () => nav({ a: b.dataset.pa, n: "" })));
   wireRange(el, "pRange", rg, nav);
   if ($("#pMore", el)) $("#pMore", el).onclick = () => nav({ n: n + PAGE });
@@ -1062,7 +1189,7 @@ function renderTrends(q, el) {
   const maxP = Math.max(1, ...st.trending.map((t) => t.n));
   el.innerHTML = `<header class="head"><div class="head-row"><div><div class="kicker">Monthly analysis</div><h1 class="h-page">Trends</h1></div>
       <select class="input" id="tMonth" aria-label="Month">${[...S.months].reverse().map((x) => `<option value="${x}" ${x === m ? "selected" : ""}>${fmtMonth(x)}</option>`).join("")}</select></div>
-      <p class="callout">${fmtMonth(m)}${m === S.months.at(-1) ? " so far" : ""}: <b>${st.total}</b> relevant papers. Most active: <b>${esc(subs[0]?.short || "—")}</b> (${subs[0]?.n || 0})${rising ? `; rising fastest: <b>${esc(rising.short)}</b> (${rising.prev} → ${rising.n})` : ""}. <b>${st.n_match || 0}</b> matched your research.</p></header>
+      <p class="callout">${fmtMonth(m)}${m === S.months.at(-1) ? " so far" : ""}: <b>${st.total}</b> relevant papers. Most active: <b>${esc(subs[0]?.short || "—")}</b> (${subs[0]?.n || 0})${rising ? `; rising fastest: <b>${esc(rising.short)}</b> (${rising.prev} → ${rising.n})` : ""}.${ADMIN ? ` <b>${st.n_match || 0}</b> matched your research.` : ""}</p></header>
     <div class="cols">
       <div><div class="sec"><h2>Hot topics</h2><span class="grow"></span><span class="n">vs ${pm ? fmtMon(pm) : "—"}, pace-adjusted</span></div>${bars(subs.slice(0, 14), pv, m)}</div>
       <div><div class="sec"><h2>Your themes</h2></div>${prof.length ? bars(prof, pv, m) : `<div class="empty">No matches this month.</div>`}</div>
@@ -1093,10 +1220,10 @@ async function renderSearch(q, el) {
       <label class="field">From<select class="input" id="sFrom">${opts}</select></label>
       <label class="field">To<select class="input" id="sTo">${opts}</select></label>
       <label class="field">Tag<select class="input" id="sTag"><option value="">Any</option>${allTags.map((t) => `<option ${t === f.tag ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
-      <label class="field">Sort<select class="input" id="sSort"><option value="new">Newest</option><option value="old">Oldest</option><option value="cites">Most cited</option><option value="match">Best match for you</option></select></label>
+      <label class="field">Sort<select class="input" id="sSort"><option value="new">Newest</option><option value="old">Oldest</option><option value="cites">Most cited</option>${ADMIN ? `<option value="match">Best match for you</option>` : ""}</select></label>
     </div>
     <div class="chips">${AREAS.map((k) => `<span class="chip ${f.areas.includes(k) ? "on" : ""}" data-a="${k}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}</span>`).join("")}
-      <span class="chip ${f.mine ? "on" : ""}" id="sMine">For you only</span><span class="chip ${f.full ? "on" : ""}" id="sFull" title="Also search papers outside your areas">Full arXiv</span>${f.sub ? `<span class="chip on" id="sSub">${esc(S.shortOf[f.sub] || f.sub)} ✕</span>` : ""}</div>
+      ${ADMIN ? `<span class="chip ${f.mine ? "on" : ""}" id="sMine">For you only</span>` : ""}<span class="chip ${f.full ? "on" : ""}" id="sFull" title="Also search papers outside your areas">Full arXiv</span>${f.sub ? `<span class="chip on" id="sSub">${esc(S.shortOf[f.sub] || f.sub)} ✕</span>` : ""}</div>
     <div class="toolbar" style="margin-top:0"><span class="muted small">Quick:</span>
       <button class="link" data-qr="1">this month</button><button class="link" data-qr="13">last year</button><button class="link" data-qr="60">last 5 years</button><button class="link" data-qr="0">all since ${esc(S.months[0].slice(0, 4))}</button></div>
     <div class="toolbar"><span class="muted small" id="sCount">Searching…</span><span class="grow"></span><button class="btn" id="sBib">BibTeX</button><button class="btn" id="sLink">Copy link</button></div>
@@ -1107,7 +1234,7 @@ async function renderSearch(q, el) {
   $("#sTag", el).onchange = (e) => push({ tag: e.target.value });
   $("#sSort", el).onchange = (e) => push({ sort: e.target.value });
   $$("[data-a]", el).forEach((c) => (c.onclick = () => { const s = new Set(f.areas); s.has(c.dataset.a) ? s.delete(c.dataset.a) : s.add(c.dataset.a); push({ areas: [...s] }); }));
-  $("#sMine", el).onclick = () => push({ mine: !f.mine });
+  if ($("#sMine", el)) $("#sMine", el).onclick = () => push({ mine: !f.mine });
   $$("[data-qr]", el).forEach((b) => (b.onclick = () => { const n = +b.dataset.qr; push({ from: n ? S.months[Math.max(0, S.months.length - n)] : S.months[0], to: S.months.at(-1) }); }));
   $("#sFull", el).onclick = () => push({ full: !f.full });
   if ($("#sSub", el)) $("#sSub", el).onclick = () => push({ sub: "" });
@@ -1287,8 +1414,8 @@ function renderSettings(q, el) {
       <p>On Android or desktop Chrome: ${installEvt ? "use the button below." : "open the browser menu and choose “Install app” or “Add to Home screen”."} On iPhone: Safari → Share → “Add to Home Screen”. The app works offline with the papers you've already opened.</p>
       ${installEvt ? `<div class="row"><button class="btn accent" id="installBtn">Install Flavor Radar</button></div>` : ""}</div>
     <div class="set"><h3>Updates</h3><p>New papers are fetched automatically 4 times a day. Data last updated ${esc(S.index.updated)} (${esc(ago(S.index.updated))}).</p>
-      <div class="row"><button class="btn" id="syncSet">↻ Sync now</button><a class="btn" href="${WORKFLOW_URL}" target="_blank" rel="noopener">Run an update on GitHub (owner)</a></div></div>
-    <div class="set"><h3>Sync your Library</h3>
+      <div class="row"><button class="btn" id="syncSet">↻ Sync now</button></div></div>
+    <div class="set" data-admin><h3>Sync your Library</h3>
       <p>Keep saved papers, notes and reading status the same on all your browsers and the Android app, through a <b>private</b> GitHub repository only you can see. One-time setup: create an empty private repository (e.g. <code>arxiv_radar_library</code>), then a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> with access to <i>only that repository</i> and permission <b>Contents: Read and write</b>. Enter both below on each device.</p>
       <div class="row"><input class="input" id="syRepo" placeholder="SubhajitIITG/arxiv_radar_library" value="${esc(lsGet("ar-sync-repo", ""))}"></div>
       <div class="row"><input class="input" id="syTok" type="password" autocomplete="off" placeholder="github_pat_…" value="${esc(lsGet("ar-sync-token", ""))}"><button class="btn primary" id="sySave">Save & sync</button>${lsGet("ar-sync-repo", "") ? `<button class="btn" id="syNow">Sync now</button><button class="btn" id="syOff">Turn off</button>` : ""}</div>
@@ -1384,11 +1511,11 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   } catch { /* archive not reachable */ }
   S.days = S.months.flatMap((m) => Object.keys(S.stats[m]?.days || {})).sort();
   S.listDays = listDays();
-  S.profile = S.index.profile || null;
+  S.profile = null;
+  if (ADMIN) await loadPrivate().catch(() => {});
   S.mainPub = new Set((S.index.published || []).map((x) => x.month));
   S.pubMonths = [...new Set([...S.mainPub, ...(S.archPub || [])])].sort();
   S.shortOf = Object.fromEntries((S.index.subtopics || []).map((s) => [s.label, s.short || s.label]));
-  getJSON("data/citing.json").then((c) => { S.citing = c; if (["today", "foryou"].includes(parseHash().tab)) route(); }).catch(() => {});
   if (!window.renderMathInElement) await new Promise((r) => { window.addEventListener("load", r, { once: true }); setTimeout(r, 1500); });
   route();
 })();

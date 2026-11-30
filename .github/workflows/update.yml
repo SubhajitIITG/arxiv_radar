@@ -36,8 +36,20 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    env:
+      # fine-grained token with Contents read/write on SubhajitIITG/arxiv_radar_library (repo secret LIBRARY_TOKEN)
+      LIBRARY_TOKEN: ${{ secrets.LIBRARY_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+
+      # private research profile + personal data ("For you", Cited you, People) live in the private repo
+      - name: Check out the private repo
+        if: env.LIBRARY_TOKEN != ''
+        uses: actions/checkout@v4
+        with:
+          repository: SubhajitIITG/arxiv_radar_library
+          token: ${{ secrets.LIBRARY_TOKEN }}
+          path: private_repo
 
       - uses: actions/setup-python@v5
         with:
@@ -69,6 +81,8 @@ jobs:
           if [[ "$EARLY" == "yes" && "$(date -u +%u)" == "7" || "$PEOPLE" == "true" ]]; then
             python scripts/people.py || echo "people update failed (kept previous list)"
           fi
+          # move everything personal out of the public data (into private_repo/private when available)
+          python scripts/privatize.py
 
       - name: Commit data
         run: |
@@ -80,6 +94,24 @@ jobs:
           else
             git commit -m "data: arXiv update $(date -u +%F)"
             # another push may have landed meanwhile: replay on top, keeping this run's fresh data on conflicts
+            for i in 1 2 3 4; do
+              git pull --rebase -X theirs && git push && break
+              git rebase --abort 2>/dev/null || true
+              sleep $((i * 15))
+            done
+          fi
+
+      - name: Commit private data
+        if: env.LIBRARY_TOKEN != ''
+        run: |
+          cd private_repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add private
+          if git diff --cached --quiet; then
+            echo "No private changes."
+          else
+            git commit -m "private: update $(date -u +%F)"
             for i in 1 2 3 4; do
               git pull --rebase -X theirs && git push && break
               git rebase --abort 2>/dev/null || true

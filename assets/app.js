@@ -888,19 +888,24 @@ async function renderPublished(q, el) {
   const since = rg.from, until = rg.to;
   const all = (await Promise.all(S.pubMonths.filter((m) => m >= since.slice(0, 7) && m <= until.slice(0, 7)).map(getPub))).flat();
   const inWin = all.filter((x) => x.date >= since && x.date <= until);
-  const cnt = { "": inWin.length }; inWin.forEach((x) => (cnt[x.pub] = (cnt[x.pub] || 0) + 1));
-  const list = inWin.filter((x) => (!j || x.pub === j) && (!mine || isMatch(x))).sort((a, b) => b.date.localeCompare(a.date) || (b.match || 0) - (a.match || 0));
+  const area = AREAS.includes(q.a) ? q.a : "";
+  const inArea = (x) => !area || (x.topics || []).includes(area);
+  const cnt = { "": 0 }; inWin.filter(inArea).forEach((x) => { cnt[""]++; cnt[x.pub] = (cnt[x.pub] || 0) + 1; });
+  const inJ = inWin.filter((x) => (!j || x.pub === j) && (!mine || isMatch(x)));
+  const acnt = { "": inJ.length }; inJ.forEach((x) => (x.topics || []).forEach((t) => (acnt[t] = (acnt[t] || 0) + 1)));
+  const list = inJ.filter(inArea).sort((a, b) => b.date.localeCompare(a.date) || (b.match || 0) - (a.match || 0));
   const n = +q.n || PAGE;
   let lastDate = "", body = "";
   for (const p of list.slice(0, n)) {
     if (p.date !== lastDate) { body += `<div class="daygroup">${fmtDay(p.date)}</div>`; lastDate = p.date; }
     body += paperHTML(p);
   }
-  const nav = (o) => go("published", { j, r: rg.r, from: rg.r === "custom" ? rg.from : "", to: rg.r === "custom" ? rg.to : "", mine: mine ? "1" : "", ...o });
+  const nav = (o) => go("published", { j, a: area, r: rg.r, from: rg.r === "custom" ? rg.from : "", to: rg.r === "custom" ? rg.to : "", mine: mine ? "1" : "", ...o });
   el.innerHTML = `<header class="head"><div class="kicker">Journals · ${esc(lastM)}</div><h1 class="h-page">Published</h1>
       <p class="lede">New papers in your areas from Phys. Rev. Lett., Phys. Rev. D, JHEP, Eur. Phys. J. C and Phys. Lett. B, checked daily against what each journal published, plus arXiv papers that gained one of these journal references.</p></header>
     <div class="toolbar"><div class="seg" id="jSeg">${["", ...J].map((k) => `<button data-j="${k}" class="${j === k ? "on" : ""}">${k || "All"}<span class="c">${cnt[k] || 0}</span></button>`).join("")}</div>
       <span class="grow"></span><span class="chip ${mine ? "on" : ""}" id="pMine">For you only</span></div>
+    <div class="tabs-area" id="pAreas"><button data-pa="" class="${area ? "" : "on"}">All areas<span class="c">${acnt[""] || 0}</span></button>${AREAS.map((k) => `<button data-pa="${k}" class="${area === k ? "on" : ""}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}<span class="c">${acnt[k] || 0}</span></button>`).join("")}</div>
     ${rangeHTML(rg, "pRange")}
     <p class="feedhead">${fmtD(since)} – ${fmtD(until)}${S.pubMonths.length && since.slice(0, 7) < S.pubMonths[0] ? ` · journal tracking starts ${fmtMonth(S.pubMonths[0])}` : ""}</p>
     ${body || `<div class="empty">Nothing in this window.</div>`}
@@ -908,6 +913,7 @@ async function renderPublished(q, el) {
   typeset(el);
   $$("#jSeg button", el).forEach((b) => (b.onclick = () => nav({ j: b.dataset.j })));
   $("#pMine", el).onclick = () => nav({ mine: mine ? "" : "1" });
+  $$("#pAreas [data-pa]", el).forEach((b) => (b.onclick = () => nav({ a: b.dataset.pa, n: "" })));
   wireRange(el, "pRange", rg, nav);
   if ($("#pMore", el)) $("#pMore", el).onclick = () => nav({ n: n + PAGE });
 }

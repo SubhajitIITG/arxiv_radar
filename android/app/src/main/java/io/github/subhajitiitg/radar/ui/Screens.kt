@@ -332,11 +332,16 @@ fun JournalScreen(app: AppState, nav: NavHostController, j: String) {
             .filter { it.pub == j && it.date >= from }.sortedByDescending { it.date }
         loading = false
     }
+    var area by rememberSaveable { mutableStateOf("") }
+    val shown = if (area.isEmpty()) papers else papers.filter { area in it.topics }
     Column {
         Bar(j, nav, back = true)
         ChipsLine(listOf(7L to "1 week", 30L to "1 month", 90L to "3 months"), range) { range = it }
-        PaperList(app, nav, papers, loading, "Nothing in your areas from $j in this period.") {
-            Text("${papers.size} papers in your areas", Modifier.padding(16.dp, 8.dp), color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(6.dp))
+        PillRow(listOf("" to "All ${papers.size}") + AREAS.map { a -> a to "${AREA_NAME[a]} ${papers.count { a in it.topics }}" }, area,
+            dots = AREAS.associateWith { areaColor(it) }) { area = it }
+        PaperList(app, nav, shown, loading, "Nothing in this area from $j in this period.") {
+            Text("${shown.size} papers${if (area.isNotEmpty()) " in ${AREA_NAME[area]}" else " in your areas"}", Modifier.padding(16.dp, 8.dp), color = Muted, fontSize = 13.sp)
         }
     }
 }

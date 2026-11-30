@@ -1066,6 +1066,46 @@ async function renderJobs(q, el) {
 }
 
 /* ---------------------------------------------------------------- ADMIN */
+// editable lists of the owner profile (saved to private/me.json)
+const ME_FIELDS = {
+  talks: { title: "Talks & posters", cols: [["kind", "Type (Talk, Seminar, Poster…)", 8], ["title", "Title", 30], ["event", "Event / place", 22], ["when", "Date", 10]], blank: { kind: "Talk", title: "", event: "", when: "" } },
+  education: { title: "Education", cols: [["what", "Degree / role", 8], ["where", "Institution", 26], ["when", "Years", 10]], blank: { what: "", where: "", when: "" } },
+  schools: { title: "Schools & workshops", cols: [["event", "School / workshop, place", 30], ["when", "Date", 12]], blank: { event: "", when: "" } },
+};
+function editMeList(box, me, key) {
+  const F = ME_FIELDS[key];
+  let rows = (me[key] || []).map((x) => ({ ...x }));
+  const dlg = document.createElement("div");
+  dlg.className = "me-edit";
+  const draw = () => {
+    dlg.innerHTML = `<div class="me-edit-in"><div class="sec"><h2>Edit ${F.title}</h2><span class="n">newest first</span></div>
+      ${rows.map((x, i) => `<div class="me-row">${F.cols.map(([k, l, w]) => `<input class="input" data-i="${i}" data-k="${k}" placeholder="${esc(l)}" value="${esc(x[k] || "")}" style="flex:${w}">`).join("")}
+        <button class="link" data-up="${i}" title="Move up">↑</button><button class="link" data-rm="${i}" title="Remove">✕</button></div>`).join("")}
+      <div class="toolbar"><button class="btn" id="meAdd">+ Add</button><span class="grow"></span><button class="btn" id="meCancel">Cancel</button><button class="btn accent" id="meSave">Save</button></div>
+      <p class="muted small" id="meMsg"></p></div>`;
+    const read = () => $$("[data-i]", dlg).forEach((inp) => (rows[+inp.dataset.i][inp.dataset.k] = inp.value.trim()));
+    $("#meAdd", dlg).onclick = () => { read(); rows.unshift({ ...F.blank }); draw(); $("[data-i='0']", dlg)?.focus(); };
+    $$("[data-rm]", dlg).forEach((b) => (b.onclick = () => { read(); rows.splice(+b.dataset.rm, 1); draw(); }));
+    $$("[data-up]", dlg).forEach((b) => (b.onclick = () => { read(); const i = +b.dataset.up; if (i > 0) [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; draw(); }));
+    $("#meCancel", dlg).onclick = () => dlg.remove();
+    $("#meSave", dlg).onclick = async () => {
+      read();
+      const msg = $("#meMsg", dlg); msg.textContent = "Saving…";
+      try {
+        const url = `https://api.github.com/repos/${PRIV_REPO}/contents/private/me.json`;
+        const cur = await fetch(url, { cache: "no-store", headers: ghHeaders(ADMIN.token) }).then((r) => r.json());
+        const fresh = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(cur.content.replace(/\n/g, "")), (c) => c.charCodeAt(0))));
+        fresh[key] = rows.filter((x) => Object.values(x).some((v) => v && v !== F.blank.kind));
+        const r = await fetch(url, { method: "PUT", headers: { ...ghHeaders(ADMIN.token), "Content-Type": "application/json" },
+          body: JSON.stringify({ message: `Profile: update ${key}`, sha: cur.sha, content: btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(fresh, null, 1)))) }) });
+        if (!r.ok) throw new Error(r.status === 403 ? "This key cannot write to the private repo (needs Contents: read and write)." : "Saving failed (" + r.status + ").");
+        dlg.remove(); toast("Saved"); renderMe(box);
+      } catch (e) { msg.textContent = e.message; }
+    };
+  };
+  draw();
+  box.appendChild(dlg);
+}
 async function renderMe(box) { // owner profile (private/me.json) + live publications and citations from INSPIRE
   let me;
   try { me = await privGet("me.json"); } catch { box.innerHTML = `<div class="empty">Add private/me.json to show your profile here.</div>`; return; }
@@ -1085,17 +1125,18 @@ async function renderMe(box) { // owner profile (private/me.json) + live publica
       <div class="me-cols">
         <div><div class="sec"><h2>Publications</h2><span class="n">live from INSPIRE</span></div><ol class="me-pubs" id="mePubs"><li class="muted">Loading…</li></ol></div>
         <div>
-          <div class="sec"><h2>Talks & posters</h2></div>
+          <div class="sec"><h2>Talks & posters</h2><span class="grow"></span><button class="link" data-edit="talks">Edit</button></div>
           <ul class="me-list">${(me.talks || []).map((t) => `<li><span class="me-k">${esc(t.kind)}</span><b>${esc(t.title)}</b><span class="muted small">${esc(t.event)} · ${esc(t.when)}</span></li>`).join("")}</ul>
-          <div class="sec"><h2>Education</h2></div>
+          <div class="sec"><h2>Education</h2><span class="grow"></span><button class="link" data-edit="education">Edit</button></div>
           <ul class="me-list">${(me.education || []).map((e) => `<li><b>${esc(e.what)}</b> · ${esc(e.where)}<span class="muted small">${esc(e.when)}</span></li>`).join("")}</ul>
-          <div class="sec"><h2>Schools & workshops</h2></div>
+          <div class="sec"><h2>Schools & workshops</h2><span class="grow"></span><button class="link" data-edit="schools">Edit</button></div>
           <ul class="me-list">${(me.schools || []).map((e) => `<li>${esc(e.event)}<span class="muted small">${esc(e.when)}</span></li>`).join("")}</ul>
           <div class="sec"><h2>Group</h2></div>
           <p class="small">${esc((me.group || []).join(" · "))}</p>
           <p class="muted small">${esc(me.open_to || "")}</p>
         </div>
       </div></section>`;
+  $$("[data-edit]", box).forEach((b) => (b.onclick = () => editMeList(box, me, b.dataset.edit)));
   try {
     const q = encodeURIComponent("a " + me.inspire_bai);
     const d = await fetch(`https://inspirehep.net/api/literature?q=${q}&sort=mostrecent&size=100&fields=titles,arxiv_eprints,publication_info,citation_count,authors.full_name,earliest_date`).then((r) => r.json());

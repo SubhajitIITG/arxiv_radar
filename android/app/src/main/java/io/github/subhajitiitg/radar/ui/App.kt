@@ -52,6 +52,13 @@ class AppState(ctx: Context) {
     var message: String? by mutableStateOf(null)
     var lastCheck = 0L
     var syncStatus by mutableStateOf("")
+    var isAdmin by mutableStateOf(repo.owner.isAdmin)   // owner logged in: private sections visible
+
+    suspend fun ownerLogIn(key: String): String? {
+        val err = repo.owner.logIn(key) ?: run { isAdmin = true; repo.clearPrivate(); refresh(fresh = true, quiet = true); return null }
+        return err
+    }
+    fun ownerLogOut() { repo.owner.logOut(); isAdmin = false; repo.clearPrivate(); scope.launch { refresh(fresh = false, quiet = true) } }
     private val scope = kotlinx.coroutines.MainScope()
     private var syncJob: kotlinx.coroutines.Job? = null
 
@@ -91,6 +98,17 @@ private val TABS = listOf(
     Tab("people", "People", Icons.Filled.Person),
 )
 
+private val PRIVATE_TABS = setOf("foryou", "library", "people")
+
+@Composable
+private fun OwnerOnly(nav: NavHostController) {
+    androidx.compose.foundation.layout.Column(Modifier.padding(32.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+        Text("Owner only", style = MaterialTheme.typography.headlineSmall)
+        Text("This section is private. Log in with your GitHub key in Settings → Owner login.")
+        androidx.compose.material3.Button(onClick = { nav.navigate("settings") }) { Text("Open Settings") }
+    }
+}
+
 fun NavHostController.openPaper(app: AppState, p: Paper) { app.open = p; navigate("paper") }
 fun NavHostController.openTopic(tag: String) = navigate("topic/" + Uri.encode(tag))
 
@@ -105,8 +123,9 @@ fun RadarApp(app: AppState) {
     Scaffold(
         snackbarHost = { SnackbarHost(snack) },
         bottomBar = {
-            if (route in TABS.map { it.route }) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                TABS.forEach { t ->
+            val tabs = TABS.filter { app.isAdmin || it.route !in PRIVATE_TABS }
+            if (route in tabs.map { it.route }) NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                tabs.forEach { t ->
                     NavigationBarItem(
                         selected = route == t.route,
                         onClick = {
@@ -126,10 +145,10 @@ fun RadarApp(app: AppState) {
     ) { pad ->
         NavHost(nav, startDestination = "today", modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
             composable("today") { TodayScreen(app, nav) }
-            composable("foryou") { ForYouScreen(app, nav) }
+            composable("foryou") { if (app.isAdmin) ForYouScreen(app, nav) else OwnerOnly(nav) }
             composable("explore") { ExploreScreen(app, nav) }
-            composable("library") { LibraryScreen(app, nav) }
-            composable("people") { PeopleScreen(app, nav) }
+            composable("library") { if (app.isAdmin) LibraryScreen(app, nav) else OwnerOnly(nav) }
+            composable("people") { if (app.isAdmin) PeopleScreen(app, nav) else OwnerOnly(nav) }
             composable("paper") { app.open?.let { PaperScreen(app, nav, it) } }
             composable("topic/{tag}") { TopicScreen(app, nav, it.arguments?.getString("tag") ?: "") }
             composable("journal/{j}") { JournalScreen(app, nav, it.arguments?.getString("j") ?: "PRD") }

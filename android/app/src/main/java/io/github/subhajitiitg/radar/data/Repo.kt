@@ -26,6 +26,30 @@ class Repo(private val ctx: Context) {
     }
 
     private val dir = File(ctx.filesDir, "cache").apply { mkdirs() }
+    val owner = Owner(ctx)
+    private val overlay = ConcurrentHashMap<String, Map<String, Triple<Double, List<String>, List<String>>>>()
+
+    /** Private "For you" scores for a year (owner only): id -> (match, themes, followed authors). */
+    private suspend fun ov(y: String): Map<String, Triple<Double, List<String>, List<String>>> = overlay[y] ?: run {
+        val t = owner.get("overlay/$y.json") ?: return emptyMap()
+        withContext(Dispatchers.Default) {
+            val o = JSONObject(t); val th = o.optJSONArray("themes"); val p = o.optJSONObject("p") ?: JSONObject()
+            val names = List(th?.length() ?: 0) { th!!.optString(it) }
+            val m = HashMap<String, Triple<Double, List<String>, List<String>>>()
+            p.keys().forEach { k ->
+                val e = p.getJSONArray(k)
+                val w = e.optJSONArray(1); val a = e.optJSONArray(2)
+                m[k] = Triple(e.optDouble(0, 0.0), List(w?.length() ?: 0) { names.getOrElse(w!!.optInt(it)) { "" } }, List(a?.length() ?: 0) { a!!.optString(it) })
+            }
+            m
+        }.also { overlay[y] = it }
+    }
+
+    private suspend fun withOv(ps: List<Paper>): List<Paper> {
+        if (!owner.isAdmin || ps.isEmpty()) return ps
+        val maps = ps.map { it.date.take(4) }.distinct().associateWith { ov(it) }
+        return ps.map { p -> maps[p.date.take(4)]?.get(p.arxiv.ifEmpty { if (p.doi.isNotEmpty()) "doi:${p.doi}" else p.key })?.let { (m, w, a) -> p.copy(match = m, why = w, watch = a) } ?: p }
+    }
     private val months = ConcurrentHashMap<String, List<Paper>>()
     private val pubs = ConcurrentHashMap<String, List<Paper>>()
     private val years = ConcurrentHashMap<String, List<Paper>>()
@@ -73,8 +97,10 @@ class Repo(private val ctx: Context) {
         val before = updated
         updated = idx.optString("updated")
         latestDay = idx.optString("latest_day")
-        threshold = idx.optJSONObject("profile")?.optDouble("threshold", 3.5) ?: 3.5
-        profileThemes = idx.optJSONObject("profile")?.optJSONArray("clusters")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
+        // the research profile is private (owner only)
+        val prof = owner.get("profile.json")?.let { runCatching { JSONObject(it) }.getOrNull() }
+        threshold = prof?.optDouble("match_threshold", 3.5) ?: 1e9
+        profileThemes = prof?.optJSONArray("clusters")?.let { a -> List(a.length()) { a.getJSONObject(it).optString("label") } } ?: emptyList()
         mainMonths = idx.optJSONArray("months")?.let { a -> List(a.length()) { a.getJSONObject(it).optString("month") } }?.sorted() ?: emptyList()
         mainYears = idx.optJSONArray("years")?.let { a -> List(a.length()) { a.optString(it) }.toSet() } ?: emptySet()
         mainPub = idx.optJSONArray("published")?.let { a -> List(a.length()) { a.getJSONObject(it).optString("month") } }?.toSet() ?: emptySet()
@@ -102,7 +128,8 @@ class Repo(private val ctx: Context) {
             archPub = o.optJSONArray("published")?.let { arr -> List(arr.length()) { arr.getJSONObject(it).optString("month") } }?.toSet() ?: emptySet()
         }
         pubMonths = (mainPub + archPub).sorted()
-        text(MAIN + "citing.json", fresh)?.let { c ->
+        citing = emptyList()
+        owner.get("citing.json")?.let { c ->
             val arr = JSONObject(c).optJSONArray("papers") ?: JSONArray()
             citing = List(arr.length()) { i ->
                 val o = arr.getJSONObject(i)
@@ -120,19 +147,19 @@ class Repo(private val ctx: Context) {
     suspend fun month(m: String): List<Paper> = months[m] ?: run {
         val url = if (m !in mainMonths && m in archMonths) "${ARCH}papers/$m.json" else "${MAIN}papers/$m.json"
         val t = text(url, false) ?: return emptyList()
-        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { Paper.fromJson(arr.getJSONObject(it)) } }.also { months[m] = it }
+        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { Paper.fromJson(arr.getJSONObject(it)) } }.let { withOv(it) }.also { months[m] = it }
     }
 
     suspend fun published(m: String): List<Paper> = pubs[m] ?: run {
         if (m !in pubMonths) return emptyList()
         val t = text(if (m !in mainPub && m in archPub) "${ARCH}published/$m.json" else "${MAIN}published/$m.json", false) ?: return emptyList()
-        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { Paper.fromJson(arr.getJSONObject(it)) } }.also { pubs[m] = it }
+        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { Paper.fromJson(arr.getJSONObject(it)) } }.let { withOv(it) }.also { pubs[m] = it }
     }
 
     suspend fun year(y: String): List<Paper> = years[y] ?: run {
         val url = if (y !in mainYears && y in archYears) "${ARCH}index/$y.json" else "${MAIN}index/$y.json"
         val t = text(url, false) ?: return emptyList()
-        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { Paper.fromIndexRow(arr.getJSONArray(it)) } }.also { years[y] = it }
+        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { Paper.fromIndexRow(arr.getJSONArray(it)) } }.let { withOv(it) }.also { years[y] = it }
     }
 
     /** Papers (and journal publications) between two dates. Long ranges use the compact yearly index. */
@@ -161,13 +188,15 @@ class Repo(private val ctx: Context) {
     /** Papers outside the research areas ("Full arXiv"): main repo from 2026-06, archive before. */
     suspend fun other(m: String): List<Paper> = others[m] ?: run {
         val t = text("${MAIN}other/$m.json", false) ?: text("${ARCH}other/$m.json", false) ?: return emptyList()
-        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { Paper.fromJson(arr.getJSONObject(it)) } }.also { others[m] = it }
+        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { Paper.fromJson(arr.getJSONObject(it)) } }.let { withOv(it) }.also { others[m] = it }
     }
 
     /** Researcher directory (data/people.json, rebuilt weekly). */
     @Volatile private var peopleCache: People? = null
+    fun clearPrivate() { overlay.clear(); peopleCache = null; months.clear(); pubs.clear(); others.clear(); years.clear() }
+
     suspend fun people(fresh: Boolean = false): People? = peopleCache?.takeIf { !fresh } ?: run {
-        val t = text(MAIN + "people.json", fresh) ?: return null
+        val t = owner.get("people.json") ?: return null
         withContext(Dispatchers.Default) { People.fromJson(JSONObject(t)) }.also { peopleCache = it }
     }
 

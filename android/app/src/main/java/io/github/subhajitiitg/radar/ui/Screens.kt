@@ -125,7 +125,8 @@ fun TodayScreen(app: AppState, nav: NavHostController) {
     var idx by rememberSaveable { mutableIntStateOf(-1) }
     val i = if (days.isEmpty()) -1 else if (idx < 0 || idx >= days.size) days.size - 1 else idx
     val day = if (i >= 0) days[i] else ""
-    var tab by rememberSaveable { mutableStateOf("foryou") }
+    var tab by rememberSaveable { mutableStateOf(if (app.isAdmin) "foryou" else "all") }
+    if (!app.isAdmin && tab == "foryou") tab = "all"
     var kind by rememberSaveable { mutableStateOf("") }
     var all by remember { mutableStateOf<List<Paper>>(emptyList()) }
     var others by remember { mutableStateOf<List<Paper>>(emptyList()) }
@@ -165,7 +166,7 @@ fun TodayScreen(app: AppState, nav: NavHostController) {
             SettingsAction(nav)
         }
         BriefCard(app, nav, day, all)
-        val tabs = listOf("foryou" to "For you", "all" to "All") + AREAS.map { it to (AREA_NAME[it] ?: it) } + listOf("full" to "Full arXiv")
+        val tabs = (if (app.isAdmin) listOf("foryou" to "For you") else emptyList()) + listOf("all" to "All") + AREAS.map { it to (AREA_NAME[it] ?: it) } + listOf("full" to "Full arXiv")
         PillRow(tabs, tab, dots = AREAS.associateWith { areaColor(it) }) { tab = it }
         Spacer(Modifier.height(10.dp))
         Segmented(listOf(Triple("", "All", inTab.size), Triple("PREPRINT", "Preprint", kc[Kind.PREPRINT] ?: 0),
@@ -445,7 +446,9 @@ fun SettingsScreen(app: AppState, nav: NavHostController) {
                 AssistChip(onClick = { openUrl(ctx, "https://github.com/SubhajitIITG/arxiv_radar/actions/workflows/update.yml") }, label = { Text("Run update (owner)") })
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            LibrarySettings(app)
+            OwnerSettings(app)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            if (app.isAdmin) LibrarySettings(app)
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             AiSettings(app)
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -535,3 +538,28 @@ private fun AiSettings(app: AppState) {
 @Suppress("unused")
 @Composable
 private fun Centered(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
+
+
+@Composable
+private fun OwnerSettings(app: AppState) {
+    val scope = rememberCoroutineScope()
+    var key by remember { mutableStateOf(app.library.syncToken) }
+    var msg by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Owner login", fontWeight = FontWeight.SemiBold)
+        if (app.isAdmin) {
+            Text("Logged in as ${app.repo.owner.login}. For you, Cited you, Library and People are open on this phone.", color = Muted, fontSize = 14.sp)
+            androidx.compose.material3.OutlinedButton(onClick = { app.ownerLogOut() }) { Text("Log out") }
+        } else {
+            Text("For you, Cited you, Library and People are private. Enter your GitHub key (the same fine-grained token as Library sync).", color = Muted, fontSize = 14.sp)
+            OutlinedTextField(value = key, onValueChange = { key = it }, singleLine = true, label = { Text("GitHub key") },
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+            androidx.compose.material3.Button(enabled = !busy && key.isNotBlank(), onClick = {
+                busy = true; msg = "Checking with GitHub…"
+                scope.launch { msg = app.ownerLogIn(key) ?: "Welcome back"; busy = false }
+            }) { Text("Log in") }
+            if (msg.isNotEmpty()) Text(msg, color = Muted, fontSize = 13.sp)
+        }
+    }
+}

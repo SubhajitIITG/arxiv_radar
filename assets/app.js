@@ -593,8 +593,11 @@ async function renderToday(q, el) {
   if (tab === "full") inTab.forEach((p) => (subc[p.primary] = (subc[p.primary] || 0) + 1));
   else inTab.forEach((p) => (p.tags || []).forEach((t) => (subc[t] = (subc[t] || 0) + 1)));
   const sub = q.t && subc[q.t] ? q.t : "";
+  // Full arXiv keeps arXiv's own listing order: new submissions, then cross-lists (then journal papers), each by arXiv number
+  const KR = { preprint: 0, cross: 1, published: 2 };
+  const arxivOrder = (a, b) => KR[kindOf(a)] - KR[kindOf(b)] || String(aid(a) || a.id).localeCompare(String(aid(b) || b.id), undefined, { numeric: true });
   const list = inTab.filter((p) => !sub || (tab === "full" ? p.primary === sub : (p.tags || []).includes(sub)))
-    .sort((a, b) => (tab === "all" || tab === "full" ? prio(a) - prio(b) : 0) || (b.match || 0) - (a.match || 0) || (tab in (b.scores || {}) ? b.scores[tab] - a.scores[tab] : 0));
+    .sort(tab === "full" ? arxivOrder : (a, b) => (tab === "all" ? prio(a) - prio(b) : 0) || (b.match || 0) - (a.match || 0) || (tab in (b.scores || {}) ? b.scores[tab] - a.scores[tab] : 0));
   // best paper per area: suggestions beyond the main interest
   const used = new Set();
   const picks = AREAS.map((k) => {
@@ -623,7 +626,7 @@ async function renderToday(q, el) {
         <div class="tabs-area" id="areaTabs">${tabBtn("foryou", "For you", fy.length)}${tabBtn("all", "All", papers.length)}${AREAS.map((k) => tabBtn(k, AREA_NAME[k], counts[k] || 0, true)).join("")}${tabBtn("full", "Full arXiv", papers.length + otherN)}</div>
         <div class="kindbar" id="kindBar">${[["", "All", base.length], ["preprint", "Preprints", kcount.preprint], ["cross", "Cross-lists", kcount.cross], ["published", "Published", kcount.published]]
           .map(([k, l, n]) => `<button data-k="${k}" class="${kind === k ? "on" : ""}">${k ? `<span class="kind kind-${k}"></span>` : ""}${l}<span class="c">${n}</span></button>`).join("")}</div>
-        ${tab === "full" ? `<p class="feedhead">Every hep-ph, hep-ex and hep-lat submission of the day, cross-lists included. Your suggestions stay in “For you”.</p>` : ""}
+        ${tab === "full" ? `<p class="feedhead">Every hep-ph, hep-ex and hep-lat paper of the day in arXiv order: new submissions, then cross-lists, by arXiv number. Your suggestions stay in “For you”.</p>` : ""}
         ${Object.keys(subc).length > 1 ? `<div class="subchips">${Object.entries(subc).sort((a, b) => b[1] - a[1]).slice(0, 16).map(([t, n]) => `<span class="chip ${sub === t ? "on" : ""}" data-sub="${esc(t)}">${esc(t)} <span class="c">${n}</span></span>`).join("")}</div>` : ""}
         <div class="briefing" id="briefBox" hidden></div>
         ${list.map((p) => paperHTML(p)).join("") || `<div class="empty">${kind

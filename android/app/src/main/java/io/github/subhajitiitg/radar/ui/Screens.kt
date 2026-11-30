@@ -118,18 +118,26 @@ fun TodayScreen(app: AppState, nav: NavHostController) {
     var tab by rememberSaveable { mutableStateOf("foryou") }
     var kind by rememberSaveable { mutableStateOf("") }
     var all by remember { mutableStateOf<List<Paper>>(emptyList()) }
+    var others by remember { mutableStateOf<List<Paper>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(day, app.tick) {
         if (day.isEmpty()) { loading = !app.repo.loaded; return@LaunchedEffect }
         loading = true
         val m = day.take(7)
         all = app.repo.month(m).filter { it.date == day } + app.repo.published(m).filter { it.date == day }
+        others = emptyList()
         loading = false
     }
+    // the rest of hep-ph/ex/lat ("Full arXiv") is loaded only when that tab is opened
+    LaunchedEffect(day, tab, app.tick) {
+        if (tab == "full" && day.isNotEmpty() && others.isEmpty()) others = app.repo.other(day.take(7)).filter { it.date == day }
+    }
     val th = app.repo.threshold
-    val inTab = when (tab) { "foryou" -> all.filter { it.isMatch(th) }; "all" -> all; else -> all.filter { tab in it.topics } }
-    val shown = inTab.filter { kind.isEmpty() || it.kind.name == kind }.sortedWith(
-        compareBy<Paper> { if (tab == "all") io.github.subhajitiitg.radar.data.areaPriority(it.area) else 0 }.thenByDescending { it.match }.thenByDescending { it.scoreOf(tab) })
+    val inTab = when (tab) { "foryou" -> all.filter { it.isMatch(th) }; "all" -> all; "full" -> all + others; else -> all.filter { tab in it.topics } }
+    val shown = inTab.filter { kind.isEmpty() || it.kind.name == kind }.let { l ->
+        if (tab == "full") l.sortedWith(io.github.subhajitiitg.radar.data.ARXIV_ORDER)
+        else l.sortedWith(compareBy<Paper> { if (tab == "all") io.github.subhajitiitg.radar.data.areaPriority(it.area) else 0 }.thenByDescending { it.match }.thenByDescending { it.scoreOf(tab) })
+    }
     val kc = Kind.entries.associateWith { k -> inTab.count { it.kind == k } }
 
     val np = all.count { it.kind == Kind.PREPRINT }; val nc = all.count { it.kind == Kind.CROSS }; val nj = all.count { it.kind == Kind.PUBLISHED }
@@ -144,12 +152,14 @@ fun TodayScreen(app: AppState, nav: NavHostController) {
             SettingsAction(nav)
         }
         BriefCard(app, nav, day, all)
-        val tabs = listOf("foryou" to "For you", "all" to "All") + AREAS.map { it to (AREA_NAME[it] ?: it) }
+        val tabs = listOf("foryou" to "For you", "all" to "All") + AREAS.map { it to (AREA_NAME[it] ?: it) } + listOf("full" to "Full arXiv")
         PillRow(tabs, tab, dots = AREAS.associateWith { areaColor(it) }) { tab = it }
         Spacer(Modifier.height(10.dp))
         Segmented(listOf(Triple("", "All", inTab.size), Triple("PREPRINT", "Preprint", kc[Kind.PREPRINT] ?: 0),
             Triple("CROSS", "Cross-list", kc[Kind.CROSS] ?: 0), Triple("PUBLISHED", "Published", kc[Kind.PUBLISHED] ?: 0)), kind) { kind = it }
         Spacer(Modifier.height(6.dp))
+        if (tab == "full") Text("Every hep-ph, hep-ex and hep-lat paper of the day in arXiv order: new submissions, then cross-lists, by arXiv number.",
+            Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = Muted, fontSize = 12.5.sp)
         PaperList(app, nav, shown, loading,
             empty = if (tab == "foryou" && kind.isEmpty()) "Nothing matched your profile on this day. Try All." else "No papers here on this day.")
     }

@@ -148,3 +148,17 @@ class People(val updated: String, val since: String, val minPapers: Int, val lis
         }
     }
 }
+
+
+/** arXiv listing order: new submissions first, then cross-lists (then journal papers), each by arXiv number. */
+val ARXIV_ORDER: Comparator<Paper> = compareBy<Paper> { it.kind.ordinal }.thenComparator { a, b -> arxivIdCompare(a.arxiv.ifEmpty { a.key }, b.arxiv.ifEmpty { b.key }) }
+
+fun arxivIdCompare(a: String, b: String): Int {
+    val x = a.split('.', '/'); val y = b.split('.', '/')
+    for (i in 0 until minOf(x.size, y.size)) {
+        val u = x[i].toLongOrNull(); val v = y[i].toLongOrNull()
+        val c = if (u != null && v != null) u.compareTo(v) else x[i].compareTo(y[i])
+        if (c != 0) return c
+    }
+    return x.size - y.size
+}

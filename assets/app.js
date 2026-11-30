@@ -893,7 +893,7 @@ function personCard(x, first = []) {
   return `<article class="person">
     <div class="pdonut">${donut(areas)}</div>
     <div class="pbody">
-      <div class="pname"><a href="https://inspirehep.net/authors/${id}" target="_blank" rel="noopener">${esc(name)}</a>${role ? `<span class="prole prole-${esc(role.split(" ")[0].toLowerCase())}">${esc(role)}</span>` : ""}</div>
+      <div class="pname"><button class="pwatch ${PWATCH?.[id] ? "on" : ""}" data-w="${id}" title="${PWATCH?.[id] ? "Remove from watchlist" : "Add to watchlist"}">${PWATCH?.[id] ? "♥" : "♡"}</button><a href="https://inspirehep.net/authors/${id}" target="_blank" rel="noopener">${esc(name)}</a>${role ? `<span class="prole prole-${esc(role.split(" ")[0].toLowerCase())}">${esc(role)}</span>` : ""}</div>
       <div class="pinst">${flag(cc)} ${esc(inst || "Institution unknown")}${country ? ` · ${esc(country)}` : ""}</div>
       <div class="pshare">${pctList(areas, 3, first)}</div>
       <div class="ptags">${tags.map((t) => `<span class="t" data-tag="${esc(t)}">${esc(t)}</span>`).join("")}</div>
@@ -903,13 +903,13 @@ function personCard(x, first = []) {
     </div></article>`;
 }
 async function renderPeople(q, el) {
-  if (!PEOPLE) { el.innerHTML = `<div class="loading">Loading researchers…</div>`; try { PEOPLE = await privGet("people.json"); } catch { el.innerHTML = `<div class="empty">The researcher directory is being built. It appears after the next weekly update.</div>`; return; } }
+  if (!PEOPLE) { el.innerHTML = `<div class="loading">Loading researchers…</div>`; try { [PEOPLE] = await Promise.all([privGet("people.json"), loadWatch().catch(() => { PWATCH = {}; })]); } catch { el.innerHTML = `<div class="empty">The researcher directory is being built. It appears after the next weekly update.</div>`; return; } }
   // areas in the order you pick them: researchers are ranked by their share in the 1st, then the 2nd, ...
   const order = [...new Set((q.a || "").split(",").filter((a) => AREAS.includes(a)))];
   const c = q.c || "", role = q.r || "", text = (q.q || "").toLowerCase();
   const sort = q.s || (order.length ? "share" : "papers");
   const minPct = order.length ? (q.m === undefined || q.m === "" ? 25 : +q.m) : 0;
-  const nav = (o) => go("people", { c, a: order.join(","), r: role, q: q.q || "", s: q.s || "", m: q.m ?? "", ...o });
+  const nav = (o) => go("people", { c, a: order.join(","), r: role, q: q.q || "", s: q.s || "", m: q.m ?? "", w: q.w || "", ...o });
   const all = PEOPLE.people;
   const ROLES = ["Faculty", "Junior faculty", "Postdoc", "PhD"];
   const share = (x, a) => { const tot = Object.values(x[9]).reduce((s, v) => s + v, 0) || 1; return (x[9][a] || 0) / tot; };
@@ -917,6 +917,7 @@ async function renderPeople(q, el) {
     (!text || (x[1] + " " + x[3] + " " + x[4]).toLowerCase().includes(text)));
   const head = `<header class="head"><div class="kicker">Researchers · INSPIRE</div><h1 class="h-page">People</h1>
       <p class="lede">${all.length.toLocaleString()} researchers with at least ${PEOPLE.min_papers} papers in your areas since ${esc(PEOPLE.since)} (collaborations over ${PEOPLE.max_authors} authors left out). Updated weekly.</p></header>
+    <div class="toolbar"><div class="seg" id="pView"><button data-pv="" class="${q.w ? "" : "on"}">All researchers</button><button data-pv="1" class="${q.w ? "on" : ""}">♥ Watchlist<span class="c">${Object.keys(PWATCH || {}).length}</span></button></div></div>
     <div class="toolbar"><input class="input" id="pQ" type="search" placeholder="Name, institution or country" value="${esc(q.q || "")}" style="flex:1;min-width:13rem">
       <select class="input" id="pSort"><option value="papers">Most papers</option><option value="cites">Most cited</option><option value="recent">Recently active</option>${order.length ? `<option value="share">By area share (${order.map((a) => AREA_NAME[a]).join(" → ")})</option>` : ""}</select></div>
     <div class="chips"><span class="muted small">Rank by area share:</span>${AREAS.map((k) => { const i = order.indexOf(k);
@@ -925,7 +926,25 @@ async function renderPeople(q, el) {
         <button class="link" id="pClear">clear</button>` : ""}</div>
     ${order.length ? `<p class="muted small" style="margin:.2rem 0 .6rem">Ranked by share of papers in ${order.map((a) => `<b>${esc(AREA_NAME[a])}</b>`).join(", then ")}${order.length < AREAS.length ? " (click more areas to break ties)" : ""}.</p>` : ""}
     <div class="toolbar"><div class="seg" id="pRole">${["", ...ROLES].map((r) => `<button data-r="${r}" class="${role === r ? "on" : ""}">${r || "All roles"}</button>`).join("")}</div></div>`;
-  if (!c && !text) {
+  if (q.w) { // watchlist: watched researchers, their latest papers and your notes
+    const byId = new Map(all.map((x) => [String(x[0]), x]));
+    const ids = Object.keys(PWATCH).sort((a, b) => (PWATCH[b].added || "").localeCompare(PWATCH[a].added || ""));
+    el.innerHTML = head + `<div class="sec"><h2>Watchlist</h2><span class="n">${ids.length} researchers · their new arXiv papers are marked as from people you follow</span></div>
+      <div class="plist">${ids.map((id) => { const w = PWATCH[id], x = byId.get(id) || [+id, w.name, w.bai, w.institution, w.country, w.cc, w.role, 0, 0, {}, [], ""];
+        return `<div class="pw-item" data-pw="${id}">${personCard(x)}<div class="pw-extra"><div class="pw-papers muted small" data-bai="${esc(x[2] || "")}">Loading latest papers…</div>
+          <textarea class="input pw-note" placeholder="Notes (met at…, possible postdoc host, email sent…)" rows="${w.note ? 2 : 1}">${esc(w.note || "")}</textarea></div></div>`; }).join("")
+        || `<div class="empty">Tap ♡ on any researcher to add them here.</div>`}</div>`;
+    $$(".pw-papers", el).forEach(async (box) => {
+      const bai = box.dataset.bai; if (!bai) { box.textContent = ""; return; }
+      try {
+        const d = await fetch(`https://inspirehep.net/api/literature?q=${encodeURIComponent("a " + bai)}&sort=mostrecent&size=3&fields=titles,arxiv_eprints,earliest_date,citation_count`).then((r) => r.json());
+        box.innerHTML = "Latest: " + d.hits.hits.map((h) => { const m = h.metadata, ax = (m.arxiv_eprints || [])[0]?.value;
+          return `<a href="${ax ? "https://arxiv.org/abs/" + ax : "https://inspirehep.net/literature/" + h.id}" target="_blank" rel="noopener">${esc(m.titles[0].title)}</a> (${esc((m.earliest_date || "").slice(0, 7))})`; }).join(" · ");
+        typeset(box);
+      } catch { box.textContent = ""; }
+    });
+    $$(".pw-note", el).forEach((t) => { let tn; t.oninput = () => { clearTimeout(tn); tn = setTimeout(() => { const id = t.closest("[data-pw]").dataset.pw; PWATCH[id].note = t.value; saveWatch([]); }, 600); }; });
+  } else if (!c && !text) {
     // country overview
     const by = {};
     for (const x of base) { const k = x[4] || "Unknown"; const g = (by[k] = by[k] || { n: 0, cc: x[5], areas: {} }); g.n++; for (const [a, v] of Object.entries(x[9])) g.areas[a] = (g.areas[a] || 0) + v; }
@@ -954,7 +973,66 @@ async function renderPeople(q, el) {
   if ($("#pMin", el)) $("#pMin", el).onchange = (e) => nav({ m: e.target.value, n: "" });
   if ($("#pClear", el)) $("#pClear", el).onclick = () => nav({ a: "", m: "", s: "", n: "" });
   $$("#pRole [data-r]", el).forEach((b) => (b.onclick = () => nav({ r: b.dataset.r, n: "" })));
+  $$("#pView [data-pv]", el).forEach((b) => (b.onclick = () => nav({ w: b.dataset.pv, n: "" })));
+  $$("[data-w]", el).forEach((b) => (b.onclick = (e) => {
+    e.preventDefault();
+    const id = b.dataset.w, x = all.find((p) => String(p[0]) === id) || (PWATCH[id] ? [+id, PWATCH[id].name] : null);
+    if (!x) return;
+    toggleWatch(x);
+    const on = !!PWATCH[id]; b.classList.toggle("on", on); b.textContent = on ? "♥" : "♡"; b.title = on ? "Remove from watchlist" : "Add to watchlist";
+    const c = $("#pView [data-pv='1'] .c", el); if (c) c.textContent = Object.keys(PWATCH).length;
+    if (q.w && !on) b.closest("[data-pw]")?.remove();
+  }));
   $$("[data-c]", el).forEach((b) => (b.onclick = () => nav({ c: b.dataset.c, n: "" })));
+}
+
+/* ---- private JSON files that the page edits (owner only) ---- */
+const jsonDec = (c) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\n/g, "")), (x) => x.charCodeAt(0))));
+const jsonEnc = (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o, null, 1))));
+async function privRead(path) {
+  const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/${path}`, { cache: "no-store", headers: ghHeaders(ADMIN.token) });
+  if (r.status === 404) return { data: null, sha: null };
+  if (!r.ok) throw new Error(path + " " + r.status);
+  const d = await r.json();
+  return { data: jsonDec(d.content), sha: d.sha };
+}
+async function privWrite(path, data, sha, message) {
+  const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/${path}`, { method: "PUT", headers: { ...ghHeaders(ADMIN.token), "Content-Type": "application/json" },
+    body: JSON.stringify({ message, content: jsonEnc(data), ...(sha ? { sha } : {}) }) });
+  if (!r.ok) throw Object.assign(new Error(r.status === 403 ? "This key cannot write to the private repo" : "Could not save (" + r.status + ")"), { status: r.status });
+  return (await r.json()).content.sha;
+}
+
+/* ---- People watchlist (private/people_watch.json); watched people are also followed for new papers ---- */
+let PWATCH = null, PWSHA = null, pwT = null;
+async function loadWatch() { const { data, sha } = await privRead("people_watch.json"); PWATCH = data || {}; PWSHA = sha; }
+let pwPending = [];
+function saveWatch(changed) {
+  pwPending.push(...changed);
+  clearTimeout(pwT);
+  pwT = setTimeout(async () => {
+    changed = pwPending; pwPending = [];
+    try {
+      try { PWSHA = await privWrite("people_watch.json", PWATCH, PWSHA, "People: update watchlist"); }
+      catch (e) { if (e.status !== 409 && e.status !== 422) throw e; const mine = PWATCH; await loadWatch(); PWATCH = { ...PWATCH, ...mine }; PWSHA = await privWrite("people_watch.json", PWATCH, PWSHA, "People: update watchlist"); }
+      // follow their new arXiv papers too (profile: people you follow)
+      if (changed.length) {
+        const { data: prof, sha } = await privRead("profile.json");
+        const set = new Set(prof.watch_authors || []);
+        for (const [name, on] of changed) on ? set.add(name) : set.delete(name);
+        prof.watch_authors = [...set];
+        await privWrite("profile.json", prof, sha, "Profile: follow watched researchers");
+      }
+      toast("Watchlist saved");
+    } catch (e) { toast(e.message); }
+  }, 700);
+}
+let pwChanged = [];
+function toggleWatch(x) {
+  const [id, name, bai, inst, country, cc, role] = x;
+  if (PWATCH[id]) { delete PWATCH[id]; pwChanged.push([name, false]); }
+  else { PWATCH[id] = { name, bai, institution: inst, country, cc, role, added: new Date().toISOString().slice(0, 10), note: "" }; pwChanged.push([name, true]); }
+  const ch = pwChanged; pwChanged = []; saveWatch(ch);
 }
 
 /* ---------------------------------------------------------------- JOBS (owner only) */

@@ -466,3 +466,12 @@ html:not(.is-admin) [data-admin], html:not(.is-admin) .act[data-act="save"], htm
 .me-avatar { overflow: hidden; }
 .me-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .me-hero .me-avatar { width: 5.6rem; height: 5.6rem; box-shadow: 0 0 0 3px var(--surface), 0 0 0 4px var(--rule); }
+
+/* People watchlist */
+.pwatch { border: 0; background: none; cursor: pointer; font-size: 1.15rem; line-height: 1; color: var(--ink-3); padding: 0 .35rem 0 0; vertical-align: -1px; }
+.pwatch:hover, .pwatch.on { color: #d6336c; }
+.pw-item { border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); margin: 0 0 .8rem; overflow: hidden; }
+.pw-item .person { border: 0; margin: 0; }
+.pw-extra { padding: 0 1rem .8rem; }
+.pw-papers { margin: 0 0 .5rem; line-height: 1.5; }
+.pw-note { width: 100%; font-size: .85rem; resize: vertical; }

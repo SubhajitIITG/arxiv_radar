@@ -1,3 +1,10 @@
+/* LaTeX look: Computer Modern (CMU Serif / CMU Typewriter, SIL OFL), served from assets/fonts */
+@font-face { font-family: "CMU Serif"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/cmu-serif-500-roman.woff2") format("woff2"); }
+@font-face { font-family: "CMU Serif"; font-style: italic; font-weight: 400; font-display: swap; src: url("fonts/cmu-serif-500-italic.woff2") format("woff2"); }
+@font-face { font-family: "CMU Serif"; font-style: normal; font-weight: 700; font-display: swap; src: url("fonts/cmu-serif-700-roman.woff2") format("woff2"); }
+@font-face { font-family: "CMU Serif"; font-style: italic; font-weight: 700; font-display: swap; src: url("fonts/cmu-serif-700-italic.woff2") format("woff2"); }
+@font-face { font-family: "CMU Typewriter Text"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/cmu-typewriter-500-roman.woff2") format("woff2"); }
+@font-face { font-family: "CMU Typewriter Text"; font-style: normal; font-weight: 700; font-display: swap; src: url("fonts/cmu-typewriter-700-roman.woff2") format("woff2"); }
 /* Layout: a single reading column (max 46rem) beside a slim nav rail; on phones the rail becomes a bottom tab bar.
    Serif for paper titles (journal feel), Inter for UI, mono for ids and tags. One ink-blue accent; areas are dots only. */
 :root {
@@ -5,9 +12,9 @@
   --rule: #e2e4df; --soft: #eceee9; --accent: #2a49d6; --accent-soft: #e6eafc; --mark: #fff0a3;
   --good: #1d8a5a; --bad: #c2414b;
   --a-flavor: #3a5bd9; --a-eft: #0f8b7a; --a-neutrino: #b7791f; --a-collider: #b4531a; --a-cosmo: #7c4dcc; --a-ml: #be185d; --a-dm: #7c4dcc; --a-baryo: #7c4dcc; --a-other: #868b93;
-  --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
-  --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --serif: "CMU Serif", "Latin Modern Roman", "Computer Modern", Georgia, serif;
+  --sans: "CMU Serif", "Latin Modern Roman", "Computer Modern", Georgia, serif;
+  --mono: "CMU Typewriter Text", "Latin Modern Mono", ui-monospace, Menlo, monospace;
   --col: 46rem;
 }
 @media (prefers-color-scheme: dark) {
@@ -29,7 +36,7 @@
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.55 var(--sans); }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 var(--sans); }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 2px; }
 button { font: inherit; color: inherit; }

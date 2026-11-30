@@ -213,7 +213,7 @@ private fun PersonRow(p: Person, first: List<String>, onOpen: () -> Unit) {
             }
             if (p.tags.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
-                Text(p.tags.take(5).joinToString("  ·  "), color = Muted, fontSize = 11.5.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                Text(p.tags.take(5).joinToString("  ·  "), color = Muted, fontSize = 11.5.sp, fontFamily = Mono,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text("${p.papers} papers · ${"%,d".format(p.cites)} citations · last ${p.last}", color = Muted, fontSize = 11.5.sp, modifier = Modifier.padding(top = 2.dp))

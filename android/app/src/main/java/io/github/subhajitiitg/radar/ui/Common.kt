@@ -68,11 +68,23 @@ private val Dark: ColorScheme = darkColorScheme(
     onBackground = Color(0xFFECEEF2), onSurface = Color(0xFFECEEF2), onSurfaceVariant = Color(0xFF9AA2B1),
     outline = Color(0xFF262C36), secondaryContainer = Color(0xFF232B52), onSecondaryContainer = Color(0xFFDDE2FF),
 )
-val Serif = androidx.compose.ui.text.font.FontFamily.Serif
+/** LaTeX look: Computer Modern (CMU Serif, SIL OFL) for all text, CMU Typewriter for tags and ids. */
+val Serif = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(io.github.subhajitiitg.radar.R.font.cmu_serif_regular, FontWeight.Normal),
+    androidx.compose.ui.text.font.Font(io.github.subhajitiitg.radar.R.font.cmu_serif_italic, FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Italic),
+    androidx.compose.ui.text.font.Font(io.github.subhajitiitg.radar.R.font.cmu_serif_bold, FontWeight.Bold),
+    androidx.compose.ui.text.font.Font(io.github.subhajitiitg.radar.R.font.cmu_serif_bold_italic, FontWeight.Bold, androidx.compose.ui.text.font.FontStyle.Italic),
+)
+val Mono = androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(io.github.subhajitiitg.radar.R.font.cmu_typewriter))
 private val Type = androidx.compose.material3.Typography().let { t ->
+    fun androidx.compose.ui.text.TextStyle.cm() = copy(fontFamily = Serif)
     t.copy(
-        headlineSmall = t.headlineSmall.copy(fontFamily = Serif, fontWeight = FontWeight.Medium, fontSize = 26.sp, lineHeight = 32.sp),
-        titleLarge = t.titleLarge.copy(fontFamily = Serif, fontWeight = FontWeight.Medium),
+        displayLarge = t.displayLarge.cm(), displayMedium = t.displayMedium.cm(), displaySmall = t.displaySmall.cm(),
+        headlineLarge = t.headlineLarge.cm(), headlineMedium = t.headlineMedium.cm(),
+        headlineSmall = t.headlineSmall.copy(fontFamily = Serif, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp),
+        titleLarge = t.titleLarge.copy(fontFamily = Serif, fontWeight = FontWeight.Bold), titleMedium = t.titleMedium.cm(), titleSmall = t.titleSmall.cm(),
+        bodyLarge = t.bodyLarge.cm(), bodyMedium = t.bodyMedium.cm(), bodySmall = t.bodySmall.cm(),
+        labelLarge = t.labelLarge.cm(), labelMedium = t.labelMedium.cm(), labelSmall = t.labelSmall.cm(),
     )
 }
 

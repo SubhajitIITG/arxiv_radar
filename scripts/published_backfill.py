@@ -13,6 +13,7 @@ import calendar
 import datetime as dt
 import json
 import pathlib
+import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -72,7 +73,7 @@ def main():
 
     def lookup(aid):
         aid = aid.split("v")[0] if "." in aid else aid
-        if "." in aid:  # new-style id YYMM.NNNNN -> month 20YY-MM (submission may fall in the month before)
+        if re.fullmatch(r"\d{4}\.\d{4,5}", aid) and 1 <= int(aid[2:4]) <= 12:  # new-style id YYMM.NNNNN -> month 20YY-MM (submission may fall in the month before)
             yymm = aid.split(".")[0]
             m = f"20{yymm[:2]}-{yymm[2:]}"
             for mm in (m, (dt.date(int(m[:4]), int(m[5:]), 1) - dt.timedelta(days=1)).strftime("%Y-%m")):

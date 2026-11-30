@@ -70,6 +70,8 @@ import io.github.subhajitiitg.radar.data.Kind
 import io.github.subhajitiitg.radar.data.Paper
 import io.github.subhajitiitg.radar.data.Status
 import io.github.subhajitiitg.radar.data.section
+import io.github.subhajitiitg.radar.data.approxListing
+import io.github.subhajitiitg.radar.data.prevMonth
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -131,15 +133,17 @@ fun TodayScreen(app: AppState, nav: NavHostController) {
     LaunchedEffect(day, app.tick) {
         if (day.isEmpty()) { loading = !app.repo.loaded; return@LaunchedEffect }
         loading = true
-        val m = day.take(7)
-        all = app.repo.month(m).filter { it.date == day } + app.repo.published(m).filter { it.date == day }
+        val ms = listOf(prevMonth(day.take(7)), day.take(7))
+        val prevDay = days.getOrNull(i - 1) ?: ""
+        all = ms.flatMap { app.repo.month(it) }.filter { it.listingDay == day } +
+            ms.distinct().flatMap { app.repo.published(it) }.filter { it.date > prevDay && it.date <= day }
         others = emptyList()
         loading = false
     }
     // the rest of hep-ph/ex/lat ("Full arXiv") is loaded only when that tab is opened
     LaunchedEffect(day, tab, app.tick) {
         if (tab == "full" && day.isNotEmpty() && others.isEmpty())
-            others = app.repo.other(day.take(7)).filter { it.date == day } + app.repo.replaced(day.take(7)).filter { it.date == day }
+            others = listOf(prevMonth(day.take(7)), day.take(7)).flatMap { m -> app.repo.other(m).filter { it.listingDay == day } + app.repo.replaced(m).filter { approxListing(it.date) == day } }
     }
     val th = app.repo.threshold
     val inTab = when (tab) { "foryou" -> all.filter { it.isMatch(th) }; "all" -> all; "full" -> all + others; else -> all.filter { tab in it.topics } }

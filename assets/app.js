@@ -98,6 +98,26 @@ const fmtMonth = (m) => new Date(m + "-15").toLocaleDateString("en-GB", { month:
 const fmtMon = (m) => new Date(m + "-15").toLocaleDateString("en-GB", { month: "short" });
 // arXiv lists a paper the evening after the 14:00 ET cutoff following its submission:
 // Mon–Thu submissions appear in the next day's listing, Fri–Sun submissions in Monday's or Tuesday's.
+const NO_LISTING = new Set(["2025-12-26", "2026-01-02", "2026-12-25", "2027-01-01"]);
+const isThanksFri = (d) => { const x = new Date(d + "T12:00Z"); if (x.getUTCMonth() !== 10 || x.getUTCDay() !== 5) return false;
+  const first = 1 + ((4 - new Date(Date.UTC(x.getUTCFullYear(), 10, 1)).getUTCDay() + 7) % 7); return x.getUTCDate() === first + 22; };
+const wkday = (d) => new Date(d + "T12:00Z").getUTCDay();
+function approxListing(d) { // submission day -> arXiv listing day (assumes before the 14:00 ET deadline)
+  if (wkday(d) === 0 || wkday(d) === 6) { do d = addDays(d, 1); while (wkday(d) === 0 || wkday(d) === 6); }
+  do d = addDays(d, 1); while (wkday(d) === 0 || wkday(d) === 6 || NO_LISTING.has(d) || isThanksFri(d));
+  return d;
+}
+const listedOf = (p) => p.listed || approxListing(p.date);
+const prevMonth = (m) => { const [y, mo] = m.split("-").map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`; };
+function listDays() { // listing days with papers, as on arxiv.org/list/<cat>/new
+  const set = new Set();
+  for (const m of S.months) {
+    const st = S.stats[m]; if (!st) continue;
+    if (st.listed) Object.keys(st.listed).forEach((d) => set.add(d));
+    else Object.keys(st.days || {}).forEach((d) => set.add(approxListing(d)));
+  }
+  return [...set].sort();
+}
 function listingOf(d) {
   const wd = new Date(d + "T12:00").getDay(); // 0 Sun .. 6 Sat
   if (wd >= 1 && wd <= 4) return { d: addDays(d, 1), approx: false };
@@ -571,13 +591,18 @@ function pickHTML(p, label, area) {
     <span class="pm">${esc(label || AREA_NAME[k])}${(p.tags || []).length ? " · " + esc(p.tags.slice(0, 2).join(" · ")) : ""}${isMatch(p) ? " · for you" : ""}</span></div>`;
 }
 async function renderToday(q, el) {
-  const day = S.days.includes(q.d) ? q.d : S.days.at(-1);
+  const LD = S.listDays;
+  const day = LD.includes(q.d) ? q.d : LD.at(-1);
   if (!day) { el.innerHTML = `<div class="empty">No data yet. Run the “Update arXiv data” workflow once.</div>`; return; }
-  const arx = (await getMonth(day.slice(0, 7))).filter((p) => p.date === day);
-  const i = S.days.indexOf(day);
+  const ms = [prevMonth(day.slice(0, 7)), day.slice(0, 7)].filter((m) => S.months.includes(m));
+  const arx = (await Promise.all(ms.map(getMonth))).flat().filter((p) => listedOf(p) === day);
+  const i = LD.indexOf(day);
+  const prevDay = LD[i - 1] || addDays(day, -1);
+  const subDays = [...new Set(arx.map((p) => p.date))].sort();
   const citing = (S.citing?.papers || []).filter((c) => !c.self && c.date >= addDays(day, -6) && c.date <= day);
-  const pubAll = S.pubMonths.includes(day.slice(0, 7)) ? await getPub(day.slice(0, 7)) : [];
-  const pubDay = pubAll.filter((x) => x.date === day).sort((a, b) => (b.match || 0) - (a.match || 0));
+  // journal papers published since the previous listing (journals also publish at weekends)
+  const pubAll = (await Promise.all([...new Set([prevDay.slice(0, 7), day.slice(0, 7)])].filter((m) => S.pubMonths.includes(m)).map(getPub))).flat();
+  const pubDay = pubAll.filter((x) => x.date > prevDay && x.date <= day).sort((a, b) => (b.match || 0) - (a.match || 0));
   const kind = ["preprint", "cross", "published", "replaced"].includes(q.k) ? q.k : "";
   const everything = [...arx, ...pubDay];
   const dayK = { preprint: 0, cross: 0, published: 0 }; everything.forEach((p) => dayK[kindOf(p)]++);
@@ -585,8 +610,10 @@ async function renderToday(q, el) {
   const fy = papers.filter(isMatch).sort((a, b) => b.match - a.match);
   const counts = {}; papers.forEach((p) => p.topics.forEach((t) => (counts[t] = (counts[t] || 0) + 1)));
   const tab = q.a || (everything.some(isMatch) ? "foryou" : "all");
-  const otherN = S.stats[day.slice(0, 7)]?.other_days?.[day] || S.arch?.other_days?.[day] || 0;
-  const fullAll = tab === "full" ? [...everything, ...(await getOther(day.slice(0, 7))).filter((p) => p.date === day), ...(await getReplaced(day.slice(0, 7))).filter((p) => p.updated === day)] : [];
+  const otherN = ms.reduce((n, m) => n + (S.stats[m]?.other_listed?.[day] || 0), 0) ||
+    subDays.reduce((n, d) => n + (S.stats[d.slice(0, 7)]?.other_days?.[d] || S.arch?.other_days?.[d] || 0), 0);
+  const fullAll = tab === "full" ? [...everything, ...(await Promise.all(ms.map(getOther))).flat().filter((p) => listedOf(p) === day),
+    ...(await Promise.all(ms.map(getReplaced))).flat().filter((p) => approxListing(p.updated) === day)] : [];
   // kind counts follow the selected tab, so an empty combination shows 0 instead of looking broken
   const inTabOf = (p) => (tab === "foryou" ? isMatch(p) : tab === "all" || tab === "full" ? true : p.topics.includes(tab));
   const base = (tab === "full" ? fullAll : everything).filter(inTabOf);
@@ -618,12 +645,12 @@ async function renderToday(q, el) {
     <header class="head"><div class="head-row">
       <div><div class="kicker">Daily feed · hep-ph · hep-ex · hep-lat</div>
         <h1 class="h-date">${fmtDay(day)} ${day.slice(0, 4)}</h1>
-        <p class="feedhead" style="margin:-.3rem 0 .5rem">Submitted on this day · ${(() => { const L = listingOf(day); return `mostly in the arXiv listing of ${fmtDay(L.d).split(" ").slice(0, 3).join(" ")}${L.approx ? ` or ${fmtDay(L.alt).split(" ").slice(0, 3).join(" ")}` : ""}`; })()} · data updated ${esc(ago(S.index.updated))}</p>
+        <p class="feedhead" style="margin:-.3rem 0 .5rem">arXiv listing of this day, as on arxiv.org/list/…/new${subDays.length ? ` · submitted ${subDays.map((d) => new Date(d + "T12:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })).join(", ")} (deadline 14:00 ET)` : ""} · data updated ${esc(ago(S.index.updated))}</p>
         <div class="stats"><span><b>${dayK.preprint}</b> preprints</span><span><b>${dayK.cross}</b> cross-lists</span><span><b>${dayK.published}</b> published</span><span><b>${fy.length}</b> for you</span>${citing.length ? `<span><b>${citing.length}</b> citing you</span>` : ""}</div></div>
       <div class="toolbar" style="margin:0">
-        <button class="icon-btn" data-day="${S.days[i - 1] || ""}" ${i > 0 ? "" : "disabled"} aria-label="Previous day">${ICON.left}</button>
-        <select class="input" id="daySel" aria-label="Choose day">${[...S.days].reverse().slice(0, 150).map((d) => `<option value="${d}" ${d === day ? "selected" : ""}>${d}</option>`).join("")}</select>
-        <button class="icon-btn" data-day="${S.days[i + 1] || ""}" ${i < S.days.length - 1 ? "" : "disabled"} aria-label="Next day">${ICON.right}</button>
+        <button class="icon-btn" data-day="${LD[i - 1] || ""}" ${i > 0 ? "" : "disabled"} aria-label="Previous listing">${ICON.left}</button>
+        <select class="input" id="daySel" aria-label="Choose listing day">${[...LD].reverse().slice(0, 150).map((d) => `<option value="${d}" ${d === day ? "selected" : ""}>${d}</option>`).join("")}</select>
+        <button class="icon-btn" data-day="${LD[i + 1] || ""}" ${i < LD.length - 1 ? "" : "disabled"} aria-label="Next listing">${ICON.right}</button>
         <button class="btn" id="syncBtn" title="Get the newest data">↻ Sync</button>
         <button class="btn accent" id="briefBtn">${ICON.ai}Brief me</button>
       </div></div></header>
@@ -1150,6 +1177,7 @@ async function syncNow(quiet = false) {
       S.index = idx; Object.assign(S.stats, st);
       S.months = [...new Set([...S.months, ...idx.months.map((m) => m.month)])].sort();
       S.days = S.months.flatMap((m) => Object.keys(S.stats[m]?.days || {})).sort();
+      S.listDays = listDays();
       S.mainPub = new Set((idx.published || []).map((x) => x.month));
       S.pubMonths = [...new Set([...S.mainPub, ...(S.archPub || [])])].sort();
       toast("New papers loaded");
@@ -1355,6 +1383,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
     S.months = [...new Set([...S.months, ...S.archMonths])].sort();
   } catch { /* archive not reachable */ }
   S.days = S.months.flatMap((m) => Object.keys(S.stats[m]?.days || {})).sort();
+  S.listDays = listDays();
   S.profile = S.index.profile || null;
   S.mainPub = new Set((S.index.published || []).map((x) => x.month));
   S.pubMonths = [...new Set([...S.mainPub, ...(S.archPub || [])])].sort();

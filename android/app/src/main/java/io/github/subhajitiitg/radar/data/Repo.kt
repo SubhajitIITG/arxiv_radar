@@ -87,8 +87,13 @@ class Repo(private val ctx: Context) {
         text(MAIN + "stats.json", fresh)?.let { st ->
             val o = JSONObject(st)
             val d = ArrayList<String>()
-            for (m in mainMonths) o.optJSONObject(m)?.optJSONObject("days")?.keys()?.forEach { d.add(it) }
-            days = d.sorted()
+            // arXiv listing days (as on arxiv.org/list/<cat>/new); older stats only have submission days
+            for (m in mainMonths) {
+                val st = o.optJSONObject(m) ?: continue
+                st.optJSONObject("listed")?.keys()?.forEach { d.add(it) }
+                    ?: st.optJSONObject("days")?.keys()?.forEach { d.add(approxListing(it)) }
+            }
+            days = d.distinct().sorted()
         }
         text(ARCH + "index.json", fresh)?.let { a ->
             val o = JSONObject(a)

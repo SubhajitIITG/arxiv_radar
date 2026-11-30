@@ -31,7 +31,9 @@ data class Paper(
     val cats: List<String> = emptyList(),
     val version: Int = 0,
     val replaced: Boolean = false,   // a new version listed under arXiv "Replacements"
+    val listed: String = "",         // arXiv listing day (as on arxiv.org/list/<cat>/new)
 ) {
+    val listingDay: String get() = listed.ifEmpty { approxListing(date) }
     val kind: Kind
         get() = when {
             pub.isNotEmpty() -> Kind.PUBLISHED
@@ -81,6 +83,7 @@ data class Paper(
                 raw = o.toString(),
                 cats = o.optJSONArray("cats").strings(),
                 version = o.optInt("version", 0),
+                listed = o.optString("listed"),
             )
         }
 
@@ -178,4 +181,30 @@ fun arxivIdCompare(a: String, b: String): Int {
         if (c != 0) return c
     }
     return x.size - y.size
+}
+
+
+/** arXiv listing days that do not exist (holidays); Thanksgiving Friday is computed. Same rule as scripts/update.py. */
+private val NO_LISTING = setOf("2025-12-26", "2026-01-02", "2026-12-25", "2027-01-01")
+
+private fun isListingDay(d: java.time.LocalDate): Boolean {
+    if (d.dayOfWeek.value >= 6 || d.toString() in NO_LISTING) return false
+    if (d.monthValue == 11 && d.dayOfWeek == java.time.DayOfWeek.FRIDAY) {
+        val firstThu = java.time.LocalDate.of(d.year, 11, 1).with(java.time.temporal.TemporalAdjusters.firstInMonth(java.time.DayOfWeek.THURSDAY))
+        if (d == firstThu.plusDays(22)) return false
+    }
+    return true
+}
+
+/** Submission day -> arXiv listing day, assuming submission before the 14:00 ET deadline. */
+fun approxListing(date: String): String {
+    var d = runCatching { java.time.LocalDate.parse(date) }.getOrNull() ?: return date
+    if (d.dayOfWeek.value >= 6) { do d = d.plusDays(1) while (d.dayOfWeek.value >= 6) }
+    do d = d.plusDays(1) while (!isListingDay(d))
+    return d.toString()
+}
+
+fun prevMonth(m: String): String {
+    val y = m.take(4).toInt(); val mo = m.drop(5).toInt()
+    return if (mo == 1) "${y - 1}-12" else "%d-%02d".format(y, mo - 1)
 }

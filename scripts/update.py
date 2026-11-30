@@ -62,6 +62,45 @@ def clean(s):
     return re.sub(r"\s+", " ", (s or "")).strip()
 
 
+ET_ZONE = None
+
+
+def listing_date(ts=None, date=None):
+    """arXiv announcement ("listing") day of a submission: the deadline is 14:00 US Eastern on weekdays;
+    papers before it appear in the next weekday's list (Friday's in Monday's). Without a timestamp the
+    submission day is assumed to be before the deadline. US holidays are ignored."""
+    global ET_ZONE
+    if ts:
+        if ET_ZONE is None:
+            from zoneinfo import ZoneInfo
+            ET_ZONE = ZoneInfo("America/New_York")
+        t = dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone(ET_ZONE)
+        d, before = t.date(), t.hour < 14
+    else:
+        d, before = dt.date.fromisoformat(date), True
+    if not (d.weekday() < 5 and before):  # after the deadline or at the weekend: next weekday's deadline
+        d += dt.timedelta(days=1)
+        while d.weekday() >= 5:
+            d += dt.timedelta(days=1)
+    d += dt.timedelta(days=1)  # announced in the next weekday's list
+    while d.weekday() >= 5 or d.isoformat() in NO_LISTING or _thanksgiving_friday(d):
+        d += dt.timedelta(days=1)
+    return d.isoformat()
+
+
+# arXiv listing days that do not exist (holidays: no announcement the evening before). Thanksgiving is
+# computed; add other skipped days here when arXiv publishes its holiday schedule.
+NO_LISTING = {"2025-12-26", "2026-01-02", "2026-12-25", "2027-01-01"}
+
+
+def _thanksgiving_friday(d):
+    """US Thanksgiving is the 4th Thursday of November; arXiv skips the listing dated the day after."""
+    if d.month != 11 or d.weekday() != 4:
+        return False
+    first_thu = 1 + (3 - dt.date(d.year, 11, 1).weekday()) % 7
+    return d.day == first_thu + 21 + 1
+
+
 def parse_entry(e):
     aid = e.find("a:id", NS).text.rsplit("/abs/", 1)[-1]
     aid = re.sub(r"v\d+$", "", aid)
@@ -75,6 +114,7 @@ def parse_entry(e):
         "abstract": clean(e.find("a:summary", NS).text),
         "authors": [clean(a.find("a:name", NS).text) for a in e.findall("a:author", NS)],
         "date": e.find("a:published", NS).text[:10],
+        "ts": e.find("a:published", NS).text,
         "updated": e.find("a:updated", NS).text[:10],
         "primary": prim.get("term") if prim is not None else "",
         "cats": [c.get("term") for c in e.findall("a:category", NS)],
@@ -218,6 +258,7 @@ def merge(new_papers):
     rel, oth = collections.defaultdict(dict), collections.defaultdict(dict)
     for p in new_papers:
         p, ok = enrich(p)
+        p["listed"] = listing_date(p.get("ts"), p["date"])
         (rel if ok else oth)[p["date"][:7]][p["id"]] = p
     for m in sorted(set(rel) | set(oth)):
         old, old_o = load_month(m), load_month(m, OTHER)
@@ -405,8 +446,11 @@ def build_stats():
         grams = collections.Counter(g for p in ps for g in ngrams(p["title"] + ". " + p["abstract"]))
         gram_hist[m] = (grams, len(ps))
         days = collections.Counter(p["date"] for p in ps)
+        listed = collections.Counter(p.get("listed") or listing_date(p.get("ts"), p["date"]) for p in ps)
         of = OTHER / f"{m}.json"
-        other_days = collections.Counter(p["date"] for p in json.loads(of.read_text())) if of.exists() else {}
+        ops = json.loads(of.read_text()) if of.exists() else []
+        other_days = collections.Counter(p["date"] for p in ops)
+        other_listed = collections.Counter(p.get("listed") or listing_date(p.get("ts"), p["date"]) for p in ops)
         top_cited = sorted((p for p in ps if p.get("cites")), key=lambda p: -p["cites"])[:10]
         stats[m] = {
             "total": len(ps),
@@ -418,6 +462,8 @@ def build_stats():
             "authors": auth_c.most_common(15),
             "days": dict(sorted(days.items())),
             "other_days": dict(sorted(other_days.items())),
+            "listed": dict(sorted(listed.items())),          # papers per arXiv listing day (as on arxiv.org/list/.../new)
+            "other_listed": dict(sorted(other_listed.items())),
             "top_cited": [{"id": p["id"], "title": p["title"], "cites": p["cites"]} for p in top_cited],
         }
     # trending phrases: frequency this month vs mean of up to 3 previous months

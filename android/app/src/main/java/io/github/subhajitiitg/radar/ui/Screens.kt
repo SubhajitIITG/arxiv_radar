@@ -300,6 +300,16 @@ fun ExploreScreen(app: AppState, nav: NavHostController) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (app.isAdmin) item {
+                androidx.compose.material3.Card(onClick = { nav.navigate("jobs") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Jobs", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                        Text("Postdoc positions from INSPIRE and AcademicJobsOnline · your applications", color = Muted, fontSize = 13.sp)
+                    }
+                }
+            }
             item { SectionTitle("Journals", "recently published") }
             item {
                 FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -550,6 +560,14 @@ private fun OwnerSettings(app: AppState) {
         Text("Owner login", fontWeight = FontWeight.SemiBold)
         if (app.isAdmin) {
             Text("Logged in as ${app.repo.owner.login}. For you, Cited you, Library and People are open on this phone.", color = Muted, fontSize = 14.sp)
+            var alerts by remember { mutableStateOf(app.jobs.alerts) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Job alerts", fontWeight = FontWeight.Medium)
+                    Text("New jobs in your field, and reminders before deadlines (Saved jobs: 7 days and 1 day; other jobs in your field: 2 days)", color = Muted, fontSize = 13.sp)
+                }
+                Switch(checked = alerts, onCheckedChange = { alerts = it; app.jobs.alerts = it })
+            }
             androidx.compose.material3.OutlinedButton(onClick = { app.ownerLogOut() }) { Text("Log out") }
         } else {
             Text("For you, Cited you, Library and People are private. Enter your GitHub key (the same fine-grained token as Library sync).", color = Muted, fontSize = 14.sp)

@@ -31,6 +31,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         val settings = Settings(applicationContext)
         val before = settings.lastSeenUpdate
         repo.refresh(fresh = true)
+        jobAlerts(repo)
         if (repo.updated.isEmpty() || repo.updated == before) return Result.success()
         settings.lastSeenUpdate = repo.updated
         if (!settings.notify || before.isEmpty()) return Result.success()
@@ -44,8 +45,27 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         return Result.success()
     }
 
+    /** Owner only: new jobs in your field, and deadline reminders. */
+    private suspend fun jobAlerts(repo: Repo) {
+        if (!repo.owner.isAdmin) return
+        val jobs = io.github.subhajitiitg.radar.data.Jobs(applicationContext, repo.owner)
+        if (!jobs.alerts || !jobs.load()) return
+        val fresh = jobs.newInField()
+        if (fresh.isNotEmpty()) notify(applicationContext,
+            "${fresh.size} new job${if (fresh.size > 1) "s" else ""} in your field",
+            fresh.take(4).joinToString("\n") { j -> "• ${j.title} — ${j.institution}${j.deadline.takeIf { it.isNotEmpty() }?.let { ", deadline $it" } ?: ""}" },
+            channel = JOB_CHANNEL, id = 2, open = "jobs")
+        val due = jobs.dueReminders()
+        if (due.isNotEmpty()) notify(applicationContext,
+            if (due.size == 1) "Deadline ${if (due[0].second == 0L) "today" else "in ${due[0].second} day${if (due[0].second > 1) "s" else ""}"}: ${due[0].first.title}"
+            else "${due.size} job deadlines coming up",
+            due.take(5).joinToString("\n") { (j, d) -> "• ${if (d == 0L) "today" else "${d}d"} · ${j.title} — ${j.institution}" },
+            channel = JOB_CHANNEL, id = 3, open = "jobs")
+    }
+
     companion object {
         private const val CHANNEL = "new_papers"
+        private const val JOB_CHANNEL = "jobs"
 
         fun schedule(ctx: Context) {
             val req = PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS)
@@ -54,22 +74,23 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("radar-sync", ExistingPeriodicWorkPolicy.KEEP, req)
         }
 
-        fun notify(ctx: Context, title: String, text: String) {
+        fun notify(ctx: Context, title: String, text: String, channel: String = CHANNEL, id: Int = 1, open: String? = null) {
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
             val nm = ctx.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "New papers", NotificationManager.IMPORTANCE_DEFAULT))
-            val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val n = NotificationCompat.Builder(ctx, CHANNEL)
+            nm.createNotificationChannel(NotificationChannel(channel, if (channel == JOB_CHANNEL) "Jobs" else "New papers", NotificationManager.IMPORTANCE_DEFAULT))
+            val intent = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (open != null) intent.putExtra("open", open)
+            val pi = PendingIntent.getActivity(ctx, id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val n = NotificationCompat.Builder(ctx, channel)
                 .setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle(title)
                 .setContentText(text.lineSequence().firstOrNull() ?: "")
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                .setContentIntent(open)
+                .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build()
-            NotificationManagerCompat.from(ctx).notify(1, n)
+            NotificationManagerCompat.from(ctx).notify(id, n)
         }
     }
 }

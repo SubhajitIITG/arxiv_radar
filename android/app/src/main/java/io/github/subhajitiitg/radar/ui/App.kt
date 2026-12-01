@@ -53,6 +53,8 @@ class AppState(ctx: Context) {
     var lastCheck = 0L
     var syncStatus by mutableStateOf("")
     var isAdmin by mutableStateOf(repo.owner.isAdmin)   // owner logged in: private sections visible
+    val jobs = io.github.subhajitiitg.radar.data.Jobs(ctx.applicationContext, repo.owner)
+    var jobsTick by mutableIntStateOf(0)
 
     suspend fun ownerLogIn(key: String): String? {
         val err = repo.owner.logIn(key) ?: run { isAdmin = true; repo.clearPrivate(); refresh(fresh = true, quiet = true); return null }
@@ -113,8 +115,9 @@ fun NavHostController.openPaper(app: AppState, p: Paper) { app.open = p; navigat
 fun NavHostController.openTopic(tag: String) = navigate("topic/" + Uri.encode(tag))
 
 @Composable
-fun RadarApp(app: AppState) {
+fun RadarApp(app: AppState, startRoute: String? = null) {
     val nav = rememberNavController()
+    LaunchedEffect(startRoute) { if (startRoute != null && app.isAdmin) nav.navigate(startRoute) }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { if (!app.repo.loaded) app.refresh(fresh = true, quiet = true) }
     LaunchedEffect(app.message) { app.message?.let { snack.showSnackbar(it); app.message = null } }
@@ -149,6 +152,7 @@ fun RadarApp(app: AppState) {
             composable("explore") { ExploreScreen(app, nav) }
             composable("library") { if (app.isAdmin) LibraryScreen(app, nav) else OwnerOnly(nav) }
             composable("people") { if (app.isAdmin) PeopleScreen(app, nav) else OwnerOnly(nav) }
+            composable("jobs") { if (app.isAdmin) JobsScreen(app, nav) else OwnerOnly(nav) }
             composable("paper") { app.open?.let { PaperScreen(app, nav, it) } }
             composable("topic/{tag}") { TopicScreen(app, nav, it.arguments?.getString("tag") ?: "") }
             composable("journal/{j}") { JournalScreen(app, nav, it.arguments?.getString("j") ?: "PRD") }

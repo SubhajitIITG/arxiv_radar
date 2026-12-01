@@ -22,7 +22,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         app = AppState(this)
-        setContent { RadarTheme { RadarApp(app) } }
+        val start = intent?.getStringExtra("open")
+        setContent { RadarTheme { RadarApp(app, start) } }
         SyncWorker.schedule(this)
         if (Build.VERSION.SDK_INT >= 33) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
     }

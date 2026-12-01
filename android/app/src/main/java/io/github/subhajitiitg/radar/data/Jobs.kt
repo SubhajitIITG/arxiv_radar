@@ -96,7 +96,7 @@ class Jobs(ctx: Context, private val owner: Owner) {
         return list.filter { it.id !in seen && it.mine }
     }
 
-    /** Deadline reminders: Saved jobs 7 days and 1 day before; jobs in your field you have not acted on, 2 days before. */
+    /** Deadline reminders: Saved jobs 5, 3 and 1 day before; jobs in your field you have not acted on, 2 days before. */
     fun dueReminders(): List<Pair<Job, Long>> {
         val sent = prefs.getStringSet("reminded", emptySet())!!.toMutableSet()
         val out = mutableListOf<Pair<Job, Long>>()
@@ -106,7 +106,8 @@ class Jobs(ctx: Context, private val owner: Owner) {
             val st = status(j.id)
             val step = when {
                 st == "saved" && d <= 1 -> "1"
-                st == "saved" && d <= 7 -> "7"
+                st == "saved" && d <= 3 -> "3"
+                st == "saved" && d <= 5 -> "5"
                 st.isEmpty() && j.mine && d <= 2 -> "2"
                 else -> null
             } ?: continue

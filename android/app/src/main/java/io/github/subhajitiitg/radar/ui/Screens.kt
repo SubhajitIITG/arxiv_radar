@@ -564,7 +564,7 @@ private fun OwnerSettings(app: AppState) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Job alerts", fontWeight = FontWeight.Medium)
-                    Text("New jobs in your field, and reminders before deadlines (Saved jobs: 7 days and 1 day; other jobs in your field: 2 days)", color = Muted, fontSize = 13.sp)
+                    Text("New jobs in your field, and reminders before deadlines (Saved jobs: 5, 3 and 1 day before; other jobs in your field: 2 days)", color = Muted, fontSize = 13.sp)
                 }
                 Switch(checked = alerts, onCheckedChange = { alerts = it; app.jobs.alerts = it })
             }

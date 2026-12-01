@@ -66,14 +66,19 @@ fun JobsScreen(app: AppState, nav: NavHostController) {
     val tick = app.jobsTick
     val jobs = app.jobs
     val open = remember(tick) { jobs.list.filter { (it.daysLeft ?: 0) >= 0 } }
-    // your applications: one list, earliest deadline first (upcoming, then passed, then none)
-    val tracked = remember(tick) {
+    // Saved (wishlist): earliest deadline first. Applied (+ Interview/Offer/Rejected): newest application first.
+    val appliedSet = setOf("applied", "interview", "offer", "rejected")
+    val (savedList, appliedList) = remember(tick) {
         val today = java.time.LocalDate.now().toString()
         fun dl(id: String) = jobs.list.firstOrNull { it.id == id }?.deadline?.takeIf { it.isNotEmpty() }
             ?: jobs.track.optJSONObject(id)?.optJSONObject("snap")?.optString("deadline").orEmpty()
-        jobs.track.keys().asSequence().filter { jobs.status(it).isNotEmpty() || jobs.note(it).isNotEmpty() }.toList()
-            .sortedWith(compareBy<String>({ dl(it).let { d -> if (d.isEmpty()) 2 else if (d >= today) 0 else 1 } }, { dl(it).let { d -> if (d >= today) d else "" } }).thenByDescending { dl(it) })
+        fun whenOf(id: String) = jobs.track.optJSONObject(id)?.let { it.optString("applied_on").ifEmpty { it.optString("updated") } }.orEmpty()
+        val all = jobs.track.keys().asSequence().filter { jobs.status(it).isNotEmpty() || jobs.note(it).isNotEmpty() }.toList()
+        val (ap, sv) = all.partition { jobs.status(it) in appliedSet }
+        sv.sortedWith(compareBy<String>({ dl(it).let { d -> if (d.isEmpty()) 2 else if (d >= today) 0 else 1 } }, { dl(it).let { d -> if (d >= today) d else "" } }).thenByDescending { dl(it) }) to
+            ap.sortedByDescending { whenOf(it) }
     }
+    val tracked = if (view == "applied") appliedList else savedList
     val base = when (view) { "mine" -> open.filter { it.mine }; else -> open }
     val list = base.filter { area.isEmpty() || area in it.areas }.sortedBy { it.deadline.ifEmpty { "9999" } }
     val soon = open.filter { it.mine && (it.daysLeft ?: 99) <= 7 && jobs.status(it.id) !in setOf("applied", "rejected") }
@@ -85,12 +90,12 @@ fun JobsScreen(app: AppState, nav: NavHostController) {
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("INSPIRE · AcademicJobsOnline", "Jobs", if (jobs.updated.isNotEmpty()) "updated ${jobs.updated}" else "")
-        Segmented(listOf(Triple("mine", "My field", open.count { it.mine }), Triple("all", "All", open.size), Triple("track", "Applied", tracked.size)), view) { view = it }
+        Segmented(listOf(Triple("mine", "My field", open.count { it.mine }), Triple("all", "All", open.size), Triple("saved", "Saved", savedList.size), Triple("applied", "Applied", appliedList.size)), view) { view = it }
         Spacer(Modifier.height(8.dp))
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
-        if (view == "track") {
+        if (view == "saved" || view == "applied") {
             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                if (tracked.isEmpty() && !loading) item { Empty("Mark jobs as Saved or Applied and they are listed here.") }
+                if (tracked.isEmpty() && !loading) item { Empty(if (view == "applied") "Mark jobs as Applied and they are listed here, newest first." else "Save jobs you are interested in: your wishlist, by deadline.") }
                 items(tracked, key = { it }) { id ->
                     val j = jobs.list.firstOrNull { it.id == id }
                     if (j != null) JobCard(j, jobs.status(id), jobs.note(id), { edit(j, id, status = it) }, { noteFor = j to id }, { openUrl(ctx, it) })

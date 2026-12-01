@@ -1109,7 +1109,7 @@ function jobCard(j) {
   return `<article class="job ${hl ? "hl" : ""}" style="${hl ? `--jc:${ac(main)}` : ""}" data-job="${esc(j.id)}">
     <div class="job-top"><span class="pill src">${j.source}${j.ajo ? " + AJO" : ""}</span>
       ${j.deadline ? `<span class="dl ${dl < 0 ? "past" : dl <= 7 ? "soon" : ""}">${dl < 0 ? "deadline passed" : dl === 0 ? "deadline today" : `${dl} day${dl === 1 ? "" : "s"} left`} · ${esc(fmtD(j.deadline))}</span>` : `<span class="dl">no deadline given</span>`}
-      ${lettersTag(j)}${t.status ? `<span class="pill st st-${t.status}">${JSTATUS[t.status]}</span>` : ""}</div>
+      ${lettersTag(j)}${t.status ? `<span class="pill st st-${t.status}">${JSTATUS[t.status]}</span>` : ""}${t.status === "applied" && t.applied_on ? `<span class="muted small">applied ${esc(fmtD(t.applied_on))}</span>` : ""}</div>
     <h3 class="job-t">${esc(j.title)}</h3>
     <div class="job-m">${esc(j.institution)}${j.region ? ` · ${esc(j.region)}` : ""}${j.posted ? ` · posted ${esc(fmtD(j.posted))}` : ""}</div>
     <div class="job-tags">${j.areas.map((a) => `<span class="area"><span class="dot" style="--c:${ac(a)}"></span>${esc(AREA_NAME[a] || a)}</span>`).join("")}${(j.tags || []).map((x) => `<span class="t">${esc(x)}</span>`).join("")}${(j.why || []).length ? `<span class="match">for you</span>` : ""}</div>
@@ -1131,7 +1131,7 @@ async function renderJobs(q, el) {
     el.innerHTML = `<div class="loading">Loading jobs…</div>`;
     try { [JOBS] = await Promise.all([privGet("jobs.json"), loadJobTrack()]); } catch { el.innerHTML = `<div class="empty">The job list is not ready yet. It is built with the next daily update.</div>`; return; }
   }
-  const view = ["all", "mine", "track"].includes(q.v) ? q.v : "mine";
+  const view = q.v === "track" ? "saved" : ["all", "mine", "saved", "applied"].includes(q.v) ? q.v : "mine";
   const area = AREAS.includes(q.a) ? q.a : "", src = ["INSPIRE", "AJO"].includes(q.s) ? q.s : "", reg = q.r || "", text = (q.q || "").toLowerCase();
   const past = q.p === "1", sort = q.o || "deadline", let_ = ["ajo", "separate"].includes(q.l) ? q.l : "";
   const nav = (o) => go("jobs", { v: view, a: area, s: src, r: reg, q: q.q || "", p: past ? "1" : "", o: sort === "deadline" ? "" : sort, l: let_, ...o });
@@ -1145,18 +1145,20 @@ async function renderJobs(q, el) {
   const tracked = Object.entries(JTRACK).filter(([, t]) => t.status || t.note);
   const head = `<header class="head"><div class="kicker">Owner only · INSPIRE-HEP + AcademicJobsOnline</div><h1 class="h-page">Jobs</h1>
       <p class="lede">Open postdoc positions in hep-ph / hep-th from INSPIRE, and AcademicJobsOnline ads in your disciplines. Jobs in your areas (Flavor, EFT, Collider, Neutrino, DM) are highlighted. Updated with every data update · last ${esc(ago(JOBS.updated))}.</p></header>
-    <div class="toolbar"><div class="seg" id="jView">${[["mine", "In my areas", open.filter(inMine).length], ["all", "All jobs", open.length], ["track", "My applications", tracked.length]]
+    <div class="toolbar"><div class="seg" id="jView">${[["mine", "In my areas", open.filter(inMine).length], ["all", "All jobs", open.length], ["saved", "★ Saved", tracked.filter(([, t]) => !["applied", "interview", "offer", "rejected"].includes(t.status)).length], ["applied", "Applied", tracked.filter(([, t]) => ["applied", "interview", "offer", "rejected"].includes(t.status)).length]]
       .map(([k, l, n]) => `<button data-v="${k}" class="${view === k ? "on" : ""}">${l}<span class="c">${n}</span></button>`).join("")}</div></div>`;
-  if (view === "track") {
-    // one list, earliest deadline first (upcoming, then passed, then no deadline); status badge + notes on each card
+  if (view === "saved" || view === "applied") {
+    // Saved (wishlist): earliest deadline first. Applied (and Interview / Offer / Rejected): newest application first.
     const today = new Date().toISOString().slice(0, 10);
     const dlOf = ([id, t]) => all.find((x) => x.id === id)?.deadline || t.snap?.deadline || "";
-    const rows = [...tracked].sort((a, b) => {
+    const whenOf = ([, t]) => t.applied_on || t.updated || "";
+    const isApplied = ([, t]) => ["applied", "interview", "offer", "rejected"].includes(t.status);
+    const rows = tracked.filter((x) => (view === "applied") === isApplied(x)).sort(view === "applied" ? (a, b) => whenOf(b).localeCompare(whenOf(a)) : (a, b) => {
       const da = dlOf(a), db = dlOf(b), ka = !da ? 2 : da >= today ? 0 : 1, kb = !db ? 2 : db >= today ? 0 : 1;
       return ka - kb || (ka === 1 ? db.localeCompare(da) : da.localeCompare(db));
     });
-    const up = rows.filter((r) => { const d = dlOf(r); return d && d >= today; }).length;
-    el.innerHTML = head + (rows.length ? `<p class="feedhead">${rows.length} jobs · ${up} with upcoming deadlines · earliest deadline first</p>` : "") + (rows.map(([id, t]) => {
+    const up = rows.filter((x) => { const d = dlOf(x); return d && d >= today; }).length;
+    el.innerHTML = head + (rows.length ? `<p class="feedhead">${rows.length} jobs · ${view === "applied" ? "newest application first" : `${up} with upcoming deadlines · earliest deadline first`}</p>` : "") + (rows.map(([id, t]) => {
       const j = all.find((x) => x.id === id);
       if (j) return jobCard(j);
       const d = t.snap?.deadline, dl = daysLeft(d);
@@ -1166,7 +1168,7 @@ async function renderJobs(q, el) {
         <h3 class="job-t">${esc(t.snap?.title || id)}</h3><div class="job-m">${esc(t.snap?.institution || "")}</div>
         <div class="job-a">${t.snap?.url ? `<a class="btn" href="${esc(t.snap.url)}" target="_blank" rel="noopener">Open ↗</a>` : ""}<span class="grow"></span><div class="seg jst">${Object.entries(JSTATUS).map(([k, v]) => `<button data-js="${k}" class="${t.status === k ? "on" : ""}">${v}</button>`).join("")}</div></div>
         <textarea class="input job-note" data-jn rows="${t.note ? 3 : 1}" placeholder="Notes">${esc(t.note || "")}</textarea></article>`;
-    }).join("") || `<div class="empty">Mark jobs as Saved or Applied and they are listed here, with your notes.</div>`);
+    }).join("") || `<div class="empty">${view === "applied" ? "Mark jobs as Applied and they are listed here, newest first." : "Save jobs you are interested in (your wishlist): they are listed here by deadline, with your notes."}</div>`);
   } else {
     el.innerHTML = head + `
       <div class="chips">${AREAS.map((k) => `<span class="chip ${area === k ? "on" : ""}" data-ja="${k}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}</span>`).join("")}</div>

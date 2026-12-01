@@ -1097,6 +1097,11 @@ function saveJobTrack() { // debounced write to the private repo
     if (r.ok) { JSHA = (await r.json()).content.sha; toast("Saved"); } else toast(r.status === 403 ? "This key cannot write to the private repo" : "Could not save (" + r.status + ")");
   }, 800);
 }
+const LETTERS = { ajo: "Letters via AJO", email: "Letters by e-mail", interfolio: "Letters via Interfolio", portal: "Letters via institute portal", request: "Referee names now, letters later", check: "Letters: see the ad" };
+function lettersTag(j) {
+  const L = j.letters; if (!L) return "";
+  return `<span class="lt lt-${L.via}" title="${esc(L.detail)}">✉ ${LETTERS[L.via] || L.via}${L.n ? ` · ${esc(L.n)}` : ""}</span>`;
+}
 const daysLeft = (d) => (d ? Math.round((new Date(d + "T23:59") - new Date()) / 864e5) : null);
 function jobCard(j) {
   const t = JTRACK[j.id] || {}, hl = j.areas.some((a) => JMAIN.includes(a)), dl = daysLeft(j.deadline);
@@ -1104,11 +1109,12 @@ function jobCard(j) {
   return `<article class="job ${hl ? "hl" : ""}" style="${hl ? `--jc:${ac(main)}` : ""}" data-job="${esc(j.id)}">
     <div class="job-top"><span class="pill src">${j.source}${j.ajo ? " + AJO" : ""}</span>
       ${j.deadline ? `<span class="dl ${dl < 0 ? "past" : dl <= 7 ? "soon" : ""}">${dl < 0 ? "deadline passed" : dl === 0 ? "deadline today" : `${dl} days left`} · ${esc(fmtD(j.deadline))}</span>` : `<span class="dl">no deadline given</span>`}
-      ${t.status ? `<span class="pill st st-${t.status}">${JSTATUS[t.status]}</span>` : ""}</div>
+      ${lettersTag(j)}${t.status ? `<span class="pill st st-${t.status}">${JSTATUS[t.status]}</span>` : ""}</div>
     <h3 class="job-t">${esc(j.title)}</h3>
     <div class="job-m">${esc(j.institution)}${j.region ? ` · ${esc(j.region)}` : ""}${j.posted ? ` · posted ${esc(fmtD(j.posted))}` : ""}</div>
     <div class="job-tags">${j.areas.map((a) => `<span class="area"><span class="dot" style="--c:${ac(a)}"></span>${esc(AREA_NAME[a] || a)}</span>`).join("")}${(j.tags || []).map((x) => `<span class="t">${esc(x)}</span>`).join("")}${(j.why || []).length ? `<span class="match">for you</span>` : ""}</div>
     <p class="job-s">${esc(j.summary)}</p>
+    ${j.letters && j.letters.via !== "ajo" && j.letters.via !== "check" ? `<div class="small job-lt">✉ ${esc(j.letters.detail.charAt(0).toUpperCase() + j.letters.detail.slice(1))}${j.letters.n ? ` (${esc(j.letters.n)} letters)` : ""}</div>` : ""}
     <div class="job-f muted small">${esc((j.fields || []).slice(0, 6).join(" · "))}${j.experiments?.length ? ` · ${esc(j.experiments.join(", "))}` : ""}${j.contact ? ` · contact: ${esc(j.contact)}` : ""}</div>
     <div class="job-a">
       <a class="btn" href="${esc(j.url)}" target="_blank" rel="noopener">Full details on ${j.source === "INSPIRE" ? "INSPIRE" : "AJO"} ↗</a>
@@ -1127,13 +1133,13 @@ async function renderJobs(q, el) {
   }
   const view = ["all", "mine", "track"].includes(q.v) ? q.v : "mine";
   const area = AREAS.includes(q.a) ? q.a : "", src = ["INSPIRE", "AJO"].includes(q.s) ? q.s : "", reg = q.r || "", text = (q.q || "").toLowerCase();
-  const past = q.p === "1", sort = q.o || "deadline";
-  const nav = (o) => go("jobs", { v: view, a: area, s: src, r: reg, q: q.q || "", p: past ? "1" : "", o: sort === "deadline" ? "" : sort, ...o });
+  const past = q.p === "1", sort = q.o || "deadline", let_ = ["ajo", "separate"].includes(q.l) ? q.l : "";
+  const nav = (o) => go("jobs", { v: view, a: area, s: src, r: reg, q: q.q || "", p: past ? "1" : "", o: sort === "deadline" ? "" : sort, l: let_, ...o });
   const all = JOBS.jobs, open = all.filter((j) => past || daysLeft(j.deadline) === null || daysLeft(j.deadline) >= 0);
   const inMine = (j) => j.areas.some((a) => JMAIN.includes(a)) || (j.why || []).length;
   const regions = [...new Set(all.flatMap((j) => (j.source === "INSPIRE" ? j.region.split(", ") : [j.region.split(", ").at(-1)])).filter(Boolean))].sort();
   let list = (view === "mine" ? open.filter(inMine) : open).filter((j) => (!area || j.areas.includes(area)) && (!src || j.source === src) &&
-    (!reg || j.region.includes(reg)) && (!text || (j.title + " " + j.institution + " " + j.summary + " " + j.region + " " + (j.tags || []).join(" ")).toLowerCase().includes(text)));
+    (!reg || j.region.includes(reg)) && (!let_ || (let_ === "ajo" ? j.letters?.via === "ajo" : ["email", "interfolio", "portal", "request"].includes(j.letters?.via))) && (!text || (j.title + " " + j.institution + " " + j.summary + " " + j.region + " " + (j.tags || []).join(" ")).toLowerCase().includes(text)));
   list.sort(sort === "new" ? (a, b) => (b.posted || b.first_seen || "").localeCompare(a.posted || a.first_seen || "") : sort === "match" ? (a, b) => (b.match || 0) - (a.match || 0)
     : (a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
   const tracked = Object.entries(JTRACK).filter(([, t]) => t.status || t.note);
@@ -1156,11 +1162,13 @@ async function renderJobs(q, el) {
       <div class="toolbar"><input class="input" id="jQ" type="search" placeholder="Search title, institution, topic…" value="${esc(q.q || "")}" style="flex:1;min-width:12rem">
         <select class="input" id="jSrc"><option value="">All sources</option><option>INSPIRE</option><option value="AJO">AcademicJobsOnline</option></select>
         <select class="input" id="jReg"><option value="">All regions</option>${regions.map((r) => `<option ${r === reg ? "selected" : ""}>${esc(r)}</option>`).join("")}</select>
+        <select class="input" id="jLet"><option value="">Letters: any</option><option value="ajo">Letters via AJO</option><option value="separate">Letters sent separately</option></select>
         <select class="input" id="jSort"><option value="deadline">Deadline first</option><option value="new">Newest</option><option value="match">Best match for you</option></select>
         <label class="small"><input type="checkbox" id="jPast" ${past ? "checked" : ""}> past deadlines</label></div>
       <p class="feedhead">${list.length} jobs</p>
       <div id="jList">${list.map(jobCard).join("") || `<div class="empty">No jobs match.</div>`}</div>`;
-    $("#jSrc", el).value = src; $("#jSort", el).value = sort;
+    $("#jSrc", el).value = src; $("#jSort", el).value = sort; $("#jLet", el).value = let_;
+    $("#jLet", el).onchange = (e) => nav({ l: e.target.value });
     $$("[data-ja]", el).forEach((c) => (c.onclick = () => nav({ a: area === c.dataset.ja ? "" : c.dataset.ja })));
     $("#jSrc", el).onchange = (e) => nav({ s: e.target.value });
     $("#jReg", el).onchange = (e) => nav({ r: e.target.value });

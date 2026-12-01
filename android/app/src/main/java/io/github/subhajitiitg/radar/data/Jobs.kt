@@ -14,7 +14,13 @@ data class Job(
     val deadline: String, val posted: String, val firstSeen: String, val url: String, val apply: String, val ajo: String,
     val areas: List<String>, val tags: List<String>, val why: List<String>, val match: Double,
     val summary: String, val fields: List<String>, val contact: String,
+    val lettersVia: String = "", val lettersDetail: String = "", val lettersN: String = "",
 ) {
+    /** How recommendation letters are submitted, as a short label. */
+    val lettersLabel: String get() = when (lettersVia) {
+        "ajo" -> "Letters via AJO"; "email" -> "Letters by e-mail"; "interfolio" -> "Letters via Interfolio"
+        "portal" -> "Letters via institute portal"; "request" -> "Referee names now, letters later"; "check" -> "Letters: see the ad"; else -> ""
+    } + if (lettersN.isNotEmpty() && lettersVia.isNotEmpty()) " · $lettersN" else ""
     /** In your field: one of the main areas, or a match to your research profile. */
     val mine: Boolean get() = areas.any { it in MAIN_AREAS } || why.isNotEmpty()
     val daysLeft: Long? get() = runCatching { ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(deadline)) }.getOrNull()
@@ -27,6 +33,7 @@ data class Job(
             o.optString("deadline"), o.optString("posted"), o.optString("first_seen"), o.optString("url"), o.optString("apply"), o.optString("ajo"),
             o.optJSONArray("areas").strs(), o.optJSONArray("tags").strs(), o.optJSONArray("why").strs(), o.optDouble("match", 0.0),
             o.optString("summary"), o.optJSONArray("fields").strs(), o.optString("contact"),
+            o.optJSONObject("letters")?.optString("via").orEmpty(), o.optJSONObject("letters")?.optString("detail").orEmpty(), o.optJSONObject("letters")?.optString("n").orEmpty(),
         )
     }
 }

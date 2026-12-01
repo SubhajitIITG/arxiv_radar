@@ -154,6 +154,12 @@ private fun JobCard(j: Job, status: String, note: String, onStatus: (String) -> 
                 j.tags.take(4).forEach { Text(it, fontSize = 11.5.sp, color = Muted, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
                 if (j.why.isNotEmpty()) Text("for you", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
+            if (j.lettersLabel.isNotEmpty()) {
+                val sep = j.lettersVia in setOf("email", "interfolio", "portal")
+                Text("✉ " + j.lettersLabel + if (sep || j.lettersVia == "request") " — ${j.lettersDetail}" else "", fontSize = 12.5.sp,
+                    color = when (j.lettersVia) { "ajo" -> Color(0xFF1D8A5A); "check" -> Muted; "request" -> MaterialTheme.colorScheme.primary; else -> Color(0xFFA15C00) },
+                    fontWeight = FontWeight.Medium)
+            }
             Text(j.summary, fontSize = 13.sp, maxLines = if (expanded) 30 else 3, overflow = TextOverflow.Ellipsis)
             if (expanded && j.contact.isNotEmpty()) Text("Contact: ${j.contact}", fontSize = 12.sp, color = Muted)
             if (note.isNotEmpty()) Text("Note: $note", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.primary)

@@ -1067,7 +1067,7 @@ function renderAbout(q, el) {
     <section class="me about-me">
       <div class="sec"><h2>Maintained by</h2></div>
       <div class="me-hero">
-        <div class="me-avatar">SK</div>
+        <div class="me-avatar"><img src="assets/me.jpg" alt="Subhajit Kala" onerror="this.parentNode.textContent='SK'"></div>
         <div class="me-id"><div class="kicker">Research Scholar (PhD) · IIT Guwahati</div>
           <h1 class="me-name">Subhajit Kala</h1>
           <div class="me-aff">Indian Institute of Technology Guwahati · with <a href="https://inspirehep.net/authors/1041328" target="_blank" rel="noopener">Prof. Soumitra Nandi</a></div></div>

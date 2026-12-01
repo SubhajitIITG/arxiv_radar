@@ -66,7 +66,14 @@ fun JobsScreen(app: AppState, nav: NavHostController) {
     val tick = app.jobsTick
     val jobs = app.jobs
     val open = remember(tick) { jobs.list.filter { (it.daysLeft ?: 0) >= 0 } }
-    val tracked = remember(tick) { jobs.track.keys().asSequence().filter { jobs.status(it).isNotEmpty() || jobs.note(it).isNotEmpty() }.toList() }
+    // your applications: one list, earliest deadline first (upcoming, then passed, then none)
+    val tracked = remember(tick) {
+        val today = java.time.LocalDate.now().toString()
+        fun dl(id: String) = jobs.list.firstOrNull { it.id == id }?.deadline?.takeIf { it.isNotEmpty() }
+            ?: jobs.track.optJSONObject(id)?.optJSONObject("snap")?.optString("deadline").orEmpty()
+        jobs.track.keys().asSequence().filter { jobs.status(it).isNotEmpty() || jobs.note(it).isNotEmpty() }.toList()
+            .sortedWith(compareBy<String>({ dl(it).let { d -> if (d.isEmpty()) 2 else if (d >= today) 0 else 1 } }, { dl(it).let { d -> if (d >= today) d else "" } }).thenByDescending { dl(it) })
+    }
     val base = when (view) { "mine" -> open.filter { it.mine }; else -> open }
     val list = base.filter { area.isEmpty() || area in it.areas }.sortedBy { it.deadline.ifEmpty { "9999" } }
     val soon = open.filter { it.mine && (it.daysLeft ?: 99) <= 7 && jobs.status(it.id) !in setOf("applied", "rejected") }

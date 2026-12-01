@@ -1108,7 +1108,7 @@ function jobCard(j) {
   const main = j.areas.find((a) => JMAIN.includes(a)) || j.areas[0];
   return `<article class="job ${hl ? "hl" : ""}" style="${hl ? `--jc:${ac(main)}` : ""}" data-job="${esc(j.id)}">
     <div class="job-top"><span class="pill src">${j.source}${j.ajo ? " + AJO" : ""}</span>
-      ${j.deadline ? `<span class="dl ${dl < 0 ? "past" : dl <= 7 ? "soon" : ""}">${dl < 0 ? "deadline passed" : dl === 0 ? "deadline today" : `${dl} days left`} · ${esc(fmtD(j.deadline))}</span>` : `<span class="dl">no deadline given</span>`}
+      ${j.deadline ? `<span class="dl ${dl < 0 ? "past" : dl <= 7 ? "soon" : ""}">${dl < 0 ? "deadline passed" : dl === 0 ? "deadline today" : `${dl} day${dl === 1 ? "" : "s"} left`} · ${esc(fmtD(j.deadline))}</span>` : `<span class="dl">no deadline given</span>`}
       ${lettersTag(j)}${t.status ? `<span class="pill st st-${t.status}">${JSTATUS[t.status]}</span>` : ""}</div>
     <h3 class="job-t">${esc(j.title)}</h3>
     <div class="job-m">${esc(j.institution)}${j.region ? ` · ${esc(j.region)}` : ""}${j.posted ? ` · posted ${esc(fmtD(j.posted))}` : ""}</div>
@@ -1148,14 +1148,25 @@ async function renderJobs(q, el) {
     <div class="toolbar"><div class="seg" id="jView">${[["mine", "In my areas", open.filter(inMine).length], ["all", "All jobs", open.length], ["track", "My applications", tracked.length]]
       .map(([k, l, n]) => `<button data-v="${k}" class="${view === k ? "on" : ""}">${l}<span class="c">${n}</span></button>`).join("")}</div></div>`;
   if (view === "track") {
-    const groups = Object.keys(JSTATUS).concat([""]).map((s) => [s, tracked.filter(([, t]) => (t.status || "") === s)]).filter(([, l]) => l.length);
-    el.innerHTML = head + (groups.map(([s, l]) => `<div class="sec"><h2>${s ? JSTATUS[s] : "Notes only"}</h2><span class="n">${l.length}</span></div>` + l.map(([id, t]) => {
+    // one list, earliest deadline first (upcoming, then passed, then no deadline); status badge + notes on each card
+    const today = new Date().toISOString().slice(0, 10);
+    const dlOf = ([id, t]) => all.find((x) => x.id === id)?.deadline || t.snap?.deadline || "";
+    const rows = [...tracked].sort((a, b) => {
+      const da = dlOf(a), db = dlOf(b), ka = !da ? 2 : da >= today ? 0 : 1, kb = !db ? 2 : db >= today ? 0 : 1;
+      return ka - kb || (ka === 1 ? db.localeCompare(da) : da.localeCompare(db));
+    });
+    const up = rows.filter((r) => { const d = dlOf(r); return d && d >= today; }).length;
+    el.innerHTML = head + (rows.length ? `<p class="feedhead">${rows.length} jobs · ${up} with upcoming deadlines · earliest deadline first</p>` : "") + (rows.map(([id, t]) => {
       const j = all.find((x) => x.id === id);
-      return j ? jobCard(j) : `<article class="job" data-job="${esc(id)}"><div class="job-top"><span class="pill src">${esc(id.split(":")[0])}</span><span class="dl past">no longer listed</span></div>
-        <h3 class="job-t">${esc(t.snap?.title || id)}</h3><div class="job-m">${esc(t.snap?.institution || "")}${t.snap?.deadline ? ` · deadline ${esc(fmtD(t.snap.deadline))}` : ""}</div>
+      if (j) return jobCard(j);
+      const d = t.snap?.deadline, dl = daysLeft(d);
+      return `<article class="job" data-job="${esc(id)}"><div class="job-top"><span class="pill src">${esc(id.split(":")[0].toUpperCase())}</span>
+          <span class="dl ${d && dl >= 0 ? (dl <= 7 ? "soon" : "") : "past"}">${d ? (dl < 0 ? "deadline passed" : `${dl} day${dl === 1 ? "" : "s"} left`) + ` · ${esc(fmtD(d))}` : "no longer listed"}</span>
+          ${t.status ? `<span class="pill st st-${t.status}">${JSTATUS[t.status]}</span>` : ""}</div>
+        <h3 class="job-t">${esc(t.snap?.title || id)}</h3><div class="job-m">${esc(t.snap?.institution || "")}</div>
         <div class="job-a">${t.snap?.url ? `<a class="btn" href="${esc(t.snap.url)}" target="_blank" rel="noopener">Open ↗</a>` : ""}<span class="grow"></span><div class="seg jst">${Object.entries(JSTATUS).map(([k, v]) => `<button data-js="${k}" class="${t.status === k ? "on" : ""}">${v}</button>`).join("")}</div></div>
         <textarea class="input job-note" data-jn rows="${t.note ? 3 : 1}" placeholder="Notes">${esc(t.note || "")}</textarea></article>`;
-    }).join("")).join("") || `<div class="empty">Mark jobs as Saved or Applied and they are listed here, with your notes.</div>`);
+    }).join("") || `<div class="empty">Mark jobs as Saved or Applied and they are listed here, with your notes.</div>`);
   } else {
     el.innerHTML = head + `
       <div class="chips">${AREAS.map((k) => `<span class="chip ${area === k ? "on" : ""}" data-ja="${k}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}</span>`).join("")}</div>

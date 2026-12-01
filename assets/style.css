@@ -491,3 +491,4 @@ html:not(.is-admin) [data-admin], html:not(.is-admin) .act[data-act="save"], htm
 .job .lt-email, .job .lt-interfolio, .job .lt-portal { color: #a15c00; border-color: color-mix(in srgb, #d98a06 45%, var(--rule)); background: color-mix(in srgb, #d98a06 8%, var(--surface)); }
 .job .lt-request { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--rule)); }
 .job-lt { color: #a15c00; margin: .1rem 0; }
+.plife { font-size: .86rem; margin: .25rem 0 .1rem; color: var(--ink); }

@@ -888,6 +888,33 @@ function donut(areas, size = 64) {
 const pctList = (areas, n = 3, first = []) => { const tot = Object.values(areas).reduce((a, b) => a + b, 0) || 1;
   const rank = (k) => (first.includes(k) ? first.indexOf(k) : 99);
   return Object.entries(areas).sort((a, b) => rank(a[0]) - rank(b[0]) || b[1] - a[1]).slice(0, Math.max(n, first.length)).map(([k, v]) => `<span><span class="dot" style="--c:${ac(k)}"></span>${esc(AREA_NAME[k] || k)} ${Math.round((100 * v) / tot)}%</span>`).join(""); };
+// lifetime totals from INSPIRE (all papers, citations, h-index), fetched only for cards on screen, kept a week
+const LIFE = lsGet("ar-life", {});
+const lifeHTML = (bai) => { const L = bai && LIFE[bai]; return L ? `Lifetime: <b>${L[0].toLocaleString()}</b> papers · <b>${L[1].toLocaleString()}</b> citations · h-index <b>${L[2]}</b>` : bai ? `<span class="muted">Lifetime totals loading…</span>` : ""; };
+let lifeQ = [], lifeBusy = 0, lifeObs = null;
+function lifeLoad(el) {
+  const bai = el.dataset.life; if (!bai) return;
+  const L = LIFE[bai]; if (L && Date.now() - L[3] < 7 * 864e5) { el.innerHTML = lifeHTML(bai); return; }
+  lifeQ.push(el); lifePump();
+}
+function lifePump() {
+  while (lifeBusy < 2 && lifeQ.length) {
+    const el = lifeQ.shift(), bai = el.dataset.life;
+    if (LIFE[bai] && Date.now() - LIFE[bai][3] < 7 * 864e5) { el.innerHTML = lifeHTML(bai); continue; }
+    lifeBusy++;
+    fetch(`https://inspirehep.net/api/literature/facets?q=${encodeURIComponent("a " + bai)}&facet_name=citation-summary`).then((r) => r.json()).then((d) => {
+      const a = d.aggregations.citation_summary;
+      LIFE[bai] = [a.doc_count, Math.round(a.citations.buckets.all.citations_count.value), a["h-index"].value.all, Date.now()];
+      lsSet("ar-life", LIFE);
+      $$(`[data-life="${CSS.escape(bai)}"]`).forEach((x) => (x.innerHTML = lifeHTML(bai)));
+    }).catch(() => { el.innerHTML = ""; }).finally(() => { lifeBusy--; setTimeout(lifePump, 250); });
+  }
+}
+function watchLife(root) {
+  if (!("IntersectionObserver" in window)) { $$("[data-life]", root).forEach(lifeLoad); return; }
+  lifeObs = lifeObs || new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { lifeObs.unobserve(e.target); lifeLoad(e.target); } }), { rootMargin: "200px" });
+  $$("[data-life]", root).forEach((x) => lifeObs.observe(x));
+}
 function personCard(x, first = []) {
   const [id, name, bai, inst, country, cc, role, n, cites, areas, tags, last] = x;
   return `<article class="person">
@@ -897,7 +924,8 @@ function personCard(x, first = []) {
       <div class="pinst">${flag(cc)} ${esc(inst || "Institution unknown")}${country ? ` · ${esc(country)}` : ""}</div>
       <div class="pshare">${pctList(areas, 3, first)}</div>
       <div class="ptags">${tags.map((t) => `<span class="t" data-tag="${esc(t)}">${esc(t)}</span>`).join("")}</div>
-      <div class="pmeta"><b>${n}</b> papers · <b>${cites.toLocaleString()}</b> citations · last ${esc(last)}
+      <div class="plife" data-life="${esc(bai || "")}" data-aid="${id}">${lifeHTML(bai)}</div>
+      <div class="pmeta">In your areas since ${esc(PEOPLE?.since?.slice(0, 4) || "")}: <b>${n}</b> papers · <b>${cites.toLocaleString()}</b> citations · last ${esc(last)}
         · <a href="https://inspirehep.net/authors/${id}" target="_blank" rel="noopener">INSPIRE profile</a>
         ${bai ? `· <a href="https://inspirehep.net/literature?sort=mostrecent&q=${encodeURIComponent("a " + bai)}" target="_blank" rel="noopener">all papers</a>` : ""}</div>
     </div></article>`;
@@ -916,7 +944,7 @@ async function renderPeople(q, el) {
   const base = all.filter((x) => (!order.length || 100 * share(x, order[0]) >= minPct) && (!role || x[6] === role) &&
     (!text || (x[1] + " " + x[3] + " " + x[4]).toLowerCase().includes(text)));
   const head = `<header class="head"><div class="kicker">Researchers · INSPIRE</div><h1 class="h-page">People</h1>
-      <p class="lede">${all.length.toLocaleString()} researchers with at least ${PEOPLE.min_papers} papers in your areas since ${esc(PEOPLE.since)} (collaborations over ${PEOPLE.max_authors} authors left out). Updated weekly.</p></header>
+      <p class="lede">${all.length.toLocaleString()} researchers with at least ${PEOPLE.min_papers} papers in your areas since ${esc(PEOPLE.since)} (collaborations over ${PEOPLE.max_authors} authors left out). The area ring shows their work in the last 10 years; lifetime papers, citations and h-index come live from INSPIRE. Updated weekly.</p></header>
     <div class="toolbar"><div class="seg" id="pView"><button data-pv="" class="${q.w ? "" : "on"}">All researchers</button><button data-pv="1" class="${q.w ? "on" : ""}">♥ Watchlist<span class="c">${Object.keys(PWATCH || {}).length}</span></button></div></div>
     <div class="toolbar"><input class="input" id="pQ" type="search" placeholder="Name, institution or country" value="${esc(q.q || "")}" style="flex:1;min-width:13rem">
       <select class="input" id="pSort"><option value="papers">Most papers</option><option value="cites">Most cited</option><option value="recent">Recently active</option>${order.length ? `<option value="share">By area share (${order.map((a) => AREA_NAME[a]).join(" → ")})</option>` : ""}</select></div>
@@ -974,6 +1002,7 @@ async function renderPeople(q, el) {
   if ($("#pClear", el)) $("#pClear", el).onclick = () => nav({ a: "", m: "", s: "", n: "" });
   $$("#pRole [data-r]", el).forEach((b) => (b.onclick = () => nav({ r: b.dataset.r, n: "" })));
   $$("#pView [data-pv]", el).forEach((b) => (b.onclick = () => nav({ w: b.dataset.pv, n: "" })));
+  watchLife(el);
   $$("[data-w]", el).forEach((b) => (b.onclick = (e) => {
     e.preventDefault();
     const id = b.dataset.w, x = all.find((p) => String(p[0]) === id) || (PWATCH[id] ? [+id, PWATCH[id].name] : null);

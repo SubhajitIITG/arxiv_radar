@@ -76,9 +76,9 @@ def name_of(full):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--since", default=None, help="YYYY-MM (default: 6 years back)")
+    ap.add_argument("--since", default=None, help="YYYY-MM (default: 10 years back)")
     a = ap.parse_args()
-    since = a.since or f"{dt.date.today().year - 6}-01"
+    since = a.since or f"{dt.date.today().year - 10}-01"  # area share over the last 10 years
 
     # papers in the research areas since `since`
     papers = {}

@@ -193,6 +193,19 @@ class Repo(private val ctx: Context) {
 
     /** Researcher directory (data/people.json, rebuilt weekly). */
     @Volatile private var peopleCache: People? = null
+    /** Lifetime totals of an INSPIRE author (papers, citations, h-index), cached for the session. */
+    private val lifeCache = ConcurrentHashMap<String, Triple<Int, Int, Int>>()
+    fun lifetimeCached(bai: String) = lifeCache[bai]
+    suspend fun lifetime(bai: String): Triple<Int, Int, Int>? = lifeCache[bai] ?: withContext(Dispatchers.IO) {
+        runCatching {
+            val c = URL("https://inspirehep.net/api/literature/facets?q=" + java.net.URLEncoder.encode("a $bai", "UTF-8") + "&facet_name=citation-summary").openConnection() as HttpURLConnection
+            c.connectTimeout = 15000; c.readTimeout = 30000; c.setRequestProperty("User-Agent", "FlavorRadar-Android")
+            val a = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).getJSONObject("aggregations").getJSONObject("citation_summary")
+            Triple(a.optInt("doc_count"), a.getJSONObject("citations").getJSONObject("buckets").getJSONObject("all").getJSONObject("citations_count").optDouble("value").toInt(),
+                a.getJSONObject("h-index").getJSONObject("value").optInt("all"))
+        }.getOrNull()
+    }?.also { lifeCache[bai] = it }
+
     fun clearPrivate() { overlay.clear(); peopleCache = null; months.clear(); pubs.clear(); others.clear(); years.clear() }
 
     suspend fun people(fresh: Boolean = false): People? = peopleCache?.takeIf { !fresh } ?: run {

@@ -147,7 +147,7 @@ fun PeopleScreen(app: AppState, nav: NavHostController) {
                     HorizontalDivider()
                 }
                 items(list.take(shown), key = { it.id }) { p ->
-                    PersonRow(p, areas) { openUrl(ctx, "https://inspirehep.net/authors/${p.id}") }
+                    PersonRow(p, areas, app.repo) { openUrl(ctx, "https://inspirehep.net/authors/${p.id}") }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
                 if (list.isEmpty()) item { Empty("No researchers match.") }
@@ -184,7 +184,7 @@ private fun AreaToggle(area: String, index: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PersonRow(p: Person, first: List<String>, onOpen: () -> Unit) {
+private fun PersonRow(p: Person, first: List<String>, repo: io.github.subhajitiitg.radar.data.Repo, onOpen: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
         Donut(p.areas, 44)
         Spacer(Modifier.width(12.dp))
@@ -216,7 +216,13 @@ private fun PersonRow(p: Person, first: List<String>, onOpen: () -> Unit) {
                 Text(p.tags.take(5).joinToString("  ·  "), color = Muted, fontSize = 11.5.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text("${p.papers} papers · ${"%,d".format(p.cites)} citations · last ${p.last}", color = Muted, fontSize = 11.5.sp, modifier = Modifier.padding(top = 2.dp))
+            if (p.bai.isNotEmpty()) {
+                var life by remember(p.bai) { mutableStateOf(repo.lifetimeCached(p.bai)) }
+                LaunchedEffect(p.bai) { if (life == null) life = repo.lifetime(p.bai) }
+                Text(life?.let { (n, c, h) -> "Lifetime: $n papers · ${"%,d".format(c)} citations · h-index $h" } ?: "Lifetime totals loading…",
+                    fontSize = 12.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
+            }
+            Text("In your areas since 2016: ${p.papers} papers · ${"%,d".format(p.cites)} citations · last ${p.last}", color = Muted, fontSize = 11.5.sp, modifier = Modifier.padding(top = 1.dp))
         }
     }
 }

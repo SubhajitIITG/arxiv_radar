@@ -616,7 +616,7 @@ function go(tab, q) {
   const h = "#" + tab + (qs ? "?" + qs : "");
   if (location.hash === h) route(); else location.hash = h;
 }
-const VIEWS = { today: renderToday, foryou: renderForYou, people: renderPeople, topic: renderTopic, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings, admin: renderAdmin, jobs: renderJobs };
+const VIEWS = { today: renderToday, foryou: renderForYou, people: renderPeople, topic: renderTopic, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings, admin: renderAdmin, jobs: renderJobs, about: renderAbout };
 let lastTab = null;
 function route() {
   const { tab, q } = parseHash();
@@ -1033,6 +1033,48 @@ function toggleWatch(x) {
   if (PWATCH[id]) { delete PWATCH[id]; pwChanged.push([name, false]); }
   else { PWATCH[id] = { name, bai, institution: inst, country, cc, role, added: new Date().toISOString().slice(0, 10), note: "" }; pwChanged.push([name, true]); }
   const ch = pwChanged; pwChanged = []; saveWatch(ch);
+}
+
+/* ---------------------------------------------------------------- ABOUT (public, static) */
+function renderAbout(q, el) {
+  const L = (href, t) => `<a class="mechip" href="${href}" target="_blank" rel="noopener">${t}</a>`;
+  el.innerHTML = `<header class="head"><div class="kicker">About</div><h1 class="h-page">Flavor Radar</h1>
+      <p class="lede">A daily research dashboard for high-energy physics: new hep-ph, hep-ex and hep-lat papers, sorted by research area, summarised, and followed into the journals.</p></header>
+    <div class="about-grid">
+      <section class="panel">
+        <h2 class="about-h">What it does</h2>
+        <ul class="about-list">
+          <li><b>Today</b> – every paper of the latest arXiv listing, sorted into <b>Flavor</b>, <b>EFT</b>, <b>Collider</b>, <b>Neutrino</b>, <b>DM &amp; Cosmo</b> and <b>AI/ML</b>, with research tags (SMEFT, b→sℓℓ, 0νββ, …) and a two-line <i>aim / result</i> summary. <b>Full arXiv</b> shows the whole listing in arXiv's own order.</li>
+          <li><b>Topics</b> – everything with a given tag over any period, from 2000 to today.</li>
+          <li><b>Published</b> – new papers in PRL, PRD, JHEP, EPJC, PLB and Nucl. Phys. B, back to 2010.</li>
+          <li><b>Trends</b> – monthly hot topics and how research areas grow over time.</li>
+          <li><b>Search</b> – titles, authors, arXiv numbers and tags across 26 years, with citation counts from INSPIRE.</li>
+          <li><b>Ask Radar</b> – an optional AI assistant (Claude, Gemini or a model on your own computer) that answers questions from the database. It uses your own key, which stays in your browser.</li>
+        </ul>
+      </section>
+      <section class="panel">
+        <h2 class="about-h">Data &amp; updates</h2>
+        <ul class="about-list">
+          <li>Papers from the <a href="https://info.arxiv.org/help/api/" target="_blank" rel="noopener">arXiv API</a>; citations and authors from <a href="https://inspirehep.net" target="_blank" rel="noopener">INSPIRE-HEP</a>; journal records from <a href="https://www.crossref.org" target="_blank" rel="noopener">Crossref</a>.</li>
+          <li>Updated automatically several times a day. Days follow arXiv's listings (14:00 ET deadline).</li>
+          <li>Research areas and tags are assigned automatically from titles and abstracts, so the occasional paper may be sorted imperfectly.</li>
+          <li>No accounts, no tracking. Your reading list and AI keys stay in your own browser.</li>
+          <li>Open source: <a href="https://github.com/SubhajitIITG/arxiv_radar" target="_blank" rel="noopener">github.com/SubhajitIITG/arxiv_radar</a>. Suggestions and bug reports are welcome there.</li>
+        </ul>
+        <p class="muted small">Thank you to arXiv for use of its open access interoperability. Flavor Radar is an independent project, not affiliated with arXiv, INSPIRE-HEP or the journals.</p>
+      </section>
+    </div>
+    <section class="me about-me">
+      <div class="sec"><h2>Maintained by</h2></div>
+      <div class="me-hero">
+        <div class="me-avatar">SK</div>
+        <div class="me-id"><div class="kicker">Research Scholar (PhD) · IIT Guwahati</div>
+          <h1 class="me-name">Subhajit Kala</h1>
+          <div class="me-aff">Indian Institute of Technology Guwahati · with <a href="https://inspirehep.net/authors/1041328" target="_blank" rel="noopener">Prof. Soumitra Nandi</a></div></div>
+      </div>
+      <p class="me-bio">I am a PhD scholar in high-energy physics, exploring physics beyond the Standard Model through effective field theories and phenomenology: SMEFT, top-quark interactions, electric dipole moments, dark-matter EFTs and flavour physics. I built Flavor Radar to keep up with the daily arXiv, and share it in case it helps others too.</p>
+      <div class="me-links">${L("https://sites.google.com/view/subhajitkala", "Homepage")}${L("https://inspirehep.net/authors/2704894", "INSPIRE-HEP")}${L("https://scholar.google.com/citations?user=iNGt4c4AAAAJ", "Google Scholar")}${L("https://orcid.org/0000-0001-5915-0212", "ORCID")}${L("https://github.com/SubhajitIITG", "GitHub")}</div>
+    </section>`;
 }
 
 /* ---------------------------------------------------------------- JOBS (owner only) */
@@ -1702,8 +1744,9 @@ function renderSettings(q, el) {
       <span class="muted small" id="syMsg">${lsGet("ar-sync-repo", "") ? `Syncing with ${esc(lsGet("ar-sync-repo", ""))}${lsGet("ar-sync-last", "") ? " · last synced " + esc(ago(lsGet("ar-sync-last", ""))) : ""}` : "Not set up."}</span></div>
     <div class="set"><h3>Your data</h3><p>${Object.keys(LIB).length} saved papers, ${Object.keys(LIB).filter((k) => LIB[k].note).length} with notes, ${Object.keys(AI).length} AI summaries. Back them up to move to another device.</p>
       <div class="row"><button class="btn" id="bk">Backup</button><button class="btn" id="rs">Restore</button></div></div>
-    <div class="set"><h3>About</h3><p>Every morning a GitHub Action fetches new hep-ph, hep-ex and hep-lat papers from arXiv, sorts them, matches them to your profile (<code>scripts/my_profile.py</code>) and refreshes INSPIRE citations. Data last updated ${esc(S.index.updated)}.</p>
-      <p>Maintained by <a href="https://sites.google.com/view/subhajitkala" target="_blank" rel="noopener">Subhajit Kala</a> · <a href="https://inspirehep.net/authors/2704894" target="_blank" rel="noopener">INSPIRE</a> · <a href="https://github.com/SubhajitIITG/arxiv_radar" target="_blank" rel="noopener">source</a></p></div>`;
+    <div class="set"><h3>About</h3><p>What Flavor Radar does, where the data comes from, and who maintains it.</p>
+      <div class="row"><a class="btn" href="#about">About this site</a></div>
+      <p class="muted small">Maintained by <a href="#about">Subhajit Kala</a> · IIT Guwahati</p></div>`;
   $$("#gprefSeg [data-g]", el).forEach((b) => (b.onclick = () => { lsSet("ar-gpref", b.dataset.g); lsSet("ar-gmodel", ""); toast(b.dataset.g === "pro" ? "Using Gemini Pro" : "Using Gemini Flash"); route(); }));
   $$("#provSeg [data-p]", el).forEach((b) => (b.onclick = () => { lsSet("ar-provider", b.dataset.p); route(); }));
   if (prov === "local") {

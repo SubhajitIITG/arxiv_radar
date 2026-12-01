@@ -3,7 +3,8 @@ name: Update arXiv data
 on:
   schedule:
     # arXiv announces new papers ~00:00-01:00 UTC (Sun-Thu); run a bit later every day.
-    - cron: "17 3,9,15,21 * * *"   # 4 times a day: arXiv announcements are irregular
+    # every 2 hours: GitHub often delays or drops scheduled runs, so frequent tries keep the data fresh
+    - cron: "17 */2 * * *"
   workflow_dispatch:
     inputs:
       start:
@@ -68,7 +69,10 @@ jobs:
           [[ -n "$END" ]] && ARGS+=(--end "$END")
           [[ "$RECLASSIFY" == "true" ]] && ARGS+=(--reclassify)
           # citations: last 3 months daily, last 2 years on Sundays, everything on the 1st or on request
-          EARLY=$([[ "$(date -u +%H)" == "03" ]] && echo yes || echo no)   # heavy refreshes only on the 03:17 run
+          # heavy refreshes once a day: on the first run of the UTC day (robust to skipped scheduled runs)
+          mkdir -p data/cache
+          EARLY=$([[ "$(cat data/cache/last_daily.txt 2>/dev/null)" != "$(date -u +%F)" ]] && echo yes || echo no)
+          [[ "$EARLY" == "yes" ]] && date -u +%F > data/cache/last_daily.txt
           if [[ "$CITE_ALL" == "true" || ( "$EARLY" == "yes" && "$(date -u +%d)" == "01" ) ]]; then
             ARGS+=(--cite-months 0)
           elif [[ "$EARLY" == "yes" && "$(date -u +%u)" == "7" ]]; then

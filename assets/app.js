@@ -863,7 +863,7 @@ async function renderTopic(q, el) {
       <span class="chip ${jonly ? "on" : ""}" id="tJ" title="Only papers published in a journal">Published only</span>
       <span class="grow"></span><button class="btn" id="tBib">BibTeX</button><button class="btn" id="tLink">Copy link</button></div>
     <div id="tChart"></div><div id="tList"><div class="loading">Loading…</div></div><div class="pager" id="tPager"></div>`;
-  $$("[data-pick]", el).forEach((c) => (c.onclick = () => nav({ tag: c.dataset.pick, n: "" })));
+  $$("[data-pick]", el).forEach((c) => (c.onclick = () => nav({ tag: c.dataset.pick, sort: "new", j: "", y: "", n: "" })));
   wireRange(el, "tRange", rg, nav);
   $$("#tSort [data-s]", el).forEach((b) => (b.onclick = () => nav({ sort: b.dataset.s, n: "" })));
   $$("[data-ar]", el).forEach((c) => (c.onclick = () => nav({ area: area === c.dataset.ar ? "" : c.dataset.ar, n: "" })));
@@ -889,6 +889,10 @@ async function renderTopic(q, el) {
   $$("#tChart [data-y]", el).forEach((b) => (b.onclick = () => nav({ y: pick === b.dataset.y ? "" : b.dataset.y, n: "" })));
   if ($("#tAllYears", el)) $("#tAllYears", el).onclick = () => nav({ y: "", n: "" });
   const n = +q.n || (lite ? 60 : PAGE);
+  const orderTxt = { new: "newest first", cites: "most cited first", match: "best match for you first" }[sort];
+  const plain = sort === "new" && !jonly;
+  $("#tChart", el).insertAdjacentHTML("beforeend", `<p class="feedhead" style="margin:.2rem 0 .4rem">${res.length.toLocaleString()} papers · ${orderTxt}${jonly ? " · published only" : " · with and without journal"}${plain ? "" : ` · <button class="link" id="tPlain">show all, newest first</button>`}</p>`);
+  if ($("#tPlain", el)) $("#tPlain", el).onclick = () => nav({ sort: "new", j: "", n: "" });
   $("#tList", el).innerHTML = res.slice(0, n).map((p) => (p.lite ? briefHTML(p) : paperHTML(p))).join("") || `<div class="empty">No papers tagged ${esc(tag)} in this period.</div>`;
   typeset($("#tList", el));
   $("#tPager", el).innerHTML = res.length > n ? `<button class="btn" id="tMore">Show more · ${(res.length - n).toLocaleString()} left</button>` : "";

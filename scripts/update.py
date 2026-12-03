@@ -264,7 +264,7 @@ def merge(new_papers):
         old, old_o = load_month(m), load_month(m, OTHER)
         for pid, p in rel[m].items():
             prev = old.get(pid) or old_o.get(pid) or {}
-            for k in ("cites", "texkey", "inspire"):  # keep citation info gathered earlier
+            for k in ("cites", "texkey", "inspire", "jref"):  # keep citation info and journal match gathered earlier
                 if k in prev:
                     p[k] = prev[k]
             old[pid] = p
@@ -506,7 +506,8 @@ def write_year_index():
         for p in json.loads(f.read_text()):
             years[p["date"][:4]].append([p["id"], p["date"], p["title"], ", ".join(p["authors"][:3]) + (" et al." if len(p["authors"]) > 3 else ""),
                                          p["topics"], p.get("tags", []), p.get("match", 0), p.get("cites", 0), p.get("primary", ""), p.get("subtopics", []),
-                                         "; ".join(p["authors"][:30]) if len(p["authors"]) > 3 else ""])
+                                         "; ".join(p["authors"][:30]) if len(p["authors"]) > 3 else "",
+                                         p.get("journal") or p.get("jref", ""), p.get("doi", "")])
     for y, rows in years.items():
         rows.sort(key=lambda r: r[1], reverse=True)
         (idx_dir / f"{y}.json").write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")))
@@ -618,6 +619,8 @@ def main():
         log(f"Journal tracker {ps} .. {pe}")
         try:
             update_published(ps, pe)
+            import journals
+            journals.enrich(DATA, journals.pub_map([DATA]))
         except Exception as e:  # noqa: BLE001 - never let the tracker break the daily run
             log(f"  ! journal tracker failed: {e}")
 

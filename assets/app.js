@@ -107,7 +107,7 @@ function getYear(y) {
   const k = "idx:" + y;
   const src = !S.mainYears.has(y) && S.archYears.has(y) ? `${ARCH}index/${y}.json` : `data/index/${y}.json`;
   if (!S.cache[k]) S.cache[k] = getJSON(src).then((rows) => rows.map((r) => {
-    const p = { id: r[0], date: r[1], title: r[2], au: r[3], allAu: r[10] || r[3], topics: r[4], tags: r[5], match: r[6], cites: r[7], primary: r[8], subtopics: r[9] || [], lite: true };
+    const p = { id: r[0], date: r[1], title: r[2], au: r[3], allAu: r[10] || r[3], topics: r[4], tags: r[5], match: r[6], cites: r[7], primary: r[8], subtopics: r[9] || [], jref: r[11] || "", doi: r[12] || "", lite: true };
     if (!S.byId.has(p.id)) S.idx.set(p.id, p);
     return p;
   })).then(applyOv).catch(() => []);
@@ -128,6 +128,22 @@ function getPub(m) {
 }
 const aid = (p) => p.arxiv || (p.id && !p.id.startsWith("doi:") && !p.id.startsWith("pub:") ? p.id : "");
 const JNAME = { PRL: "Phys. Rev. Lett.", PRD: "Phys. Rev. D", JHEP: "JHEP", EPJC: "Eur. Phys. J. C", PLB: "Phys. Lett. B", NPB: "Nucl. Phys. B" };
+const JABBR = [[/Phys\.?\s*Rev\.?\s*Lett/i, "PRL"], [/Phys\.?\s*Rev\.?\s*D\b/i, "PRD"], [/JHEP|High\s*Energy\s*Phys/i, "JHEP"], [/Eur\.?\s*Phys\.?\s*J\.?\s*C\b/i, "EPJC"],
+  [/Phys\.?\s*Lett\.?\s*B\b/i, "PLB"], [/Nucl\.?\s*Phys\.?\s*B\b/i, "NPB"], [/JCAP|Cosmol(ogy)?\.?\s*Astropart/i, "JCAP"], [/Phys\.?\s*Rev\.?\s*C\b/i, "PRC"], [/Phys\.?\s*Rev\.?\s*X\b/i, "PRX"],
+  [/Rev\.?\s*Mod\.?\s*Phys/i, "RMP"], [/Phys\.?\s*Rept|Phys(ics)?\.?\s*Reports/i, "Phys. Rep."], [/Nucl\.?\s*Phys\.?\s*A\b/i, "NPA"], [/PTEP|Prog\.?\s*Theor\.?\s*Exp/i, "PTEP"], [/Chin(ese)?\.?\s*Phys\.?\s*C\b/i, "CPC"],
+  [/SciPost/i, "SciPost"], [/Eur\.?\s*Phys\.?\s*J\.?\s*Plus/i, "EPJ Plus"], [/Eur\.?\s*Phys\.?\s*J\.?\s*A\b/i, "EPJA"], [/Nature\s*Phys/i, "Nat. Phys."], [/Nature/i, "Nature"], [/Astrophys\.?\s*J|ApJ/i, "ApJ"],
+  [/Mon\.?\s*Not|MNRAS/i, "MNRAS"], [/Class\.?\s*Quant/i, "CQG"], [/J\.?\s*Phys\.?\s*G/i, "J. Phys. G"], [/Int\.?\s*J\.?\s*Mod\.?\s*Phys\.?\s*A/i, "IJMPA"], [/Mod\.?\s*Phys\.?\s*Lett\.?\s*A/i, "MPLA"],
+  [/Annals|Ann\.?\s*Rev/i, "Ann. Rev."], [/Universe/i, "Universe"], [/Symmetry/i, "Symmetry"], [/PoS\b/i, "PoS"]];
+function jInfo(p) { // { label, ref, url } for any journal; null for preprints
+  const ref = p.pub ? p.jref : p.journal || p.jref || "";
+  if (!ref && !p.pub) return null;
+  const ab = p.pub || (JABBR.find(([rx]) => rx.test(ref)) || [])[1] || ref.replace(/[\d(].*$/, "").replace(/[.,\s]+$/, "").slice(0, 18);
+  const yr = (ref.match(/\((19|20)\d\d\)/) || ref.match(/\b(19|20)\d\d\b/) || [""])[0].replace(/[()]/g, "");
+  const url = p.doi ? "https://doi.org/" + p.doi : aid(p) ? `https://inspirehep.net/literature?q=arxiv:${aid(p)}` : "";
+  return { label: ab + (yr ? " " + yr : ""), ref, url };
+}
+const jTag = (p) => { const j = jInfo(p); if (!j) return "";
+  return j.url ? `<a class="jtag" href="${esc(j.url)}" target="_blank" rel="noopener" title="${esc(j.ref)} · open the article">${esc(j.label)} ↗</a>` : `<span class="jtag" title="${esc(j.ref)}">${esc(j.label)}</span>`; };
 const jShort = (ref) => (/Phys\.?\s*Rev\.?\s*Lett/.test(ref) ? "PRL" : /Phys\.?\s*Rev\.?\s*D\b/.test(ref) ? "PRD" : /JHEP|High\s*Energy\s*Phys/.test(ref) ? "JHEP" : /Eur\.?\s*Phys\.?\s*J\.?\s*C/.test(ref) ? "EPJC" : /Phys\.?\s*Lett\.?\s*B/.test(ref) ? "PLB" : /Nucl\.?\s*Phys\.?\s*B/.test(ref) ? "NPB" : "");
 const HEP = new Set(["hep-ph", "hep-ex", "hep-lat"]);
 const kindOf = (p) => (p.pub ? "published" : p.replaced ? "replaced" : !p.primary || HEP.has(p.primary) ? "preprint" : "cross");
@@ -245,7 +261,7 @@ function tagsHTML(p) {
   const jb = p.pub || jShort(p.journal || "");
   const kd = kindOf(p);
   const parts = [`<span class="kind kind-${kd}" title="${kd === "cross" ? "Cross-listed from " + esc(p.primary) + " into hep-ph/ex/lat" : kd === "preprint" ? "New arXiv submission in " + esc(p.primary || "hep") : kd === "replaced" ? `New version (v${p.version || 2}) of a paper first submitted ${esc(p.date)}` : KIND_LABEL[kd]}">${KIND_LABEL[kd]}${kd === "replaced" ? ` · v${p.version || 2}` : ""}${kd !== "published" && p.primary ? ` · ${esc(p.primary)}` : ""}</span>`];
-  if (jb) parts.push(`<span class="jbadge" title="${esc(p.jref || p.journal || JNAME[jb])}">${jb}</span>`);
+  if (jb || p.journal || p.jref) parts.push(jTag(p));
   parts.push(`<span class="area" style="--c:${ac(main)}"><span class="dot" style="--c:${ac(main)}"></span>${esc(AREA_NAME[main] || main)}</span>`);
   if (p.pub && p.jref) parts[0] += ` <span class="jref nomath">${esc(p.jref.replace(/^\S+\s*/, ""))}</span>`;
   (p.tags || []).forEach((t) => parts.push(`<span class="t" data-tag="${esc(t)}">${esc(t)}</span>`));
@@ -284,7 +300,7 @@ function paperHTML(p, { lead = false, open = false } = {}) {
   </article>`;
 }
 function briefHTML(p) {
-  const jb = p.pub ? `<b style="color:var(--ink)">${esc(p.jref || p.pub)}</b> · ` : "";
+  const jb = jInfo(p) ? jTag(p) + " · " : "";
   return `<div class="brief" data-id="${p.key || p.id}" data-act="expand" role="button" tabindex="0">
     <h4>${esc(p.title)}</h4><span class="chev">${ICON.chev}</span>
     <div class="bt">${jb}${p.lite ? `${esc(p.date)} · ${esc(p.au)}${p.cites ? ` · ${p.cites} cites` : ""} · ` : ""}${esc((p.tags || []).slice(0, 4).join(" · ") || p.primary)}${isMatch(p) ? ` · <span style="color:var(--accent)">for you</span>` : ""}</div></div>`;
@@ -829,7 +845,9 @@ async function renderTopic(q, el) {
   const sort = ["new", "cites", "match"].includes(q.sort) ? q.sort : "new";
   const area = AREAS.includes(q.area) ? q.area : "";
   const rg = readRange(q, S.days.at(-1), "all");
-  const nav = (o) => go("topic", { tag, sort, area, r: rg.r, from: rg.r === "custom" ? rg.from : "", to: rg.r === "custom" ? rg.to : "", ...o });
+  const pick = /^\d{4}(-\d\d)?$/.test(q.y || "") ? q.y : "";  // a clicked year (YYYY) or month (YYYY-MM)
+  const jonly = q.j === "1";
+  const nav = (o) => go("topic", { tag, sort, area, r: rg.r, from: rg.r === "custom" ? rg.from : "", to: rg.r === "custom" ? rg.to : "", y: pick, j: jonly ? "1" : "", ...o });
   const picker = `<div class="topic-groups">${[...AREAS, "method"].map((k) => groups[k]?.length ? `<div class="tg"><span class="tg-h">${k === "method" ? "Method / type" : `<span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}`}</span>
       <div class="chips">${[...new Set(groups[k])].map((t) => `<span class="chip ${t === tag ? "on" : ""}" data-pick="${esc(t)}">${esc(t)}</span>`).join("")}</div></div>` : "").join("")}</div>`;
   if (!tag) {
@@ -842,26 +860,34 @@ async function renderTopic(q, el) {
     ${rangeHTML(rg, "tRange")}
     <div class="toolbar"><div class="seg" id="tSort">${[["new", "Newest"], ["cites", "Most cited"], ["match", "Best for you"]].map(([k, l]) => `<button data-s="${k}" class="${sort === k ? "on" : ""}">${l}</button>`).join("")}</div>
       <div class="chips">${AREAS.map((k) => `<span class="chip ${area === k ? "on" : ""}" data-ar="${k}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}</span>`).join("")}</div>
+      <span class="chip ${jonly ? "on" : ""}" id="tJ" title="Only papers published in a journal">Published only</span>
       <span class="grow"></span><button class="btn" id="tBib">BibTeX</button><button class="btn" id="tLink">Copy link</button></div>
     <div id="tChart"></div><div id="tList"><div class="loading">Loading…</div></div><div class="pager" id="tPager"></div>`;
   $$("[data-pick]", el).forEach((c) => (c.onclick = () => nav({ tag: c.dataset.pick, n: "" })));
   wireRange(el, "tRange", rg, nav);
   $$("#tSort [data-s]", el).forEach((b) => (b.onclick = () => nav({ sort: b.dataset.s, n: "" })));
   $$("[data-ar]", el).forEach((c) => (c.onclick = () => nav({ area: area === c.dataset.ar ? "" : c.dataset.ar, n: "" })));
+  $("#tJ", el).onclick = () => nav({ j: jonly ? "" : "1", n: "" });
   const days = spanDays(rg.from, rg.to), lite = days > 366;
   const src = lite ? (await Promise.all([...new Set(monthsOf(rg.from, rg.to).map((m) => m.slice(0, 4)))].map(getYear))).flat()
     : (await Promise.all(monthsOf(rg.from, rg.to).map(getMonth))).flat();
-  const res = src.filter((p) => p.date >= rg.from && p.date <= rg.to && (p.tags || []).includes(tag) && (!area || p.topics.includes(area)));
+  const all = src.filter((p) => p.date >= rg.from && p.date <= rg.to && (p.tags || []).includes(tag) && (!area || p.topics.includes(area)) && (!jonly || jInfo(p)));
+  const res = pick ? all.filter((p) => p.date.startsWith(pick)) : all;
   const sorters = { new: (a, b) => b.date.localeCompare(a.date), cites: (a, b) => (b.cites || 0) - (a.cites || 0), match: (a, b) => (b.match || 0) - (a.match || 0) };
   res.sort(sorters[sort]);
   const cites = res.reduce((n, p) => n + (p.cites || 0), 0), fy = res.filter(isMatch).length;
-  $("#tStats", el).innerHTML = `<span><b>${res.length.toLocaleString()}</b> papers</span><span><b>${fy}</b> for you</span><span><b>${cites.toLocaleString()}</b> citations</span><span>${fmtD(rg.from)} – ${fmtD(rg.to)}</span>`;
+  const pubN = res.filter((p) => jInfo(p)).length;
+  $("#tStats", el).innerHTML = `<span><b>${res.length.toLocaleString()}</b> papers</span><span><b>${pubN.toLocaleString()}</b> published</span>${ADMIN ? `<span><b>${fy}</b> for you</span>` : ""}<span><b>${cites.toLocaleString()}</b> citations</span><span>${pick ? (pick.length === 4 ? pick : fmtMonth(pick)) : `${fmtD(rg.from)} – ${fmtD(rg.to)}`}</span>`;
   // chart: per year for long ranges, per month otherwise
   const keyOf = lite ? (p) => p.date.slice(0, 4) : (p) => p.date.slice(0, 7);
   const keys = lite ? [...new Set(monthsOf(rg.from, rg.to).map((m) => m.slice(0, 4)))] : monthsOf(rg.from, rg.to);
-  const cnt = {}; res.forEach((p) => (cnt[keyOf(p)] = (cnt[keyOf(p)] || 0) + 1));
+  const cnt = {}; all.forEach((p) => (cnt[keyOf(p)] = (cnt[keyOf(p)] || 0) + 1));
   const mx = Math.max(1, ...keys.map((k) => cnt[k] || 0));
-  $("#tChart", el).innerHTML = keys.length > 1 ? `<div class="bars" style="margin:.3rem 0 .8rem">${keys.map((k) => `<div class="bar" style="cursor:default"><span class="nm">${lite ? k : fmtMonth(k)}</span><span class="tr"><span class="fl" style="width:${(100 * (cnt[k] || 0)) / mx}%;--c:var(--accent)"></span></span><span class="n">${cnt[k] || 0}</span></div>`).join("")}</div>` : "";
+  $("#tChart", el).innerHTML = keys.length > 1 ? `<p class="muted small" style="margin:.2rem 0 .3rem">${pick ? `Showing ${pick.length === 4 ? pick : fmtMonth(pick)} only · <button class="link" id="tAllYears">show all ${lite ? "years" : "months"}</button>` : `Click a ${lite ? "year" : "month"} to see only its papers.`}</p>
+    <div class="ycols">${keys.map((k) => `<button class="ycol ${pick === k ? "on" : ""} ${pick && pick !== k ? "dim" : ""}" data-y="${k}" title="${lite ? k : fmtMonth(k)}: ${cnt[k] || 0} papers · click to show only these">
+      <span class="yn">${cnt[k] || ""}</span><span class="yb" style="height:${Math.max(cnt[k] ? 3 : 0, (100 * (cnt[k] || 0)) / mx)}%"></span><span class="yl">${lite ? "’" + k.slice(2) : fmtMon(k)}</span></button>`).join("")}</div>` : "";
+  $$("#tChart [data-y]", el).forEach((b) => (b.onclick = () => nav({ y: pick === b.dataset.y ? "" : b.dataset.y, n: "" })));
+  if ($("#tAllYears", el)) $("#tAllYears", el).onclick = () => nav({ y: "", n: "" });
   const n = +q.n || (lite ? 60 : PAGE);
   $("#tList", el).innerHTML = res.slice(0, n).map((p) => (p.lite ? briefHTML(p) : paperHTML(p))).join("") || `<div class="empty">No papers tagged ${esc(tag)} in this period.</div>`;
   typeset($("#tList", el));

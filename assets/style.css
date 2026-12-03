@@ -492,3 +492,26 @@ html:not(.is-admin) [data-admin], html:not(.is-admin) .act[data-act="save"], htm
 .job .lt-request { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--rule)); }
 .job-lt { color: #a15c00; margin: .1rem 0; }
 .plife { font-size: .86rem; margin: .25rem 0 .1rem; color: var(--ink); }
+
+/* journal tag (linked) */
+.jtag { display: inline-flex; align-items: center; font: 600 .7rem/1 var(--sans); letter-spacing: .01em; color: var(--good); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--rule)); background: color-mix(in srgb, var(--good) 9%, var(--surface)); border-radius: 4px; padding: .2rem .4rem; text-decoration: none; white-space: nowrap; }
+a.jtag:hover { background: color-mix(in srgb, var(--good) 18%, var(--surface)); text-decoration: none; }
+/* Topics: clickable year bars */
+.ybars .bar { cursor: pointer; border-radius: 6px; }
+.ybars .bar:hover { background: var(--soft); }
+.ybars .bar.on { background: var(--accent-soft); }
+.ybars .bar.on .nm { font-weight: 600; color: var(--accent); }
+.ybars .bar.dim { opacity: .45; }
+
+.ycols { display: flex; align-items: stretch; gap: 3px; height: 150px; margin: .2rem 0 1rem; padding: 0 0 .2rem; border-bottom: 1px solid var(--rule); overflow-x: auto; }
+.ycol { flex: 1 1 0; min-width: 22px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; border: 0; background: none; padding: 2px 0 0; cursor: pointer; border-radius: 6px 6px 0 0; font: inherit; }
+.ycol:hover { background: var(--soft); }
+.ycol .yb { width: 70%; background: var(--accent); opacity: .55; border-radius: 3px 3px 0 0; min-height: 0; }
+.ycol:hover .yb { opacity: .8; }
+.ycol.on .yb { opacity: 1; }
+.ycol.on { background: var(--accent-soft); }
+.ycol.dim .yb { opacity: .2; }
+.ycol .yn { font-size: .62rem; color: var(--ink-3); line-height: 1; }
+.ycol.on .yn { color: var(--accent); font-weight: 700; }
+.ycol .yl { font-size: .66rem; color: var(--ink-3); line-height: 1.1; margin-top: 2px; white-space: nowrap; }
+.ycol.on .yl { color: var(--accent); font-weight: 700; }

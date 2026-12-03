@@ -22,7 +22,7 @@ import update as U  # noqa: E402
 
 SPLIT = "2016-01"
 MAIN_OTHER = "2026-06"
-KEEP = ("cites", "texkey", "inspire")
+KEEP = ("cites", "texkey", "inspire", "jref")
 LITE_DROP = ("scores", "why", "watch", "subtopics")
 
 

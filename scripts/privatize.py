@@ -6,12 +6,14 @@ Move everything personal out of the public data into the private repository.
   python scripts/privatize.py --data ../arxiv_radar_archive/data   # the archive (one-off)
 
 Personal = the "For you" match score, matched themes and followed authors of each paper, the profile
-counts in stats.json, the profile block of index.json, citing.json ("Cited you") and people.json.
+counts in stats.json, the profile block of index.json and citing.json ("Cited you").
+The researcher directory (people.json) is public INSPIRE data and stays public; your watchlist is
+private (private/people_watch.json, edited from the website).
 
 Private outputs (in <private>/, i.e. arxiv_radar_library/private/):
   overlay/YYYY.json   {"themes": [...], "p": {paper id: [match, [theme idx], [followed authors]]}}
   stats_profile.json  {month: {"profile": {...}, "n_match": n}}
-  citing.json, people.json
+  citing.json
 
 A paper whose record still carries a "match" key was (re)classified in this run: its overlay entry is
 updated (or dropped when nothing matched) and the keys are removed from the public record. Records
@@ -151,7 +153,7 @@ def main():
         if "profile" in ix:
             ix.pop("profile")
             xf.write_text(json.dumps(ix, ensure_ascii=False, indent=1))
-    for name in ("citing.json", "people.json"):
+    for name in ("citing.json",):
         f = data / name
         if f.exists():
             if pdir:

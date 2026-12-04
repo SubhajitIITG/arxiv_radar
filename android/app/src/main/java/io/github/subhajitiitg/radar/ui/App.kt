@@ -100,7 +100,7 @@ private val TABS = listOf(
     Tab("people", "People", Icons.Filled.Person),
 )
 
-private val PRIVATE_TABS = setOf("foryou", "library", "people")
+private val PRIVATE_TABS = setOf("foryou", "library")
 
 @Composable
 private fun OwnerOnly(nav: NavHostController) {
@@ -151,7 +151,7 @@ fun RadarApp(app: AppState, startRoute: String? = null) {
             composable("foryou") { if (app.isAdmin) ForYouScreen(app, nav) else OwnerOnly(nav) }
             composable("explore") { ExploreScreen(app, nav) }
             composable("library") { if (app.isAdmin) LibraryScreen(app, nav) else OwnerOnly(nav) }
-            composable("people") { if (app.isAdmin) PeopleScreen(app, nav) else OwnerOnly(nav) }
+            composable("people") { PeopleScreen(app, nav) }
             composable("jobs") { if (app.isAdmin) JobsScreen(app, nav) else OwnerOnly(nav) }
             composable("paper") { app.open?.let { PaperScreen(app, nav, it) } }
             composable("topic/{tag}") { TopicScreen(app, nav, it.arguments?.getString("tag") ?: "") }

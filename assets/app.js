@@ -47,7 +47,7 @@ const saveAI = () => lsSet("ar-ai", AI);
    Personal data never sits in this public repo: it is read from the private repo with the key. */
 const OWNER = "SubhajitIITG", PRIV_REPO = "SubhajitIITG/arxiv_radar_library";
 let ADMIN = lsGet("ar-admin", null); // { token, login }
-const ADMIN_TABS = new Set(["foryou", "library", "people", "admin", "jobs"]);
+const ADMIN_TABS = new Set(["foryou", "library", "admin", "jobs"]);
 const ghHeaders = (tok) => ({ Authorization: `Bearer ${tok}`, "X-GitHub-Api-Version": "2022-11-28" });
 async function privGet(path, tok = ADMIN?.token) {
   const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/${path}`, { cache: "no-store", headers: { ...ghHeaders(tok), Accept: "application/vnd.github.raw+json" } });
@@ -950,7 +950,7 @@ function personCard(x, first = []) {
   return `<article class="person">
     <div class="pdonut">${donut(areas)}</div>
     <div class="pbody">
-      <div class="pname"><button class="pwatch ${PWATCH?.[id] ? "on" : ""}" data-w="${id}" title="${PWATCH?.[id] ? "Remove from watchlist" : "Add to watchlist"}">${PWATCH?.[id] ? "♥" : "♡"}</button><a href="https://inspirehep.net/authors/${id}" target="_blank" rel="noopener">${esc(name)}</a>${role ? `<span class="prole prole-${esc(role.split(" ")[0].toLowerCase())}">${esc(role)}</span>` : ""}</div>
+      <div class="pname">${ADMIN && PWATCH ? `<button class="pwatch ${PWATCH[id] ? "on" : ""}" data-w="${id}" title="${PWATCH?.[id] ? "Remove from watchlist" : "Add to watchlist"}">${PWATCH?.[id] ? "♥" : "♡"}</button>` : ""}<a href="https://inspirehep.net/authors/${id}" target="_blank" rel="noopener">${esc(name)}</a>${role ? `<span class="prole prole-${esc(role.split(" ")[0].toLowerCase())}">${esc(role)}</span>` : ""}</div>
       <div class="pinst">${flag(cc)} ${esc(inst || "Institution unknown")}${country ? ` · ${esc(country)}` : ""}</div>
       <div class="pshare">${pctList(areas, 3, first)}</div>
       <div class="ptags">${tags.map((t) => `<span class="t" data-tag="${esc(t)}">${esc(t)}</span>`).join("")}</div>
@@ -961,7 +961,7 @@ function personCard(x, first = []) {
     </div></article>`;
 }
 async function renderPeople(q, el) {
-  if (!PEOPLE) { el.innerHTML = `<div class="loading">Loading researchers…</div>`; try { [PEOPLE] = await Promise.all([privGet("people.json"), loadWatch().catch(() => { PWATCH = {}; })]); } catch { el.innerHTML = `<div class="empty">The researcher directory is being built. It appears after the next weekly update.</div>`; return; } }
+  if (!PEOPLE) { el.innerHTML = `<div class="loading">Loading researchers…</div>`; try { [PEOPLE] = await Promise.all([getJSON("data/people.json"), ADMIN ? loadWatch().catch(() => { PWATCH = {}; }) : (PWATCH = null)]); } catch { el.innerHTML = `<div class="empty">The researcher directory is being built. It appears after the next weekly update.</div>`; return; } }
   // areas in the order you pick them: researchers are ranked by their share in the 1st, then the 2nd, ...
   const order = [...new Set((q.a || "").split(",").filter((a) => AREAS.includes(a)))];
   const c = q.c || "", role = q.r || "", text = (q.q || "").toLowerCase();
@@ -974,8 +974,8 @@ async function renderPeople(q, el) {
   const base = all.filter((x) => (!order.length || 100 * share(x, order[0]) >= minPct) && (!role || x[6] === role) &&
     (!text || (x[1] + " " + x[3] + " " + x[4]).toLowerCase().includes(text)));
   const head = `<header class="head"><div class="kicker">Researchers · INSPIRE</div><h1 class="h-page">People</h1>
-      <p class="lede">${all.length.toLocaleString()} researchers with at least ${PEOPLE.min_papers} papers in your areas since ${esc(PEOPLE.since)} (collaborations over ${PEOPLE.max_authors} authors left out). The area ring shows their work in the last 10 years; lifetime papers, citations and h-index come live from INSPIRE. Updated weekly.</p></header>
-    <div class="toolbar"><div class="seg" id="pView"><button data-pv="" class="${q.w ? "" : "on"}">All researchers</button><button data-pv="1" class="${q.w ? "on" : ""}">♥ Watchlist<span class="c">${Object.keys(PWATCH || {}).length}</span></button></div></div>
+      <p class="lede">${all.length.toLocaleString()} researchers with at least ${PEOPLE.min_papers} papers in the research areas (Flavor, EFT, Collider, Neutrino, DM &amp; Cosmo, AI/ML) since ${esc(PEOPLE.since)} (collaborations over ${PEOPLE.max_authors} authors left out). The area ring shows their work in the last 10 years; lifetime papers, citations and h-index come live from INSPIRE. Updated weekly.</p></header>
+    ${ADMIN && PWATCH ? `<div class="toolbar"><div class="seg" id="pView"><button data-pv="" class="${q.w ? "" : "on"}">All researchers</button><button data-pv="1" class="${q.w ? "on" : ""}">♥ Watchlist<span class="c">${Object.keys(PWATCH || {}).length}</span></button></div></div>` : ""}
     <div class="toolbar"><input class="input" id="pQ" type="search" placeholder="Name, institution or country" value="${esc(q.q || "")}" style="flex:1;min-width:13rem">
       <select class="input" id="pSort"><option value="papers">Most papers</option><option value="cites">Most cited</option><option value="recent">Recently active</option>${order.length ? `<option value="share">By area share (${order.map((a) => AREA_NAME[a]).join(" → ")})</option>` : ""}</select></div>
     <div class="chips"><span class="muted small">Rank by area share:</span>${AREAS.map((k) => { const i = order.indexOf(k);
@@ -984,7 +984,7 @@ async function renderPeople(q, el) {
         <button class="link" id="pClear">clear</button>` : ""}</div>
     ${order.length ? `<p class="muted small" style="margin:.2rem 0 .6rem">Ranked by share of papers in ${order.map((a) => `<b>${esc(AREA_NAME[a])}</b>`).join(", then ")}${order.length < AREAS.length ? " (click more areas to break ties)" : ""}.</p>` : ""}
     <div class="toolbar"><div class="seg" id="pRole">${["", ...ROLES].map((r) => `<button data-r="${r}" class="${role === r ? "on" : ""}">${r || "All roles"}</button>`).join("")}</div></div>`;
-  if (q.w) { // watchlist: watched researchers, their latest papers and your notes
+  if (q.w && ADMIN && PWATCH) { // watchlist (owner only): watched researchers, their latest papers and your notes
     const byId = new Map(all.map((x) => [String(x[0]), x]));
     const ids = Object.keys(PWATCH).sort((a, b) => (PWATCH[b].added || "").localeCompare(PWATCH[a].added || ""));
     el.innerHTML = head + `<div class="sec"><h2>Watchlist</h2><span class="n">${ids.length} researchers · their new arXiv papers are marked as from people you follow</span></div>

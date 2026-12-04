@@ -209,7 +209,7 @@ class Repo(private val ctx: Context) {
     fun clearPrivate() { overlay.clear(); peopleCache = null; months.clear(); pubs.clear(); others.clear(); years.clear() }
 
     suspend fun people(fresh: Boolean = false): People? = peopleCache?.takeIf { !fresh } ?: run {
-        val t = owner.get("people.json") ?: return null
+        val t = text(MAIN + "people.json", fresh) ?: return null
         withContext(Dispatchers.Default) { People.fromJson(JSONObject(t)) }.also { peopleCache = it }
     }
 

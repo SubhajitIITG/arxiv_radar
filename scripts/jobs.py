@@ -115,30 +115,113 @@ def ajo_get(url):
     raise RuntimeError("AcademicJobsOnline not reachable")
 
 
-def ajo_jobs():
-    s = ajo_get(AJO_RSS)
+# AJO lists every current ad per discipline on pages like /ajo/HEP (the RSS feed only has the ~250 newest
+# ads across all subjects). Ads from the specific disciplines are kept; ads found only under the broad
+# "Physics" page are kept when they fall into your research areas or their subjects are particle/HEP/cosmology.
+AJO_PAGES = {  # page -> discipline name on AJO
+    "HEP": "High Energy Physics", "Particle_Physics": "Particle Physics", "Particle_Theory": "Particle Theory",
+    "HET": "High-Energy Theory", "Theor_Phys_": "Theoretical Physics", "QFT": "Quantum Field Theory",
+    "cosmology": "Cosmology/Particle Astrophysics", "Particle_Astr_": "Particle Astrophysics", "COSMO": "Cosmology",
+    "physics": "Physics",
+}
+BROAD = {"physics"}
+HEP_SUBJECT = re.compile(r"hep|high[- ]energy|particle|phenomenolog|cosmolog|astroparticle|quantum field|dark matter|neutrino|flavou?r|collider|lattice|nuclear theory|string", re.I)
+AJO_REFRESH_DAYS = 14
+
+
+def ajo_listing(page):
+    """(ad id, institution, title) for every current ad on a discipline page."""
+    t = ajo_get(f"https://academicjobsonline.org/ajo/{page}")
     out = []
-    for it in re.findall(r"<item[ >].*?</item>", s, re.S):
-        g = lambda tag: html.unescape((re.search(rf"<{tag}>(.*?)</{tag}>", it, re.S) or [None, ""])[1]).strip()  # noqa: E731
-        disc = [x.strip() for x in g("ads:Disciplines").split(";") if x.strip()]
-        if not any(x.lower() in AJO_DISCIPLINES for x in disc):
-            continue
-        body = text(g("description"))
-        link = g("link").replace("?rss", "")
+    for blk in re.split(r'<h3 class="x1">', t)[1:]:
+        inst = re.sub(r"\s+,", ",", text(blk.split("</h3>", 1)[0]))
+        for m in re.finditer(r'<li>\[<a href="/ajo/jobs/(\d+)"[^>]*>([^<]*)</a>\]\s*<span[^>]*>(.*?)</span>', blk, re.S):
+            out.append((m.group(1), inst, text(m.group(3))))
+    return out
+
+
+def _field(t, label, stop):
+    m = re.search(re.escape(label) + r"\s*(.*?)\s*(?:" + stop + r")", t, re.S)
+    return re.sub(r"\s+", " ", m.group(1)).strip(" |") if m else ""
+
+
+def ajo_detail(aid):
+    """Title, type, place, subjects, deadline and text of one AJO ad page."""
+    raw = ajo_get(f"https://academicjobsonline.org/ajo/jobs/{aid}")
+    t = html.unescape(re.sub(r"<[^>]+>", " | ", raw))
+    t = re.sub(r"[ \t\r\f\v]+", " ", t)
+    stop = r"Position Title:|Position Type:|Position Location:|Subject Areas:|Appl Deadline:|Position Description:|Application Materials Required:|Apply\b"
+    title = _field(t, "Position Title:", stop)
+    ptype = _field(t, "Position Type:", stop)
+    loc = re.sub(r"\[\s*\|?\s*map\s*\|?\s*\]", "", _field(t, "Position Location:", stop)).strip(" |")
+    subj = [x.strip(" |") for x in re.split(r"\s*[,/]\s*\|?", _field(t, "Subject Areas:", stop).replace("|", " ")) if x.strip(" |")]
+    dl_txt = _field(t, "Appl Deadline:", stop)
+    dates = re.findall(r"(20\d\d)/(\d\d)/(\d\d)", dl_txt)
+    posted = re.search(r"posted\s*\|?\s*(20\d\d)/(\d\d)/(\d\d)", dl_txt)
+    until = re.search(r"listed until\s*\|?\s*(20\d\d)/(\d\d)/(\d\d)", dl_txt)
+    iso = lambda m: f"{m[0]}-{m[1]}-{m[2]}" if m else ""  # noqa: E731
+    first = dates[0] if dates else None
+    deadline = "" if (posted and first and (first == posted.groups())) else iso(first)
+    if until and first and first == until.groups():
+        deadline = ""
+    head = t.split("Position Description", 1)
+    body = re.sub(r"\s*\|\s*", " ", head[-1] if len(head) > 1 else t)
+    body = re.sub(r"\s+", " ", body).strip()[:6000]
+    outside = "not accepting applications for this job through" in t
+    ext = re.search(r"Please apply at\s*\|?\s*(https?://\S+)", t)
+    m = re.search(r"Application Materials Required:(.{0,700})", re.sub(r"\s*\|\s*", " ", t))
+    return {"title": title, "type": ptype, "location": loc, "subjects": subj[:30], "deadline": deadline,
+            "posted": iso(posted.groups()) if posted else "", "ends": iso(until.groups()) if until else "",
+            "text": body, "materials": m.group(0) if m else "", "outside": outside,
+            "apply": ext.group(1).rstrip(".,)|") if ext else "", "fetched": dt.date.today().isoformat()}
+
+
+def ajo_jobs():
+    pdir = my_profile.PRIVATE_DIR
+    cf = pdir / "jobs_ajo_cache.json"
+    cache = json.loads(cf.read_text()) if cf.exists() else {}
+    seen = {}  # id -> (institution, title, {pages})
+    for page in AJO_PAGES:
+        try:
+            for aid, inst, title in ajo_listing(page):
+                seen.setdefault(aid, [inst, title, set()])[2].add(page)
+        except Exception as e:  # noqa: BLE001
+            U.log(f"  ! AJO page {page}: {e}")
+        time.sleep(1)
+    today = dt.date.today()
+    fetched = 0
+    out = []
+    for aid, (inst, title, pages) in seen.items():
+        c = cache.get(aid)
+        if not c or (today - dt.date.fromisoformat(c.get("fetched", "2000-01-01"))).days >= AJO_REFRESH_DAYS:
+            try:
+                cache[aid] = c = ajo_detail(aid)
+                fetched += 1
+                time.sleep(1)
+            except Exception as e:  # noqa: BLE001
+                U.log(f"  ! AJO ad {aid}: {e}")
+                if not c:
+                    continue
+        body = c["text"]
         job = {
-            "id": f"ajo:{g('ads:ID')}", "source": "AJO",
-            "title": text(g("title")),
-            "institution": ", ".join(x for x in (g("ads:Univ"), g("ads:Dept")) if x),
-            "region": ", ".join(x for x in (g("ads:City"), g("ads:State"), g("ads:Country")) if x),
-            "ranks": [], "fields": disc, "experiments": [],
-            "deadline": _date(g("ads:Deadline")), "ends": _date(g("ads:EndDate")),
-            "posted": _date(g("ads:PostDate")),
-            "url": link, "apply": g("ads:Apply").replace("?rss", "") or link, "contact": "",
-            "summary": summary(body),
+            "id": f"ajo:{aid}", "source": "AJO",
+            "title": c["title"] or title, "institution": inst, "region": c["location"],
+            "ranks": [c["type"]] if c["type"] else [], "fields": [AJO_PAGES[p] for p in sorted(pages)] + c["subjects"][:8],
+            "experiments": [], "deadline": c["deadline"], "ends": c["ends"], "posted": c["posted"],
+            "url": f"https://academicjobsonline.org/ajo/jobs/{aid}",
+            "apply": c["apply"] or (f"https://academicjobsonline.org/ajo/jobs/{aid}/apply" if not c["outside"] else f"https://academicjobsonline.org/ajo/jobs/{aid}"),
+            "contact": "", "summary": summary(body),
         }
         job["_body"] = body
-        out.append(enrich(job, body))
-    U.log(f"  AcademicJobsOnline: {len(out)} ads in your disciplines (feed has the latest ~250 ads)")
+        enrich(job, body)
+        if pages <= BROAD and not (set(job["areas"]) & {"flavor", "eft", "collider", "neutrino", "cosmo"} or job["why"]
+                                   or any(HEP_SUBJECT.search(x) for x in c["subjects"])):
+            continue  # only on the broad Physics page and not in your field
+        out.append(job)
+    for k in [k for k in cache if k not in seen]:  # ads no longer listed
+        cache.pop(k)
+    cf.write_text(json.dumps(cache, ensure_ascii=False, separators=(",", ":")))
+    U.log(f"  AcademicJobsOnline: {len(out)} ads from your disciplines ({len(seen)} listed, {fetched} ad pages read)")
     return out
 
 
@@ -195,6 +278,19 @@ def letters_from_ajo(page):
     return letters_from_text(sec + " " + t)
 
 
+def ajo_letters(aid):
+    """Letters info from the cached AJO ad (filled by ajo_jobs)."""
+    pdir = my_profile.PRIVATE_DIR
+    cf = pdir / "jobs_ajo_cache.json"
+    if not hasattr(ajo_letters, "_c"):
+        ajo_letters._c = json.loads(cf.read_text()) if cf.exists() else {}
+    c = ajo_letters._c.get(aid)
+    if not c:
+        return None
+    t = c.get("materials", "") + " " + ("We are not accepting applications for this job through AcademicJobsOnline. " if c.get("outside") else "") + c.get("text", "")
+    return letters_from_ajo(t)
+
+
 def ajo_page(aid, cache):
     """Letters info of an AJO ad. The cache keeps the relevant text of each page (not the verdict),
     so better rules apply to every job at the next run without fetching the page again."""
@@ -219,7 +315,7 @@ def add_letters(jobs, pdir):
     for j in jobs:
         m = re.search(r"academicjobsonline\.org/ajo/jobs/(\d+)", " ".join([j.get("apply", ""), j.get("ajo", ""), j.get("url", "")]))
         aid = j["id"][4:] if j["id"].startswith("ajo:") else (m.group(1) if m else None)
-        info = ajo_page(aid, cache) if aid else None
+        info = (ajo_letters(aid) or ajo_page(aid, cache)) if aid else None
         j["letters"] = info or letters_from_text(j.get("_body", "") or j.get("summary", ""))
         j.pop("_body", None)
     cf.write_text(json.dumps(cache, separators=(",", ":")))

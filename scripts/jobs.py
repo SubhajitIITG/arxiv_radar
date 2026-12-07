@@ -127,6 +127,8 @@ AJO_PAGES = {  # page -> discipline name on AJO
 BROAD = {"physics"}
 HEP_SUBJECT = re.compile(r"hep|high[- ]energy|particle|phenomenolog|cosmolog|astroparticle|quantum field|dark matter|neutrino|flavou?r|collider|lattice|nuclear theory|string", re.I)
 AJO_REFRESH_DAYS = 14
+STUDENT = re.compile(r"admission|graduate|ph\.?\s*d|student|intern|undergrad|master|summer school|scholarship", re.I)
+STUDENT_TITLE = re.compile(r"^\W*(ph\.?\s*d|doctoral (student|candidate|position)|graduate student|m\.?sc|master|intern|summer)|\bph\.?\s*d\.?\s+(position|student|fellowship|studentship|program)|internship|studentship", re.I)
 
 
 def ajo_listing(page):
@@ -214,6 +216,8 @@ def ajo_jobs():
         }
         job["_body"] = body
         enrich(job, body)
+        if STUDENT.search(c["type"] or "") or STUDENT_TITLE.search(job["title"]):
+            continue  # PhD studentships, master's and internships: not for you
         if pages <= BROAD and not (set(job["areas"]) & {"flavor", "eft", "collider", "neutrino", "cosmo"} or job["why"]
                                    or any(HEP_SUBJECT.search(x) for x in c["subjects"])):
             continue  # only on the broad Physics page and not in your field

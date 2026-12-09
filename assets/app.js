@@ -1209,7 +1209,7 @@ async function renderJobs(q, el) {
   if (view === "saved" || view === "applied") {
     // Saved (wishlist): earliest deadline first. Applied (and Interview / Offer / Rejected): newest application first.
     const today = new Date().toISOString().slice(0, 10);
-    const dlOf = ([id, t]) => all.find((x) => x.id === id)?.deadline || t.snap?.deadline || "";
+    const dlOf = ([id, t]) => t.deadline_override || all.find((x) => x.id === id)?.deadline || t.snap?.deadline || "";
     const whenOf = ([, t]) => t.applied_on || t.updated || "";
     const isApplied = ([, t]) => ["applied", "interview", "offer", "rejected"].includes(t.status);
     const rows = tracked.filter((x) => (view === "applied") === isApplied(x)).sort(view === "applied" ? (a, b) => whenOf(b).localeCompare(whenOf(a)) : (a, b) => {
@@ -1217,7 +1217,14 @@ async function renderJobs(q, el) {
       return ka - kb || (ka === 1 ? db.localeCompare(da) : da.localeCompare(db));
     });
     const up = rows.filter((x) => { const d = dlOf(x); return d && d >= today; }).length;
-    el.innerHTML = head + (rows.length ? `<p class="feedhead">${rows.length} jobs · ${view === "applied" ? "newest application first" : `${up} with upcoming deadlines · earliest deadline first`}</p>` : "") + (rows.map(([id, t]) => {
+    const addBox = `<details class="addjob"><summary>+ Add a job by link</summary>
+      <p class="muted small">For an ad that is not in the list (closed on INSPIRE, reposted, or from another site). INSPIRE links fill in the details; check the deadline if it was extended.</p>
+      <div class="toolbar"><input class="input" id="ajUrl" placeholder="https://inspirehep.net/jobs/… or academicjobsonline.org/ajo/jobs/… or any link" style="flex:2;min-width:16rem"><button class="btn" id="ajFetch">Fill in</button></div>
+      <div class="toolbar"><input class="input" id="ajTitle" placeholder="Position title" style="flex:2;min-width:14rem"><input class="input" id="ajInst" placeholder="Institution" style="flex:1;min-width:10rem">
+        <label class="field inline">Deadline<input class="input" id="ajDl" type="date"></label>
+        <select class="input" id="ajSt">${Object.entries(JSTATUS).map(([k, v]) => `<option value="${k}" ${k === (view === "applied" ? "applied" : "saved") ? "selected" : ""}>${v}</option>`).join("")}</select>
+        <button class="btn accent" id="ajAdd">Add</button></div><p class="small muted" id="ajMsg"></p></details>`;
+    el.innerHTML = head + addBox + (rows.length ? `<p class="feedhead">${rows.length} jobs · ${view === "applied" ? "newest application first" : `${up} with upcoming deadlines · earliest deadline first`}</p>` : "") + (rows.map(([id, t]) => {
       const j = all.find((x) => x.id === id);
       if (j) return jobCard(j);
       const d = t.snap?.deadline, dl = daysLeft(d);
@@ -1250,6 +1257,31 @@ async function renderJobs(q, el) {
     if (q.q) { const i = $("#jQ", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
   }
   $$("#jView [data-v]", el).forEach((b) => (b.onclick = () => nav({ v: b.dataset.v })));
+  if ($("#ajAdd", el)) {
+    const idOf = (u) => { const i = u.match(/inspirehep\.net\/(?:api\/)?jobs\/(\d+)/), a = u.match(/academicjobsonline\.org\/ajo\/jobs\/(\d+)/);
+      return i ? "inspire:" + i[1] : a ? "ajo:" + a[1] : "link:" + u.replace(/^https?:\/\//, "").slice(0, 80); };
+    $("#ajFetch", el).onclick = async () => {
+      const u = $("#ajUrl", el).value.trim(), id = idOf(u), msg = $("#ajMsg", el);
+      const known = all.find((x) => x.id === id);
+      if (known) { $("#ajTitle", el).value = known.title; $("#ajInst", el).value = known.institution; $("#ajDl", el).value = known.deadline; msg.textContent = "This job is already in the list (it was filled in from there)."; return; }
+      if (!id.startsWith("inspire:")) { msg.textContent = "Type the title, institution and deadline, then Add."; return; }
+      msg.textContent = "Reading INSPIRE…";
+      try {
+        const m = (await (await fetch("https://inspirehep.net/api/jobs/" + id.slice(8))).json()).metadata;
+        $("#ajTitle", el).value = m.position || ""; $("#ajInst", el).value = (m.institutions || []).map((x) => x.value).join("; "); $("#ajDl", el).value = m.deadline_date || "";
+        msg.textContent = m.status === "open" ? "Filled in from INSPIRE." : `Filled in from INSPIRE. Note: INSPIRE shows this ad as ${m.status}${m.deadline_date ? " (deadline " + m.deadline_date + ")" : ""}; set the new deadline if it was extended.`;
+      } catch { msg.textContent = "Could not read INSPIRE; type the details."; }
+    };
+    $("#ajAdd", el).onclick = () => {
+      const u = $("#ajUrl", el).value.trim(), title = $("#ajTitle", el).value.trim(), msg = $("#ajMsg", el);
+      if (!u && !title) { msg.textContent = "Paste a link or type a title."; return; }
+      const id = u ? idOf(u) : "manual:" + Date.now(), st = $("#ajSt", el).value, today = new Date().toISOString().slice(0, 10);
+      const rec = (JTRACK[id] = JTRACK[id] || {});
+      rec.status = st; rec.updated = today; if (st === "applied" && !rec.applied_on) rec.applied_on = today;
+      rec.snap = { title: title || u, institution: $("#ajInst", el).value.trim(), deadline: $("#ajDl", el).value, url: u };
+      saveJobTrack(); renderJobs({ ...q, v: st === "saved" ? "saved" : "applied" }, el);
+    };
+  }
   $$(".job", el).forEach((card) => {
     const id = card.dataset.job, j = all.find((x) => x.id === id);
     const rec = () => (JTRACK[id] = JTRACK[id] || {});

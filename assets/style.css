@@ -515,3 +515,6 @@ a.jtag:hover { background: color-mix(in srgb, var(--good) 18%, var(--surface)); 
 .ycol.on .yn { color: var(--accent); font-weight: 700; }
 .ycol .yl { font-size: .66rem; color: var(--ink-3); line-height: 1.1; margin-top: 2px; white-space: nowrap; }
 .ycol.on .yl { color: var(--accent); font-weight: 700; }
+
+.addjob { border: 1px dashed var(--rule); border-radius: 12px; padding: .5rem .8rem; margin: 0 0 .8rem; background: var(--surface); }
+.addjob summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: .9rem; }

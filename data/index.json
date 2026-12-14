@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-13 23:53 UTC",
- "latest_day": "2026-12-10",
+ "updated": "2026-12-14 14:29 UTC",
+ "latest_day": "2026-12-11",
  "months": [
   {
    "month": "2016-01",
@@ -528,7 +528,7 @@
   },
   {
    "month": "2026-12",
-   "total": 328
+   "total": 365
   }
  ],
  "categories": {
@@ -578,13 +578,13 @@
   },
   {
    "month": "2026-12",
-   "total": 111,
+   "total": 116,
    "journals": {
+    "PRD": 61,
+    "JHEP": 21,
     "PLB": 7,
     "EPJC": 19,
     "PRL": 4,
-    "PRD": 58,
-    "JHEP": 19,
     "NPB": 4
    }
   }

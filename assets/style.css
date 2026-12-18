@@ -630,3 +630,13 @@ body { font: 15.5px/1.58 var(--sans); font-feature-settings: "ss02"; -webkit-fon
 .pick .pm, .mini .mm { font: 400 .78rem/1.4 var(--sans); color: var(--ink-3); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn.accent, :root:not([data-theme="light"]) .ask-fab { color: #0d1322; } }
 :root[data-theme="dark"] .btn.accent, :root[data-theme="dark"] .ask-fab { color: #0d1322; }
+
+/* calmer cards: kind + area read as one quiet line, tags as plain text */
+.p-tags { gap: .35rem .5rem; }
+.p-tags .sep { display: none; }
+.p-tags .t { background: none; padding: 0; color: var(--ink-3); font-weight: 500; }
+.p-tags .t::before { content: "#"; opacity: .55; margin-right: 1px; }
+.p-tags .t:hover { background: none; color: var(--accent); }
+.subchips { gap: .4rem; margin-bottom: 1rem; }
+.subchips .link { font-size: .82rem; }
+.kindbar { margin-bottom: .6rem; }

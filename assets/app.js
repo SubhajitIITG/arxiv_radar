@@ -264,7 +264,7 @@ function tagsHTML(p) {
   if (jb || p.journal || p.jref) parts.push(jTag(p));
   parts.push(`<span class="area" style="--c:${ac(main)}"><span class="dot" style="--c:${ac(main)}"></span>${esc(AREA_NAME[main] || main)}</span>`);
   if (p.pub && p.jref) parts[0] += ` <span class="jref nomath">${esc(p.jref.replace(/^\S+\s*/, ""))}</span>`;
-  (p.tags || []).forEach((t) => parts.push(`<span class="t" data-tag="${esc(t)}">${esc(t)}</span>`));
+  (p.tags || []).slice(0, 3).forEach((t) => parts.push(`<span class="t" data-tag="${esc(t)}">${esc(t)}</span>`));
   if (isMatch(p)) parts.push(`<span class="match" title="Match to your research profile: ${esc((p.why || []).join(", "))}">for you ${p.match}</span>`);
   return parts.join('<span class="sep">·</span>');
 }
@@ -303,7 +303,7 @@ function briefHTML(p) {
   const jb = jInfo(p) ? jTag(p) + " · " : "";
   return `<div class="brief" data-id="${p.key || p.id}" data-act="expand" role="button" tabindex="0">
     <h4>${esc(p.title)}</h4><span class="chev">${ICON.chev}</span>
-    <div class="bt">${jb}${p.lite ? `${esc(p.date)} · ${esc(p.au)}${p.cites ? ` · ${p.cites} cites` : ""} · ` : ""}${esc((p.tags || []).slice(0, 4).join(" · ") || p.primary)}${isMatch(p) ? ` · <span style="color:var(--accent)">for you</span>` : ""}</div></div>`;
+    <div class="bt">${jb}${p.lite ? `${esc(p.date)} · ${esc(p.au)}${p.cites ? ` · ${p.cites} cites` : ""} · ` : ""}${esc((p.tags || []).slice(0, 2).join(", ") || p.primary)}${isMatch(p) ? ` · <span style="color:var(--accent)">for you</span>` : ""}</div></div>`;
 }
 function rerender(id) {
   $$(`.p[data-id="${id}"]`).forEach((el) => {
@@ -650,7 +650,7 @@ window.addEventListener("hashchange", route);
 function pickHTML(p, label, area) {
   const k = area || p.topics[0];
   return `<div class="pick" data-jump="${p.key || p.id}"><span class="dot" style="--c:${ac(k)}"></span><span class="pt">${esc(p.title)}</span>
-    <span class="pm">${esc(label || AREA_NAME[k])}${(p.tags || []).length ? " · " + esc(p.tags.slice(0, 2).join(" · ")) : ""}${isMatch(p) ? " · for you" : ""}</span></div>`;
+    <span class="pm">${esc(label || AREA_NAME[k])}${isMatch(p) ? ", for you" : ""}</span></div>`;
 }
 function eventDisplay(ps) {
   const C = 94, R1 = 30, R2 = 60, R3 = 88, ORDER = [...AREAS, "other"];
@@ -745,7 +745,10 @@ async function renderToday(q, el) {
         <div class="kindbar" id="kindBar">${[["", "All", base.length], ["preprint", "Preprints", kcount.preprint], ["cross", "Cross-lists", kcount.cross], ...(tab === "full" ? [["replaced", "Replacements", kcount.replaced]] : []), ["published", "Published", kcount.published]]
           .map(([k, l, n]) => `<button data-k="${k}" class="${kind === k ? "on" : ""}">${k ? `<span class="kind kind-${k}"></span>` : ""}${l}<span class="c">${n}</span></button>`).join("")}</div>
         ${tab === "full" ? `<p class="feedhead">Every paper of the day in arXiv order: new submissions (hep-ph, hep-ex, hep-lat), then cross-lists, then replacements, each by arXiv number. Your suggestions stay in “For you”.</p>` : ""}
-        ${Object.keys(subc).length > 1 ? `<div class="subchips">${Object.entries(subc).sort((a, b) => b[1] - a[1]).slice(0, 16).map(([t, n]) => `<span class="chip ${sub === t ? "on" : ""}" data-sub="${esc(t)}">${esc(t)} <span class="c">${n}</span></span>`).join("")}</div>` : ""}
+        ${Object.keys(subc).length > 1 ? `<div class="subchips">${(() => { const all = Object.entries(subc).sort((a, b) => b[1] - a[1]).slice(0, 16), top = all.slice(0, 6), more = all.slice(6).filter(([t]) => t !== sub);
+          const chip = ([t, n], hide) => `<span class="chip ${sub === t ? "on" : ""} ${hide ? "more-t" : ""}" data-sub="${esc(t)}" ${hide ? "hidden" : ""}>${esc(t)} <span class="c">${n}</span></span>`;
+          const sel = sub && !top.some(([t]) => t === sub) ? all.filter(([t]) => t === sub).map((x) => chip(x)) : [];
+          return top.map((x) => chip(x)).join("") + sel.join("") + more.map((x) => chip(x, true)).join("") + (more.length ? `<button class="link" id="moreTags">+${more.length} more</button>` : ""); })()}</div>` : ""}
         <div class="briefing" id="briefBox" hidden></div>
         ${(tab === "full" ? (() => { let last = -1; return list.map((p) => { const sc = secOf(p); const h = sc !== last ? `<div class="daygroup">${sc === 9 ? "Published in journals" : SEC_NAME[sc]}</div>` : ""; last = sc; return h + paperHTML(p); }).join(""); })() : list.map((p) => paperHTML(p)).join("")) || `<div class="empty">${kind
           ? `No ${KIND_PLURAL[kind]} ${tab === "foryou" ? "match your profile" : tab === "all" ? "" : "in " + esc(AREA_NAME[tab] || "Full arXiv")} on this day.${dayK[kind] ? ` <a href="#" data-goto="today?d=${day}&a=all&k=${kind}">Show all ${dayK[kind]} ${KIND_PLURAL[kind]} of the day</a>` : ""}`
@@ -762,6 +765,7 @@ async function renderToday(q, el) {
   $("#daySel", el).onchange = (e) => go("today", { d: e.target.value, a: tab, k: kind });
   $$("#areaTabs button", el).forEach((b) => (b.onclick = () => nav({ a: b.dataset.a, t: "" })));
   $$("#kindBar button", el).forEach((b) => (b.onclick = () => nav({ k: b.dataset.k, t: "" })));
+  if ($("#moreTags", el)) $("#moreTags", el).onclick = (e) => { $$(".more-t", el).forEach((x) => (x.hidden = false)); e.target.remove(); };
   $$(".subchips [data-sub]", el).forEach((c) => (c.onclick = (e) => { e.stopPropagation(); nav({ t: sub === c.dataset.sub ? "" : c.dataset.sub }); }));
   $$(".pick[data-jump]", el).forEach((pk) => (pk.onclick = (e) => {
     e.preventDefault(); e.stopPropagation();

@@ -207,6 +207,9 @@ SUBTOPICS = [
     ("Primordial black holes", "cosmo", r"primordial black holes?|{\bPBHs?\b}"),
     ("Self-interacting / small-scale", "cosmo", r"self-?interacting dark|{SIDM}|small-scale (structure|problem)|core-cusp"),
     ("Leptogenesis", "cosmo", r"leptogenesis"),
+    ("N_eff & dark radiation", "cosmo", r"{N_\{?\\?(rm\s*|mathrm\{|text\{)?\{?eff}|{N_eff}|{N_\{eff\}}|{\\Delta N_}|dark radiation|effective (number of )?(relativistic|neutrino) (species|degrees of freedom)|extra relativistic"),
+    ("Big-bang nucleosynthesis", "cosmo", r"{\bBBN\b}|big[-\s]bang nucleosynthesis|primordial (nucleosynthesis|abundances?|helium|deuterium|lithium|element abundances?)|light[-\s]element abundances?"),
+    ("Reheating & preheating", "cosmo", r"reheating|preheating|reheat(ing)? temperature|{T_\{?\\?(rm\s*|mathrm\{)?\{?RH}|inflaton decays?"),
     ("Thermal EFT / dimensional reduction", "eft", r"dimensional reduction|high-temperature effective|{3d} (EFT|effective)|thermal (effective|field theory|resummation|EFT)|finite[-\s]temperature (EFT|effective)|{\bEFT\b} at finite temperature"),
     ("Electroweak baryogenesis & phase transitions", "cosmo", r"electroweak baryogenesis|electroweak phase transition|first[-\s]order phase transition|bubble wall|{EWPT}|sphaleron"),
     ("GWs from phase transitions", "cosmo", r"gravitational[-\s]waves?.{0,80}(phase transition|bubble)|(phase transition|bubble).{0,80}gravitational[-\s]waves?|stochastic gravitational|{\bPTAs?\b}|{NANOGrav}|{\bLISA\b}"),
@@ -248,7 +251,8 @@ BRIDGE = {"Muon g-2", "EDMs", "Future colliders", "Dark-matter EFT", "Higgs phys
           "Flavor symmetries (modular / discrete)", "Anomalous dimensions (ADM)", "RG running (RGE)", "On-shell methods & amplitudes",
           "Unitarity bounds & methods", "Positivity & causality bounds", "Heat kernel & functional methods", "Hilbert series & operator bases",
           "Geometric SMEFT & field-space geometry", "Thermal EFT / dimensional reduction",
-          "UV-complete theories", "Simplified models", "EFT framework"}
+          "UV-complete theories", "Simplified models", "EFT framework",
+          "N_eff & dark radiation", "Big-bang nucleosynthesis", "Reheating & preheating"}
 
 
 def _score(rules, title, abstract):
@@ -378,6 +382,7 @@ SHORT = {
     "Direct detection": "direct det.", "Indirect detection & signals": "indirect det.",
     "Ultralight / wave DM": "ultralight", "Primordial black holes": "PBH",
     "Self-interacting / small-scale": "SIDM", "Leptogenesis": "leptogenesis",
+    "N_eff & dark radiation": "N_eff", "Big-bang nucleosynthesis": "BBN", "Reheating & preheating": "reheating",
     "Thermal EFT / dimensional reduction": "thermal EFT",
     "Electroweak baryogenesis & phase transitions": "EWPT", "GWs from phase transitions": "GW",
     "Future colliders": "future collider", "Higgs physics": "Higgs", "Top quark at colliders": "top",

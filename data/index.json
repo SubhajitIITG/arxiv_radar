@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-18 19:18 UTC",
+ "updated": "2026-12-18 19:30 UTC",
  "latest_day": "2026-12-17",
  "months": [
   {
@@ -723,7 +723,7 @@
   },
   {
    "label": "Super tau-charm factory",
-   "cat": "exp",
+   "cat": "future",
    "short": "STCF"
   },
   {
@@ -748,47 +748,47 @@
   },
   {
    "label": "HL-LHC",
-   "cat": "expc",
+   "cat": "future",
    "short": "HL-LHC"
   },
   {
    "label": "FCC-ee",
-   "cat": "expc",
+   "cat": "future",
    "short": "FCC-ee"
   },
   {
    "label": "FCC-hh",
-   "cat": "expc",
+   "cat": "future",
    "short": "FCC-hh"
   },
   {
    "label": "CEPC",
-   "cat": "expc",
+   "cat": "future",
    "short": "CEPC"
   },
   {
    "label": "ILC",
-   "cat": "expc",
+   "cat": "future",
    "short": "ILC"
   },
   {
    "label": "CLIC",
-   "cat": "expc",
+   "cat": "future",
    "short": "CLIC"
   },
   {
    "label": "Muon collider",
-   "cat": "expc",
+   "cat": "future",
    "short": "muon collider"
   },
   {
    "label": "EIC",
-   "cat": "expc",
+   "cat": "future",
    "short": "EIC"
   },
   {
    "label": "LHeC / FCC-eh",
-   "cat": "expc",
+   "cat": "future",
    "short": "LHeC"
   },
   {

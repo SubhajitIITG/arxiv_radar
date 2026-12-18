@@ -236,7 +236,7 @@ def build(start, end, http_get, fetch_xml, arxiv_lookup, data_dir, log, titles=T
         else:
             if not it.get("abstract") and len(it["title"]) < 20:
                 continue
-            cats, scores, subs = classify(it["title"], it.get("abstract", ""))
+            cats, scores, subs = classify(it["title"], it.get("abstract", ""), it.get("authors") or [], it.get("comment", ""))
             m, why, watch = profile_match(it["title"], it.get("abstract", ""), it["authors"])
             if not cats and m < MATCH_THRESHOLD and not watch:
                 continue

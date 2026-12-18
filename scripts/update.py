@@ -240,7 +240,7 @@ def save_month(m, papers, store=None):
 
 def enrich(p):
     """Classify a paper. Returns (paper, relevant)."""
-    cats, scores, subs = classify(p["title"], p["abstract"])
+    cats, scores, subs = classify(p["title"], p["abstract"], p.get("authors") or [], p.get("comment", ""))
     match, why, watch = profile_match(p["title"], p["abstract"], p["authors"])
     relevant = bool(cats) or match >= MATCH_THRESHOLD or bool(watch)
     if not cats:

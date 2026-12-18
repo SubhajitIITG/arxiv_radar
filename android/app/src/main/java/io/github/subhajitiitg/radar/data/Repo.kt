@@ -226,6 +226,7 @@ class Repo(private val ctx: Context) {
         for (a in AREAS) groups[a] = mutableListOf()
         subtopicCat.forEach { (short, cat) -> groups.getOrPut(cat) { mutableListOf() }.add(short) }
         groups["eft"]?.addAll(0, listOf("SMEFT", "LEFT", "HEFT", "HQET", "NRQCD", "SCET", "ChPT"))
+        groups.remove("future")?.let { groups["future"] = it }  // after the areas
         groups["method"] = mutableListOf("exp", "lattice", "global fit", "2-loop", "LCSR", "ML")
         return groups.map { (k, v) -> k to v.distinct() }.filter { it.second.isNotEmpty() }
     }

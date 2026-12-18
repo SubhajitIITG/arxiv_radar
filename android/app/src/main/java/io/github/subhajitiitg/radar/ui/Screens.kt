@@ -317,7 +317,7 @@ fun ExploreScreen(app: AppState, nav: NavHostController) {
                 }
             }
             items(groups) { (cat, tags) ->
-                SectionTitle(if (cat == "method") "Method · type" else if (cat == "exp") "Experiments · flavour & precision" else if (cat == "expc") "Experiments · colliders" else AREA_NAME[cat] ?: cat)
+                SectionTitle(if (cat == "method") "Method · type" else if (cat == "exp") "Experimental papers · flavour & precision" else if (cat == "expc") "Experimental papers · colliders" else if (cat == "future") "Future colliders & facilities" else AREA_NAME[cat] ?: cat)
                 FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     tags.forEach { t -> FilterChip(selected = false, onClick = { nav.openTopic(t) }, label = { Text(t) }) }
                 }

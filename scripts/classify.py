@@ -174,20 +174,20 @@ SUBTOPICS = [
     ("HFLAV averages", "exp", r"{HFLAV}|{HFAG}|Heavy Flavou?r Averaging Group"),
     ("PDG", "exp", r"{PDG}|Particle Data Group|Review of Particle Physics"),
     ("NA62 / KOTO", "exp", r"{NA62}|{KOTO}"),
-    ("Super tau-charm factory", "exp", r"{STCF}|{SCTF}|[Ss]uper [Tt]au[-\s][Cc]harm"),
+    ("Super tau-charm factory", "future", r"{STCF}|{SCTF}|[Ss]uper [Tt]au[-\s][Cc]harm"),
     ("ATLAS", "expc", r"{ATLAS}"),
     ("CMS", "expc", r"{CMS}(?![-\s]?(energy|frame))"),
     ("ALICE", "expc", r"{ALICE}"),
     ("Tevatron (CDF, D0)", "expc", r"{CDF}|{D\\O}|{D0} (collaboration|experiment|detector)|Tevatron"),
-    ("HL-LHC", "expc", r"{HL-?LHC}|High[-\s]Luminosity LHC"),
-    ("FCC-ee", "expc", r"{FCC-?ee}|Tera-?Z"),
-    ("FCC-hh", "expc", r"{FCC-?hh}|100\s*TeV (pp|proton)"),
-    ("CEPC", "expc", r"{CEPC}"),
-    ("ILC", "expc", r"{\bILC\b}|International Linear Collider"),
-    ("CLIC", "expc", r"{CLIC}"),
-    ("Muon collider", "expc", r"muon collider"),
-    ("EIC", "expc", r"{\bEIC\b}|Electron[-\s]Ion Collider"),
-    ("LHeC / FCC-eh", "expc", r"{LHeC}|{FCC-?eh}"),
+    ("HL-LHC", "future", r"{HL-?LHC}|High[-\s]Luminosity LHC"),
+    ("FCC-ee", "future", r"{FCC-?ee}|Tera-?Z"),
+    ("FCC-hh", "future", r"{FCC-?hh}|100\s*TeV (pp|proton)"),
+    ("CEPC", "future", r"{CEPC}"),
+    ("ILC", "future", r"{\bILC\b}|International Linear Collider"),
+    ("CLIC", "future", r"{CLIC}"),
+    ("Muon collider", "future", r"muon collider"),
+    ("EIC", "future", r"{\bEIC\b}|Electron[-\s]Ion Collider"),
+    ("LHeC / FCC-eh", "future", r"{LHeC}|{FCC-?eh}"),
     ("Inclusive B decays / heavy-quark expansion", "flavor", r"inclusive.{0,40}(semileptonic|decays?|{B})|heavy[-\s]quark expansion|{HQE}|kinetic scheme|{B}\s*(\\to|→)\s*X_\{?[cus]"),
     ("B_c & Λ_b decays", "flavor", r"{B_\{?c}|\\Lambda_\{?b|Λ_?b"),
     ("Invisible / dark states in meson decays", "flavor", r"invisible (fermions?|particles?|decays?|states?)|{X_\{?\\?(rm |text\{)?inv}|{B}\s*(\\to|→)\s*K.{0,25}(\\chi|χ|inv|missing)|{K}.{0,10}(\\to|→)\s*\\?pi.{0,15}(\\chi|χ|inv|{X})|light dark (fermions?|states?|sector).{0,60}(meson|decays?)"),
@@ -289,7 +289,29 @@ def _score(rules, title, abstract):
     return s
 
 
-def classify(title, abstract):
+# Experiment tags mark papers BY the collaboration (its name in the author list, or a talk given
+# "for / on behalf of" it). Theory and phenomenology papers that only mention an experiment are not tagged.
+_C = r"(?i:\s*(and|&|/|,|\|)?\s*[\w\s-]{0,12}\s*collaborations?)"
+COLLAB = {
+    "LHCb": r"LHCb" + _C, "Belle II": r"Belle[\s-]?II" + _C, "Belle": r"Belle(?![\s-]?II)" + _C + r"|Belle\s*(and|&|\|)\s*Belle[\s-]?II" + _C,
+    "BESIII": r"BES[\s-]?III" + _C, "BaBar": r"(?i:BaBar)" + _C, "CLEO": r"CLEO(-?c)?" + _C,
+    "HFLAV averages": r"HFLAV|HFAG|(?i:Heavy Flavou?r Averaging Group)", "PDG": r"(?i:Particle Data Group)",
+    "NA62 / KOTO": r"(NA62|KOTO)" + _C, "ATLAS": r"ATLAS" + _C, "CMS": r"CMS" + _C, "ALICE": r"ALICE" + _C,
+    "Tevatron (CDF, D0)": r"(CDF|D0|D\\O|DØ|D-Zero|DZero)" + _C,
+}
+COLLAB = {k: re.compile(v) for k, v in COLLAB.items()}
+# the averaging groups sign their reports by title rather than as a collaboration
+COLLAB_TITLE = {"HFLAV averages": re.compile(r"HFLAV|HFAG|Averages of b-hadron|Heavy Flavou?r Averaging Group", re.I),
+                "PDG": re.compile(r"Review of Particle Physics|Particle Data Group", re.I)}
+
+
+def collab_text(authors, comment=""):
+    """The text where a collaboration signs a paper: the author list and an 'on behalf of' comment."""
+    behalf = " ".join(re.findall(r"(?i)(?:on behalf of|for) the ([^.;,()]{0,60}collaborations?)", comment or ""))
+    return " | ".join(authors or []) + " | " + behalf
+
+
+def classify(title, abstract, authors=None, comment=""):
     """Return (categories sorted by score, {cat: score}, [subtopics])."""
     scores = {}
     for key, cat in CATEGORIES.items():
@@ -303,8 +325,12 @@ def classify(title, abstract):
         cats = [main] + [k for k in cats if k != main]
     text = title + " \n " + abstract
     subs = []
+    ctext = collab_text(authors, comment) if authors is not None else None
     for lab, parent, rx in SUBTOPICS:
-        if (parent in scores or lab in BRIDGE) and rx.search(text):
+        if lab in COLLAB:  # experiment tag: only the collaboration's own papers
+            if ctext is not None and (COLLAB[lab].search(ctext) or (lab in COLLAB_TITLE and COLLAB_TITLE[lab].search(title))):
+                subs.append(lab)
+        elif (parent in scores or lab in BRIDGE) and rx.search(text):
             subs.append(lab)
     return cats, scores, subs
 
@@ -443,7 +469,7 @@ def short_tags(p):
     for lab, rx in _EFT_ACR:  # EFT names first so they are never cut off
         if lab not in tags and rx.search(text):
             tags.append(lab)
-    exp = {lab for lab, cat, _ in SUBTOPICS if cat in ("exp", "expc")}
+    exp = {lab for lab, cat, _ in SUBTOPICS if cat in ("exp", "expc", "future")}
     subs = p.get("subtopics", [])
     for lab in [x for x in subs if x in exp] + [x for x in subs if x not in exp]:  # experiments first, so they are never cut
         t = SHORT.get(lab, lab)

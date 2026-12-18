@@ -289,6 +289,7 @@ function paperHTML(p, { lead = false, open = false } = {}) {
       <button class="act ai" data-act="ai" title="Summarise with your API key (Settings)">${ICON.ai}Summarise</button>
       <a class="act" href="${CLAUDE_URL(paperPrompt(p))}" target="_blank" rel="noopener" title="Open in claude.ai with this paper filled in – works with any Claude account">${ICON.ai.replace("<svg", '<svg style="opacity:.6"')}Ask Claude</a>
       <button class="act" data-act="cite">${ICON.cite}Cite</button>
+      ${ADMIN && a && window.NB_PAPERS && NB_PAPERS[a] ? `<a class="act nb-badge" href="#notebook?p=${encodeURIComponent(NB_PAPERS[a])}" title="You mention this paper in your notebook">${ICON.note}In your notebook</a>` : ""}
       ${a ? `<a class="act" href="https://arxiv.org/pdf/${a}" target="_blank" rel="noopener">${ICON.pdf}PDF</a>` : ""}
       ${p.doi ? `<a class="act" href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener" title="Journal version">${ICON.abs.replace("M5 7h14M5 12h14M5 17h9", "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6")}Journal</a>` : ""}
       <button class="act" data-act="abs">${ICON.abs}<span>${open ? "Less" : "Full abstract"}</span></button>

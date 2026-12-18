@@ -38,7 +38,7 @@ async function nbWriteIndexEntry(page) {
     const pages = NBS.index.filter((e) => e.id !== page.id);
     if (!page.deleted) pages.push(entry);
     pages.sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.updated || 0) - (a.updated || 0));
-    try { NBS.indexSha = await privWrite(NB_DIR + "index.json", { pages }, NBS.indexSha, "notebook: index"); NBS.index = pages; return; }
+    try { NBS.indexSha = await privWrite(NB_DIR + "index.json", { pages }, NBS.indexSha, "notebook: index"); NBS.index = pages; nbBuildPaperMap(); return; }
     catch (e) { if (!nbIsConflict(e)) throw e; }
   }
   throw new Error("Could not update the notebook index");
@@ -455,4 +455,25 @@ function nbViewer(b, meta, k) {
   ov.onclick = (e) => { const v = e.target.dataset.v; if (v === "x" || e.target === ov) ov.remove(); else if (v) step(+v); };
   ov.onkeydown = (e) => { if (e.key === "Escape") ov.remove(); if (e.key === "ArrowRight") step(1); if (e.key === "ArrowLeft") step(-1); };
   document.body.appendChild(ov); show(); ov.focus();
+}
+
+/* ================================================================ papers mentioned in the notebook */
+window.NB_PAPERS = null;
+function nbBuildPaperMap() {
+  const m = {};
+  for (const e of NBS.index || []) for (const id of e.papers || []) if (!m[id]) m[id] = e.id;
+  window.NB_PAPERS = m;
+  return m;
+}
+async function nbPaperMap() {
+  if (!ADMIN) return {};
+  try { await nbLoadIndex(); } catch { return {}; }
+  const m = nbBuildPaperMap();
+  document.querySelectorAll(".p[data-id]").forEach((el) => { if (m[el.dataset.id]) rerender(el.dataset.id); });
+  return m;
+}
+if (typeof ADMIN !== "undefined" && ADMIN) {
+  // once the first page of papers is on screen
+  const nbWait = () => (document.querySelector(".p[data-id]") ? nbPaperMap() : setTimeout(nbWait, 400));
+  setTimeout(nbWait, 400);
 }

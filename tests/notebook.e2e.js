@@ -289,6 +289,27 @@ test("slide and note side by side on a laptop, stacked on a phone", async (b, ba
   }
 });
 
+/* ================= Task 6: badge on papers ================= */
+test("papers mentioned in your notes show a badge", async (b, base) => {
+  const repo = new FakeRepo();
+  const id = "2612.29088";
+  repo.setJson("private/notebook/index.json", { pages: [{ id: "pg-z", title: "Ideas", date: "2026-12-18", labels: [], snippet: "", papers: [id] }] });
+  const { ctx, page } = await open(b, base, { hash: "#today", repo });
+  await page.waitForSelector(`.p[data-id="${id}"]`, { timeout: 30000 });
+  await page.waitForSelector(`.p[data-id="${id}"] a.nb-badge[href="#notebook?p=pg-z"]`, { timeout: 15000 });
+  await ctx.close();
+});
+
+test("logged out: no badge and no notebook request", async (b, base) => {
+  const ctx = await b.newContext(); const repo = new FakeRepo();
+  await ctx.route("https://api.github.com/**", (r) => repo.handle(r));
+  const page = await ctx.newPage(); await page.goto(base + "/index.html#today");
+  await page.waitForSelector(".p[data-id]", { timeout: 30000 }); await page.waitForTimeout(1500);
+  assert(!(await page.$("a.nb-badge")), "no badge");
+  assert(!repo.requests.some((r) => r.includes("notebook")), "no notebook requests");
+  await ctx.close();
+});
+
 /* ================= runner ================= */
 (async () => {
   const filter = process.argv[2] || "";

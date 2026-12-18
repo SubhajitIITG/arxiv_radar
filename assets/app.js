@@ -280,10 +280,9 @@ function paperHTML(p, { lead = false, open = false } = {}) {
     <h3><a href="${href}" target="_blank" rel="noopener">${esc(p.title)}</a></h3>
     <div class="au">${authorsHTML(p)}</div>
     ${why}
-    ${p.summary?.aim ? `<dl class="ar"><div><dt>Aim</dt><dd>${esc(p.summary.aim)}</dd></div>${p.summary.result ? `<div><dt>Result</dt><dd>${esc(p.summary.result)}</dd></div>` : ""}</dl>` : ""}
+    <div class="abs ${open ? "" : "clamp"}">${esc(p.abstract || p.summary?.aim || "No abstract available yet.")}${p.comment ? `<div class="muted small abs-c">${esc(p.comment)}</div>` : ""}</div>
     ${noteViewHTML(key)}
     ${aiHTML(key)}
-    <div class="abs" ${open ? "" : "hidden"}>${esc(p.abstract || "No abstract available yet.")}${p.comment ? `<div class="muted small" style="margin-top:.4rem">${esc(p.comment)}</div>` : ""}</div>
     <div class="acts">
       <button class="act ${saved ? "on" : ""}" data-act="save" title="${saved ? "In your library" : "Save to library"}">${ICON.save}${saved ? "Saved" : "Save"}</button>
       <button class="act" data-act="note">${ICON.note}Note</button>
@@ -292,7 +291,7 @@ function paperHTML(p, { lead = false, open = false } = {}) {
       <button class="act" data-act="cite">${ICON.cite}Cite</button>
       ${a ? `<a class="act" href="https://arxiv.org/pdf/${a}" target="_blank" rel="noopener">${ICON.pdf}PDF</a>` : ""}
       ${p.doi ? `<a class="act" href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener" title="Journal version">${ICON.abs.replace("M5 7h14M5 12h14M5 17h9", "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6")}Journal</a>` : ""}
-      <button class="act" data-act="abs">${ICON.abs}Abstract</button>
+      <button class="act" data-act="abs">${ICON.abs}<span>${open ? "Less" : "Full abstract"}</span></button>
       <span class="grow"></span>
       ${cites && p.inspire ? `<a class="cites" href="https://inspirehep.net/literature/${p.inspire}" target="_blank" rel="noopener" title="INSPIRE citations">${cites} cite${cites === 1 ? "" : "s"}</a>` : ""}
       <span class="meta nomath">${a || ""}</span>
@@ -308,7 +307,7 @@ function briefHTML(p) {
 function rerender(id) {
   $$(`.p[data-id="${id}"]`).forEach((el) => {
     const p = paper(id); if (!p) return;
-    const lead = el.classList.contains("lead"), open = !$(".abs", el).hidden;
+    const lead = el.classList.contains("lead"), open = !$(".abs", el).classList.contains("clamp");
     const tmp = document.createElement("div"); tmp.innerHTML = paperHTML(p, { lead, open });
     const nu = tmp.firstElementChild; el.replaceWith(nu); typeset(nu);
   });
@@ -320,6 +319,8 @@ document.addEventListener("click", async (e) => {
   if (tag) return go("topic", { tag: tag.dataset.tag, r: "all" });
   const goto = e.target.closest("[data-goto]");
   if (goto) { e.preventDefault(); const [t, q] = goto.dataset.goto.split("?"); return go(t, Object.fromEntries(new URLSearchParams(q || ""))); }
+  const absC = e.target.closest(".p .abs.clamp");
+  if (absC && !e.target.closest("a")) { absC.classList.remove("clamp"); const l = $("[data-act=abs] span", absC.closest(".p")); if (l) l.textContent = "Less"; return; }
   const b = e.target.closest("[data-act]");
   if (!b) return;
   const card = b.closest("[data-id]"), id = card?.dataset.id, p = id && paper(id);
@@ -333,7 +334,7 @@ document.addEventListener("click", async (e) => {
       const nu = tmp.firstElementChild; card.replaceWith(nu); typeset(nu); return;
     }
     case "authors": b.parentElement.innerHTML = p.authors.map(esc).join(", "); return;
-    case "abs": { const a = $(".abs", card); a.hidden = !a.hidden; return; }
+    case "abs": { const a = $(".abs", card); const c = a.classList.toggle("clamp"); const l = $("[data-act=abs] span", card); if (l) l.textContent = c ? "Full abstract" : "Less"; return; }
     case "save":
       if (LIB[id]) { delete LIB[id]; LIB_DEL[id] = Date.now(); toast("Removed from library"); }
       else { LIB[id] = { p, status: "toread", note: "", added: Date.now(), updated: Date.now() }; toast("Saved to library"); }

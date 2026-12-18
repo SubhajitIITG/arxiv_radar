@@ -54,7 +54,7 @@ async function open(browser, base, { admin = true, hash = "#today", width = 1280
   await ctx.route("https://api.github.com/**", (r) => repo.handle(r));
   if (admin) await ctx.addInitScript(() => { try { localStorage.setItem("ar-admin", JSON.stringify({ token: "test-token", login: "SubhajitIITG" })); } catch {} });
   const page = await ctx.newPage(); const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("pageerror", (e) => errors.push(e.message)); LAST.errors = errors;
   await page.goto(base + "/index.html" + hash);
   await page.waitForFunction(() => typeof window.nbSavePage === "function", null, { timeout: 15000 });
   return { ctx, page, repo, errors };
@@ -62,7 +62,7 @@ async function open(browser, base, { admin = true, hash = "#today", width = 1280
 const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 150)); } return false; };
 function assert(c, msg) { if (!c) throw new Error(msg); }
 
-const TESTS = [];
+const TESTS = []; const LAST = { errors: [] };
 const test = (name, fn) => TESTS.push({ name, fn });
 const P = (id) => `private/notebook/pages/${id}.json`;
 
@@ -117,15 +117,101 @@ test("failed image retries", async (b, base) => {
   await ctx.close();
 });
 
+/* ================= Task 3: pages, text and photo blocks ================= */
+async function newPage(page, title) {
+  await page.click("[data-nb=new]");
+  await page.waitForSelector("#nbTitle");
+  await page.fill("#nbTitle", title);
+  await page.dispatchEvent("#nbTitle", "input");
+}
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAALElEQVR4nO3NQREAAAQAMOTS/8RSwc9nK7Cc7vhQL6tYLBaLxWKxWCwWi08WcDsBfKVC1zcAAAAASUVORK5CYII=", "base64");
+
+test("logged out: notebook asks for the key and reads nothing private", async (b, base) => {
+  const ctx = await b.newContext(); const repo = new FakeRepo();
+  await ctx.route("https://api.github.com/**", (r) => repo.handle(r));
+  const page = await ctx.newPage(); await page.goto(base + "/index.html#notebook");
+  await page.waitForFunction(() => document.querySelector("#v-admin") && !document.querySelector("#v-admin").hidden, null, { timeout: 15000 });
+  assert(!repo.requests.some((r) => r.includes("notebook")), "no notebook requests: " + repo.requests.join(", "));
+  assert(await page.evaluate(() => !document.querySelector('.rail a[data-tab="notebook"]') || getComputedStyle(document.querySelector('.rail a[data-tab="notebook"]')).display === "none"), "nav link hidden");
+  await ctx.close();
+});
+
+test("text block renders LaTeX and links arXiv ids; index lists the paper", async (b, base) => {
+  const { ctx, page, repo, errors } = await open(b, base, { hash: "#notebook" });
+  await page.waitForSelector("[data-nb=new]");
+  await newPage(page, "Moriond EW 2027");
+  await page.click("[data-nb=add-text]");
+  await page.fill(".nb-block:last-child textarea", "Check $C_9$ vs arXiv:2409.12345");
+  await page.dispatchEvent(".nb-block:last-child textarea", "input");
+  await page.click("#nbTitle"); // blur the note
+  await page.waitForSelector(".nb-block:last-child .nb-md .katex");
+  assert(await page.$('.nb-block:last-child .nb-md a[href="https://arxiv.org/abs/2409.12345"]'), "arXiv link");
+  assert(await until(() => { const i = repo.json("private/notebook/index.json"); return i && i.pages.some((e) => e.title === "Moriond EW 2027" && e.papers.includes("2409.12345")); }), "index entry");
+  assert(!errors.length, "page errors: " + errors.join("; "));
+  await ctx.close();
+});
+
+test("pasted screenshot becomes a slide stored as WebP", async (b, base) => {
+  const { ctx, page, repo } = await open(b, base, { hash: "#notebook" });
+  await page.waitForSelector("[data-nb=new]");
+  await newPage(page, "Paste test");
+  await page.evaluate((b64) => {
+    const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), file = new File([bin], "shot.png", { type: "image/png" });
+    const dt = new DataTransfer(); dt.items.add(file);
+    document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true }));
+  }, PNG.toString("base64"));
+  await page.waitForSelector('.nb-slide img[src^="blob:"]');
+  assert(await until(() => repo.list("private/notebook/img/").some((k) => k.endsWith(".webp"))), "webp uploaded");
+  await ctx.close();
+});
+
+test("photo input opens the camera on phones", async (b, base) => {
+  const { ctx, page } = await open(b, base, { hash: "#notebook" });
+  await page.waitForSelector("[data-nb=new]"); await newPage(page, "Cam");
+  const a = await page.$eval("#nbPhoto", (i) => [i.accept, i.getAttribute("capture")]);
+  assert(a[0] === "image/*" && a[1] === "environment", "attrs " + a);
+  await ctx.close();
+});
+
+test("Drive link slide shows the Drive preview", async (b, base) => {
+  const { ctx, page } = await open(b, base, { hash: "#notebook" });
+  await page.waitForSelector("[data-nb=new]"); await newPage(page, "Drive");
+  await page.click("[data-nb=add-link]");
+  await page.fill(".nb-link-in", "https://drive.google.com/file/d/ABC/view?usp=sharing");
+  await page.press(".nb-link-in", "Enter");
+  await page.waitForSelector('iframe[src="https://drive.google.com/file/d/ABC/preview"]');
+  await ctx.close();
+});
+
+test("search finds pages by title", async (b, base) => {
+  const repo = new FakeRepo();
+  repo.setJson("private/notebook/index.json", { pages: [{ id: "pg-a", title: "Moriond EW 2027", date: "2027-03-20", labels: ["conference"], snippet: "R_K", papers: [] }] });
+  const { ctx, page } = await open(b, base, { hash: "#notebook", repo });
+  await page.waitForSelector("#nbSearch");
+  await page.fill("#nbSearch", "moriond"); await page.dispatchEvent("#nbSearch", "input");
+  await page.waitForSelector('.nb-item[data-id="pg-a"]');
+  await page.fill("#nbSearch", "nothing"); await page.dispatchEvent("#nbSearch", "input");
+  await page.waitForFunction(() => document.querySelector("#v-notebook").textContent.includes("No pages match"));
+  await ctx.close();
+});
+
+test("phone width: no sideways scrolling", async (b, base) => {
+  const { ctx, page } = await open(b, base, { hash: "#notebook", width: 390 });
+  await page.waitForSelector("[data-nb=new]"); await newPage(page, "Phone");
+  await page.click("[data-nb=add-text]");
+  assert((await page.evaluate(() => document.documentElement.scrollWidth)) <= 390, "no overflow");
+  await ctx.close();
+});
+
 /* ================= runner ================= */
 (async () => {
   const filter = process.argv[2] || "";
   const server = await serve(), base = "http://localhost:" + server.address().port;
   const browser = await chromium.launch();
   let pass = 0, fail = 0;
-  for (const t of TESTS.filter((t) => t.name.includes(filter))) {
+  for (const t of TESTS.filter((t) => t.name.includes(filter))) { LAST.errors = [];
     try { await t.fn(browser, base); pass++; console.log("ok   " + t.name); }
-    catch (e) { fail++; console.log("FAIL " + t.name + "\n     " + e.message.split("\n")[0]); }
+    catch (e) { fail++; console.log("FAIL " + t.name + "\n     " + e.message.split("\n")[0] + (LAST.errors.length ? "\n     page errors: " + LAST.errors.join(" | ") : "")); }
   }
   await browser.close(); server.close();
   console.log(`# pass ${pass} fail ${fail}`);

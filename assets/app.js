@@ -47,7 +47,7 @@ const saveAI = () => lsSet("ar-ai", AI);
    Personal data never sits in this public repo: it is read from the private repo with the key. */
 const OWNER = "SubhajitIITG", PRIV_REPO = "SubhajitIITG/arxiv_radar_library";
 let ADMIN = lsGet("ar-admin", null); // { token, login }
-const ADMIN_TABS = new Set(["foryou", "library", "admin", "jobs"]);
+const ADMIN_TABS = new Set(["foryou", "library", "admin", "jobs", "notebook"]);
 const ghHeaders = (tok) => ({ Authorization: `Bearer ${tok}`, "X-GitHub-Api-Version": "2022-11-28" });
 async function privGet(path, tok = ADMIN?.token) {
   const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/${path}`, { cache: "no-store", headers: { ...ghHeaders(tok), Accept: "application/vnd.github.raw+json" } });
@@ -633,7 +633,7 @@ function go(tab, q) {
   const h = "#" + tab + (qs ? "?" + qs : "");
   if (location.hash === h) route(); else location.hash = h;
 }
-const VIEWS = { today: renderToday, foryou: renderForYou, people: renderPeople, topic: renderTopic, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings, admin: renderAdmin, jobs: renderJobs, about: renderAbout };
+const VIEWS = { today: renderToday, foryou: renderForYou, people: renderPeople, topic: renderTopic, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings, admin: renderAdmin, jobs: renderJobs, about: renderAbout, notebook: (q, el) => renderNotebook(q, el) };
 let lastTab = null;
 function route() {
   const { tab, q } = parseHash();

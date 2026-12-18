@@ -135,3 +135,176 @@ async function nbRetryPending() {
 
 window.addEventListener("online", () => { for (const id of [...NBS.dirty.keys()]) nbFlush(id); nbRetryPending(); });
 if (typeof ADMIN !== "undefined" && ADMIN) { nbRefreshPending().then((n) => n && nbRetryPending()); }
+
+/* ================================================================ UI */
+const NBV = { page: null, q: {}, el: null, editing: null };
+const nbToday = () => new Date().toISOString().slice(0, 10);
+const nbE = (s) => NB.esc(s);
+const nbHash = (o) => ({ ...o, app: NBV.q.app || "" });
+function nbMdHTML(md) { return md && md.trim() ? NB.linkArxiv(NB.renderMd(md)) : '<span class="nb-empty">Tap to write a note…</span>'; }
+function nbDriveId(url) { const m = String(url || "").match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]+)/); return m && m[1]; }
+const NB_ICON = {
+  up: '<svg viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></svg>', down: '<svg viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></svg>',
+  del: '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>',
+};
+
+async function renderNotebook(q, el) {
+  NBV.q = q; NBV.el = el;
+  document.documentElement.classList.toggle("app-mode", q.app === "1");
+  if (q.p) return nbRenderPage(q.p, el);
+  el.innerHTML = `<header class="nb-head"><h1 class="h-page">Notebook</h1><button class="btn accent" data-nb="new">+ New page</button></header>
+    <input class="input nb-search" id="nbSearch" type="search" placeholder="Search your notes" value="${nbE(q.s || "")}">
+    <div id="nbList" class="nb-list"><p class="muted">Loading…</p></div>`;
+  const draw = () => {
+    const s = $("#nbSearch", el).value, hits = NB.searchIndex(NBS.index || [], s);
+    $("#nbList", el).innerHTML = hits.length ? hits.map((e) => `<a class="nb-item" data-id="${nbE(e.id)}" href="#notebook?${new URLSearchParams(nbHash({ p: e.id })).toString().replace(/&app=$/, "")}">
+        <b>${nbE(e.title || "Untitled")}</b><span class="nb-meta">${nbE(e.date)}${(e.labels || []).length ? " · " + e.labels.map(nbE).join(", ") : ""}</span>
+        ${e.snippet ? `<span class="nb-snip">${nbE(e.snippet)}</span>` : ""}</a>`).join("")
+      : (NBS.index || []).length ? '<p class="muted">No pages match.</p>' : '<p class="muted">No pages yet. Start one for a talk, a conference or an idea.</p>';
+  };
+  $("#nbSearch", el).oninput = draw;
+  $('[data-nb="new"]', el).onclick = () => {
+    const page = { id: NB.newId("pg"), title: "", date: nbToday(), labels: [], blocks: [], updated: Date.now() };
+    NBV.page = page; nbScheduleSave(page, 0);
+    go("notebook", nbHash({ p: page.id }));
+  };
+  try { await nbLoadIndex(); } catch (e) { $("#nbList", el).innerHTML = `<p class="muted">Could not load your notebook (${nbE(e.message)}).</p>`; return; }
+  if (NBV.el === el && !NBV.q.p) draw();
+}
+
+async function nbRenderPage(id, el) {
+  let page = NBV.page && NBV.page.id === id ? NBV.page : null;
+  if (!page) { el.innerHTML = '<p class="muted">Loading…</p>'; try { page = await nbLoadPage(id); } catch (e) { el.innerHTML = `<p class="muted">Could not load this page (${nbE(e.message)}).</p>`; return; } }
+  if (!page) { el.innerHTML = '<p class="muted">This page does not exist any more.</p>'; return; }
+  NBV.page = page;
+  el.innerHTML = `<div class="nb-top"><a href="#notebook${NBV.q.app ? "?app=1" : ""}" class="nb-back">← Notebook</a><span id="nbStatus" class="nb-status">${nbE(NBS.status)}</span></div>
+    <textarea id="nbTitle" class="nb-title" rows="1" placeholder="Title (talk, conference or idea)">${nbE(page.title)}</textarea>
+    <div class="nb-meta-row"><input id="nbDate" class="input" type="date" value="${nbE(page.date)}"><input id="nbLabels" class="input" placeholder="Labels, comma separated" value="${nbE((page.labels || []).join(", "))}"></div>
+    <div id="nbBlocks"></div>
+    <div class="nb-add">
+      <button class="btn" data-nb="add-text">+ Text</button>
+      <button class="btn" data-nb="add-deck">+ Slides (link or file)</button>
+      <label class="btn">+ Photo or screenshot<input id="nbPhoto" type="file" accept="image/*" capture="environment" hidden></label>
+      <button class="btn" data-nb="add-link">+ Link</button>
+      <button class="btn ghost nb-delpage" data-nb="del-page">Delete page</button>
+    </div>`;
+  const touch = () => nbScheduleSave(page);
+  const fit = (t) => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; };
+  $("#nbTitle", el).oninput = (e) => { page.title = e.target.value.replace(/\n/g, " "); fit(e.target); touch(); };
+  $("#nbTitle", el).onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
+  requestAnimationFrame(() => fit($("#nbTitle", el)));
+  $("#nbDate", el).onchange = (e) => { page.date = e.target.value; touch(); };
+  $("#nbLabels", el).oninput = (e) => { page.labels = e.target.value.split(",").map((s) => s.trim()).filter(Boolean); touch(); };
+  $('[data-nb="add-text"]', el).onclick = () => nbAddBlock(page, { type: "text", md: "" }, true);
+  $('[data-nb="add-link"]', el).onclick = () => nbAddBlock(page, { type: "slide", img: null, url: "", note: "" }, "link");
+  $('[data-nb="add-deck"]', el).onclick = () => (window.nbStartDeck ? nbStartDeck(page) : toast("Slide decks are coming soon"));
+  $("#nbPhoto", el).onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) nbAddImage(page, f); };
+  $('[data-nb="del-page"]', el).onclick = async () => {
+    if (!confirm("Delete this page? This cannot be undone here.")) return;
+    page.deleted = true; NBS.dirty.delete(page.id); clearTimeout(NBS.timers[page.id]);
+    try { await nbWriteIndexEntry(page); try { localStorage.removeItem(nbDraftKey(page.id)); } catch {} NBV.page = null; go("notebook", nbHash({})); }
+    catch (err) { page.deleted = false; toast("Could not delete: " + err.message); }
+  };
+  nbDrawBlocks(page);
+}
+
+function nbBlockCtl(i, n) {
+  return `<div class="nb-ctl">${i > 0 ? `<button class="icon-btn" data-mv="-1" aria-label="Move up">${NB_ICON.up}</button>` : ""}${i < n - 1 ? `<button class="icon-btn" data-mv="1" aria-label="Move down">${NB_ICON.down}</button>` : ""}<button class="icon-btn" data-rm aria-label="Delete">${NB_ICON.del}</button></div>`;
+}
+function nbNoteHTML(md, key) {
+  return `<div class="nb-note" data-key="${key}"><div class="nb-md">${nbMdHTML(md)}</div><div class="nb-edit" hidden>
+    <div class="nb-tools"><button data-ins="bold" title="Bold"><b>B</b></button><button data-ins="list" title="List">• List</button><button data-ins="eq" title="Equation">$x$</button></div>
+    <textarea rows="4" placeholder="Write… ($…$ for equations, arXiv numbers become links)">${nbE(md || "")}</textarea></div></div>`;
+}
+function nbBlockHTML(b, i, n) {
+  if (b.type === "text") return `<div class="nb-block nb-text" data-bid="${b.id}">${nbBlockCtl(i, n)}${nbNoteHTML(b.md, "md")}</div>`;
+  if (b.type === "slide") {
+    let left;
+    if (b.img) left = `<img alt="Slide" data-src="${nbE(b.img)}">`;
+    else if (nbDriveId(b.url)) left = `<iframe src="https://drive.google.com/file/d/${nbDriveId(b.url)}/preview" allow="autoplay" loading="lazy"></iframe>`;
+    else if (b.url) left = `<a class="nb-linkcard" href="${nbE(b.url)}" target="_blank" rel="noopener">${nbE(b.url)}</a>`;
+    else left = `<input class="input nb-link-in" placeholder="Paste a link (Drive, Indico, any page) and press Enter">`;
+    return `<div class="nb-block nb-slide" data-bid="${b.id}">${nbBlockCtl(i, n)}<div class="nb-split"><div class="nb-left">${left}</div>${nbNoteHTML(b.note, "note")}</div></div>`;
+  }
+  return window.nbDeckHTML ? nbDeckHTML(b, i, n) : "";
+}
+
+function nbDrawBlocks(page) {
+  const box = $("#nbBlocks", NBV.el); if (!box) return;
+  const n = page.blocks.length;
+  box.innerHTML = page.blocks.map((b, i) => nbBlockHTML(b, i, n)).join("");
+  box.querySelectorAll(".nb-block").forEach((el) => nbWireBlock(page, el));
+  typeset(box);
+}
+
+function nbWireBlock(page, el) {
+  const b = page.blocks.find((x) => x.id === el.dataset.bid); if (!b) return;
+  const i = page.blocks.indexOf(b);
+  el.querySelectorAll("[data-mv]").forEach((btn) => (btn.onclick = () => { const j = i + +btn.dataset.mv; [page.blocks[i], page.blocks[j]] = [page.blocks[j], page.blocks[i]]; b.t = Date.now(); nbScheduleSave(page); nbDrawBlocks(page); }));
+  const rm = el.querySelector("[data-rm]"); if (rm) rm.onclick = () => { if (!confirm("Delete this block?")) return; page.blocks.splice(i, 1); nbScheduleSave(page); nbDrawBlocks(page); };
+  el.querySelectorAll(".nb-note").forEach((n) => nbWireNote(page, b, n));
+  const img = el.querySelector("img[data-src]");
+  if (img) privBlobUrl(img.dataset.src).then((u) => { img.src = u; }).catch(() => { img.alt = "Image not available offline"; });
+  const li = el.querySelector(".nb-link-in");
+  if (li) li.onkeydown = (e) => { if (e.key !== "Enter") return; const u = li.value.trim(); if (!/^https?:\/\//.test(u)) return toast("Paste a full link starting with https://"); b.url = u; b.t = Date.now(); nbScheduleSave(page); nbDrawBlocks(page); };
+  if (window.nbWireDeck && b.type === "deck") nbWireDeck(page, b, el);
+}
+
+// a note: rendered view; tap to edit; edits saved as you type
+function nbWireNote(page, b, n, get, set) {
+  const key = n.dataset.key;
+  get = get || (() => b[key] || "");
+  set = set || ((v) => { b[key] = v; });
+  const view = n.querySelector(".nb-md"), edit = n.querySelector(".nb-edit"), ta = n.querySelector("textarea");
+  const open = () => { view.hidden = true; edit.hidden = false; ta.focus(); };
+  const close = () => { edit.hidden = true; view.hidden = false; view.innerHTML = nbMdHTML(get()); typeset(view); };
+  view.onclick = (e) => { if (!e.target.closest("a")) open(); };
+  ta.oninput = () => { set(ta.value); b.t = Date.now(); nbScheduleSave(page); };
+  ta.onblur = () => setTimeout(() => { if (document.activeElement !== ta) close(); }, 120);
+  n.querySelectorAll("[data-ins]").forEach((btn) => {
+    btn.onmousedown = (e) => e.preventDefault();
+    btn.onclick = () => {
+      const [s, e2] = [ta.selectionStart, ta.selectionEnd], sel = ta.value.slice(s, e2);
+      const ins = { bold: `**${sel || "bold"}**`, list: `\n- ${sel}`, eq: `$${sel || "x"}$` }[btn.dataset.ins];
+      ta.setRangeText(ins, s, e2, "end"); ta.dispatchEvent(new Event("input")); ta.focus();
+    };
+  });
+  n.open = open;
+}
+
+function nbAddBlock(page, b, focus) {
+  b.id = NB.newId("b"); b.t = Date.now();
+  page.blocks.push(b); nbScheduleSave(page); nbDrawBlocks(page);
+  const el = NBV.el.querySelector(`.nb-block[data-bid="${b.id}"]`);
+  if (focus === true) el?.querySelector(".nb-note")?.open?.();
+  if (focus === "link") el?.querySelector(".nb-link-in")?.focus();
+  el?.scrollIntoView({ behavior: "smooth", block: "center" });
+  return b;
+}
+
+async function nbPrepImage(file, max = 1600) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((res) => c.toBlob((bl) => res(bl), "image/webp", 0.82));
+}
+async function nbAddImage(page, file) {
+  const b = { type: "slide", url: null, note: "" };
+  b.id = NB.newId("b");
+  const path = NB_DIR + `img/${page.id}/${b.id}.webp`;
+  let blob;
+  try { blob = await nbPrepImage(file); } catch { return toast("This image could not be read. Try a PNG or JPEG."); }
+  b.img = path; b.t = Date.now();
+  NBS.blobs.set(path, Promise.resolve(URL.createObjectURL(blob)));
+  page.blocks.push(b); nbScheduleSave(page); nbDrawBlocks(page);
+  nbUploadImage(path, blob);
+}
+
+document.addEventListener("paste", (e) => {
+  if (!NBV.page || !NBV.q.p || parseHash().tab !== "notebook") return;
+  const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/"));
+  if (!f) return;
+  e.preventDefault(); nbAddImage(NBV.page, f);
+});
+window.addEventListener("hashchange", () => { if (parseHash().tab !== "notebook" || !parseHash().q.p) NBV.page = null; });

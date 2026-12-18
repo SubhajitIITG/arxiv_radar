@@ -56,24 +56,28 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 // ---------------------------------------------------------------- theme
-// Design v2 (same as the website): cool paper, deep indigo ink, Cherenkov-blue accent
+// Design v3 (same as the website, after Astryx): warm cream canvas, white cards, black pills, electric-blue accent
 private val Light: ColorScheme = lightColorScheme(
-    primary = Color(0xFF3B5BFD), onPrimary = Color.White, primaryContainer = Color(0xFFEAEFFF), onPrimaryContainer = Color(0xFF1E2F8F),
-    background = Color(0xFFF4F6FA), surface = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFEEF1F6),
-    onBackground = Color(0xFF1A2236), onSurface = Color(0xFF1A2236), onSurfaceVariant = Color(0xFF4B556B),
-    outline = Color(0xFFDFE4EC), outlineVariant = Color(0xFFDFE4EC), secondaryContainer = Color(0xFFEAEFFF), onSecondaryContainer = Color(0xFF1E2F8F),
+    primary = Color(0xFF121212), onPrimary = Color.White, primaryContainer = Color(0xFFE8ECFF), onPrimaryContainer = Color(0xFF3048C8),
+    tertiary = Color(0xFF4361FF), onTertiary = Color.White,
+    background = Color(0xFFF7F3EC), surface = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFF3EFE8),
+    surfaceContainer = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF121212), onSurface = Color(0xFF121212), onSurfaceVariant = Color(0xFF4A4A4F),
+    outline = Color(0xFFECE7DE), outlineVariant = Color(0xFFECE7DE), secondaryContainer = Color(0xFF121212), onSecondaryContainer = Color.White,
 )
 private val Dark: ColorScheme = darkColorScheme(
-    primary = Color(0xFF8FA4FF), onPrimary = Color(0xFF0D1322), primaryContainer = Color(0xFF1D2747), onPrimaryContainer = Color(0xFFDDE3FF),
-    background = Color(0xFF0D1322), surface = Color(0xFF131B2D), surfaceVariant = Color(0xFF1A2338),
-    onBackground = Color(0xFFE7ECF5), onSurface = Color(0xFFE7ECF5), onSurfaceVariant = Color(0xFFB3BCCD),
-    outline = Color(0xFF232D43), outlineVariant = Color(0xFF232D43), secondaryContainer = Color(0xFF1D2747), onSecondaryContainer = Color(0xFFDDE3FF),
+    primary = Color(0xFFF3F1EC), onPrimary = Color(0xFF131210), primaryContainer = Color(0xFF232845), onPrimaryContainer = Color(0xFFAAB8FF),
+    tertiary = Color(0xFF8A9CFF), onTertiary = Color(0xFF131210),
+    background = Color(0xFF131210), surface = Color(0xFF1D1C1A), surfaceVariant = Color(0xFF262421),
+    surfaceContainer = Color(0xFF1D1C1A), surfaceContainerLow = Color(0xFF1D1C1A),
+    onBackground = Color(0xFFF3F1EC), onSurface = Color(0xFFF3F1EC), onSurfaceVariant = Color(0xFFC3C0B8),
+    outline = Color(0xFF2C2A26), outlineVariant = Color(0xFF2C2A26), secondaryContainer = Color(0xFFF3F1EC), onSecondaryContainer = Color(0xFF131210),
 )
-val Serif = androidx.compose.ui.text.font.FontFamily.Serif
+val Serif = androidx.compose.ui.text.font.FontFamily.SansSerif  // v3: one sans family, as on the website
 private val Type = androidx.compose.material3.Typography().let { t ->
     t.copy(
-        headlineSmall = t.headlineSmall.copy(fontFamily = Serif, fontWeight = FontWeight.Medium, fontSize = 26.sp, lineHeight = 32.sp),
-        titleLarge = t.titleLarge.copy(fontFamily = Serif, fontWeight = FontWeight.Medium),
+        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.Bold, fontSize = 27.sp, lineHeight = 32.sp, letterSpacing = (-0.5).sp),
+        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
     )
 }
 
@@ -178,9 +182,10 @@ fun PaperCard(p: Paper, app: AppState, onOpen: (Paper) -> Unit) {
     val saved = app.library.has(p.key)
     val mine = p.isMatch(app.repo.threshold)
     Card(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(RoundedCornerShape(18.dp)).clickable { onOpen(p) },
-        shape = RoundedCornerShape(18.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(RoundedCornerShape(22.dp)).clickable { onOpen(p) },
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Column(Modifier.padding(start = 16.dp, end = 6.dp, top = 14.dp, bottom = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -200,7 +205,7 @@ fun PaperCard(p: Paper, app: AppState, onOpen: (Paper) -> Unit) {
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Text(tex(p.title), Modifier.padding(end = 10.dp), fontFamily = Serif, fontSize = 17.5.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium,
+            Text(tex(p.title), Modifier.padding(end = 10.dp), fontFamily = Serif, fontSize = 17.5.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(6.dp))
             Text(

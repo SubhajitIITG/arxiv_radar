@@ -652,6 +652,29 @@ function pickHTML(p, label, area) {
   return `<div class="pick" data-jump="${p.key || p.id}"><span class="dot" style="--c:${ac(k)}"></span><span class="pt">${esc(p.title)}</span>
     <span class="pm">${esc(label || AREA_NAME[k])}${(p.tags || []).length ? " · " + esc(p.tags.slice(0, 2).join(" · ")) : ""}${isMatch(p) ? " · for you" : ""}</span></div>`;
 }
+function eventDisplay(ps) {
+  const C = 94, R1 = 30, R2 = 60, R3 = 88, ORDER = [...AREAS, "other"];
+  const groups = ORDER.map((a) => ps.filter((p) => (AREAS.includes(p.topics[0]) ? p.topics[0] : "other") === a)).filter((g) => g.length);
+  const n = ps.length || 1, gap = 0.05;
+  let ang = -Math.PI / 2, i = 0, paths = "";
+  const hash = (t) => { let h = 7; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+  for (const g of groups) {
+    const span = Math.max(0.16, (2 * Math.PI - gap * groups.length) * (g.length / n));
+    g.forEach((p, k) => {
+      const a = ang + span * ((k + 0.5) / g.length), h = hash(p.id || p.title), fy = isMatch(p);
+      const L = fy ? R3 - 2 : 40 + (h % 1000) / 1000 * 36;
+      const bend = ((h >> 3) % 2 ? 1 : -1) * (0.18 + ((h >> 5) % 100) / 100 * 0.22) * L;
+      const ex = C + L * Math.cos(a), ey = C + L * Math.sin(a);
+      const mx = C + (L / 2) * Math.cos(a) - bend * Math.sin(a) * 0.5, my = C + (L / 2) * Math.sin(a) + bend * Math.cos(a) * 0.5;
+      const area = AREAS.includes(p.topics[0]) ? p.topics[0] : "other";
+      paths += `<path class="trk${fy ? " fy" : ""}" d="M${C} ${C}Q${mx.toFixed(1)} ${my.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" stroke="${ac(area)}" style="--len:${Math.ceil(L * 1.15)};--i:${i++}" data-jump="${esc(p.key || p.id)}" tabindex="0"><title>${esc(AREA_NAME[area] || "Other")}: ${esc(p.title)}</title></path>`;
+    });
+    ang += span + gap;
+  }
+  return `<div class="evd-wrap"><svg class="evd" viewBox="0 0 188 188" role="img" aria-label="Today's papers drawn as tracks from a collision vertex, coloured by research area">
+      <circle class="ring" cx="${C}" cy="${C}" r="${R3}"/><circle class="ring" cx="${C}" cy="${C}" r="${R2}"/><circle class="ring inner" cx="${C}" cy="${C}" r="${R1}"/>${paths}<circle class="vtx" cx="${C}" cy="${C}" r="3.2"/></svg>
+    <div class="evd-cap">${ps.length} papers as tracks, coloured by area${ADMIN ? "; long ones are for you" : ""}. Tap one to jump to it.</div></div>`;
+}
 async function renderToday(q, el) {
   const LD = S.listDays;
   const day = LD.includes(q.d) ? q.d : LD.at(-1);
@@ -704,8 +727,8 @@ async function renderToday(q, el) {
   const tabBtn = (k, label, n, dot) => `<button data-a="${k}" class="${tab === k ? "on" : ""}">${dot ? `<span class="dot" style="--c:${ac(k)}"></span>` : ""}${label}<span class="c">${n}</span></button>`;
 
   el.innerHTML = `
-    <header class="head"><div class="head-row">
-      <div><div class="kicker">Daily feed · hep-ph · hep-ex · hep-lat</div>
+    <header class="head"><div class="today-hero"><div><div class="head-row">
+      <div><div class="kicker">Today on arXiv: hep-ph, hep-ex and hep-lat</div>
         <h1 class="h-date">${fmtDay(day)} ${day.slice(0, 4)}</h1>
         <p class="feedhead" style="margin:-.3rem 0 .5rem">arXiv listing of this day, as on arxiv.org/list/…/new${subDays.length ? ` · submitted ${subDays.map((d) => new Date(d + "T12:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })).join(", ")} (deadline 14:00 ET)` : ""} · data updated ${esc(ago(S.index.updated))}</p>
         <div class="stats"><span><b>${dayK.preprint}</b> preprints</span><span><b>${dayK.cross}</b> cross-lists</span><span><b>${dayK.published}</b> published</span>${ADMIN ? `<span><b>${fy.length}</b> for you</span>` : ""}${citing.length ? `<span><b>${citing.length}</b> citing you</span>` : ""}</div></div>
@@ -715,7 +738,7 @@ async function renderToday(q, el) {
         <button class="icon-btn" data-day="${LD[i + 1] || ""}" ${i < LD.length - 1 ? "" : "disabled"} aria-label="Next listing">${ICON.right}</button>
         <button class="btn" id="syncBtn" title="Get the newest data">↻ Sync</button>
         <button class="btn accent" id="briefBtn">${ICON.ai}Brief me</button>
-      </div></div></header>
+      </div></div></div>${eventDisplay(arx)}</div></header>
     <div class="layout">
       <div>
         <div class="tabs-area" id="areaTabs">${ADMIN ? tabBtn("foryou", "For you", fy.length) : ""}${tabBtn("all", "All", papers.length)}${AREAS.map((k) => tabBtn(k, AREA_NAME[k], counts[k] || 0, true)).join("")}${tabBtn("full", "Full arXiv", papers.length + otherN)}</div>

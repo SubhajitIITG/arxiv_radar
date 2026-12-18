@@ -308,3 +308,151 @@ document.addEventListener("paste", (e) => {
   e.preventDefault(); nbAddImage(NBV.page, f);
 });
 window.addEventListener("hashchange", () => { if (parseHash().tab !== "notebook" || !parseHash().q.p) NBV.page = null; });
+
+/* ================================================================ slide decks */
+NBS.metas = {}; NBS.pollMs = 10000; NBS.polls = {};
+const NB_MAX_SOURCE = 25 * 1024 * 1024;
+const nbPageFile = (k) => `p${String(k).padStart(3, "0")}.webp`;
+const nbDeckPath = (deck, f) => NB_DIR + `decks/${deck}/${f}`;
+const NB_PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+let nbPdfjs = null;
+function nbLoadPdfjs() {
+  if (!nbPdfjs) nbPdfjs = new Promise((res, rej) => {
+    const s = document.createElement("script"); s.src = NB_PDFJS + "pdf.min.js";
+    s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = NB_PDFJS + "pdf.worker.min.js"; res(window.pdfjsLib); };
+    s.onerror = () => { nbPdfjs = null; rej(new Error("Could not load the PDF reader")); };
+    document.head.appendChild(s);
+  });
+  return nbPdfjs;
+}
+
+function nbStartDeck(page) { nbAddBlock(page, { type: "deck", deck: NB.newId("dk"), note: "", notes: {}, hide: false }); }
+
+async function nbDeckMeta(deck, fresh) {
+  if (!fresh && NBS.metas[deck]) return NBS.metas[deck];
+  const { data } = await privRead(nbDeckPath(deck, "meta.json"));
+  NBS.metas[deck] = data || null; return NBS.metas[deck];
+}
+async function nbWriteMeta(deck, meta) {
+  let sha = null; try { sha = (await privRead(nbDeckPath(deck, "meta.json"))).sha; } catch {}
+  await privWrite(nbDeckPath(deck, "meta.json"), meta, sha, "notebook: deck " + deck);
+  NBS.metas[deck] = meta;
+}
+
+function nbChooserHTML(failed) {
+  return `<div class="nb-deck-choose">
+    ${failed ? "" : '<input class="input nb-deck-link" placeholder="Paste an Indico, Drive or PDF link and press Enter">'}
+    <label class="btn ${failed ? "accent" : ""}">${failed ? "Upload the PDF instead" : "Upload a PDF or PowerPoint"}<input class="nb-deck-file" type="file" accept=".pdf,.ppt,.pptx,.key,application/pdf" hidden></label></div>`;
+}
+function nbDeckHTML(b, i, n) {
+  return `<div class="nb-block nb-deck" data-bid="${b.id}" data-deck="${nbE(b.deck)}">${nbBlockCtl(i, n)}<div class="nb-deck-body"><p class="muted">Loading slides…</p></div></div>`;
+}
+
+async function nbWireDeck(page, b, el) {
+  const body = el.querySelector(".nb-deck-body");
+  let meta = null;
+  try { meta = await nbDeckMeta(b.deck); } catch {}
+  nbDrawDeck(page, b, el, body, meta);
+}
+
+function nbDrawDeck(page, b, el, body, meta) {
+  clearTimeout(NBS.polls[b.deck]);
+  if (!meta) { body.innerHTML = `<p class="nb-deck-hint">Add the talk's slides. Each slide gets its own note beside it.</p>${nbChooserHTML(false)}`; }
+  else if (meta.status === "queued" || meta.status === "uploading") {
+    body.innerHTML = `<p class="nb-deck-wait">${meta.status === "uploading" ? "Uploading slides…" : "Fetching the slides. This takes about a minute; you can keep writing."}</p><p class="nb-progress"></p>`;
+    if (meta.status === "queued") {
+      const t0 = meta.queued || Date.now();
+      const poll = async () => {
+        if (!document.body.contains(el)) return;
+        if (Date.now() - t0 > 10 * 60 * 1000) { body.querySelector(".nb-deck-wait").textContent = "Still fetching. Check back later."; return; }
+        let m = null; try { m = await nbDeckMeta(b.deck, true); } catch {}
+        if (m && m.status !== "queued") nbDrawDeck(page, b, el, body, m); else NBS.polls[b.deck] = setTimeout(poll, NBS.pollMs);
+      };
+      NBS.polls[b.deck] = setTimeout(poll, NBS.pollMs);
+    }
+  } else if (meta.status === "failed") {
+    body.innerHTML = `<p class="nb-deck-fail">${nbE(meta.reason || "The slides could not be fetched.")}</p>${nbChooserHTML(true)}`;
+  } else {
+    const rows = Array.from({ length: meta.pages || 0 }, (_, k) => k + 1).map((k) => {
+      const has = !!(b.notes[k] && b.notes[k].md && b.notes[k].md.trim());
+      return `<div class="slide-row" data-k="${k}" ${b.hide && !has ? "hidden" : ""}><div class="nb-left"><img alt="Slide ${k}" data-src="${nbDeckPath(b.deck, nbPageFile(k))}" loading="lazy"><span class="nb-num">${k}</span></div>${nbNoteHTML(b.notes[k]?.md || "", "n" + k)}</div>`;
+    }).join("");
+    body.innerHTML = `<div class="nb-deck-head"><b>${nbE(meta.title || "Slides")}</b><span class="nb-meta">${meta.pages} slides${/^https?:/.test(meta.source || "") ? ` · <a href="${nbE(meta.source)}" target="_blank" rel="noopener">source</a>` : ""}</span>
+      <label class="nb-hide-l"><input type="checkbox" class="nb-hide" ${b.hide ? "checked" : ""}> Hide slides without notes</label></div>
+      ${nbNoteHTML(b.note, "note")}<div class="slide-rows">${rows}</div>`;
+    body.querySelector(".nb-hide").onchange = (e) => { b.hide = e.target.checked; b.t = Date.now(); nbScheduleSave(page); nbDrawDeck(page, b, el, body, meta); };
+    body.querySelectorAll(".slide-rows > .slide-row").forEach((row) => {
+      const k = row.dataset.k, img = row.querySelector("img");
+      const io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) { io.disconnect(); privBlobUrl(img.dataset.src).then((u) => (img.src = u)).catch(() => (img.alt = "Slide not available")); } }, { rootMargin: "600px" });
+      io.observe(row);
+      img.onclick = () => nbViewer(b, meta, +k);
+      nbWireNote(page, b, row.querySelector(".nb-note"), () => b.notes[k]?.md || "", (v) => { b.notes[k] = { md: v, t: Date.now() }; });
+    });
+    nbWireNote(page, b, body.querySelector(":scope > .nb-note"));
+    typeset(body);
+  }
+  const li = body.querySelector(".nb-deck-link");
+  if (li) li.onkeydown = (e) => { if (e.key === "Enter") { const u = li.value.trim(); if (!/^https?:\/\//.test(u)) return toast("Paste a full link starting with https://"); nbDeckFromLink(page, b, el, body, u); } };
+  const fi = body.querySelector(".nb-deck-file");
+  if (fi) fi.onchange = () => { const f = fi.files[0]; fi.value = ""; if (f) nbDeckFromFile(page, b, el, body, f); };
+}
+
+async function nbDeckFromLink(page, b, el, body, url) {
+  try {
+    const meta = { source: url, title: decodeURIComponent(url.split("?")[0].split("/").filter(Boolean).pop() || "Slides"), status: "queued", queued: Date.now() };
+    await nbWriteMeta(b.deck, meta);
+    await privWrite(NB_DIR + `queue/${b.deck}.json`, { deck: b.deck, url }, null, "notebook: fetch slides");
+    b.t = Date.now(); nbScheduleSave(page);
+    nbDrawDeck(page, b, el, body, meta);
+  } catch (e) { toast("Could not queue the slides: " + e.message); }
+}
+
+async function nbDeckFromFile(page, b, el, body, file) {
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  const title = file.name.replace(/\.[^.]+$/, "");
+  try {
+    if (ext !== "pdf" && file.type !== "application/pdf") { // PowerPoint & co: converted by the workflow
+      await privPutFile(NB_DIR + `queue/${b.deck}.${ext}`, file, "notebook: slides file");
+      const meta = { source: "upload", title, status: "queued", queued: Date.now() };
+      await nbWriteMeta(b.deck, meta);
+      await privWrite(NB_DIR + `queue/${b.deck}.json`, { deck: b.deck, file: NB_DIR + `queue/${b.deck}.${ext}` }, null, "notebook: convert slides");
+      b.t = Date.now(); nbScheduleSave(page); return nbDrawDeck(page, b, el, body, meta);
+    }
+    nbDrawDeck(page, b, el, body, { status: "uploading" });
+    const prog = () => body.querySelector(".nb-progress") || { set textContent(v) {} };
+    const lib = await nbLoadPdfjs();
+    const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    const n = pdf.numPages, canvas = document.createElement("canvas"), ctx = canvas.getContext("2d");
+    for (let k = 1; k <= n; k++) {
+      prog().textContent = `Preparing slide ${k} of ${n}`;
+      const pg = await pdf.getPage(k), v0 = pg.getViewport({ scale: 1 });
+      const vp = pg.getViewport({ scale: Math.min(4, 1600 / Math.max(v0.width, v0.height)) });
+      canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+      const blob = await new Promise((r) => canvas.toBlob(r, "image/webp", 0.82));
+      const path = nbDeckPath(b.deck, nbPageFile(k));
+      NBS.blobs.set(path, Promise.resolve(URL.createObjectURL(blob)));
+      await privPutFile(path, blob, "notebook: slide " + k);
+      prog().textContent = `Uploaded ${k} of ${n}`;
+    }
+    if (file.size < NB_MAX_SOURCE) await privPutFile(nbDeckPath(b.deck, "source.pdf"), file, "notebook: slides pdf");
+    const meta = { source: "upload", title, pages: n, status: "ready" };
+    await nbWriteMeta(b.deck, meta);
+    b.t = Date.now(); nbScheduleSave(page);
+    nbDrawDeck(page, b, el, body, meta);
+  } catch (e) {
+    toast("Could not add the slides: " + e.message);
+    nbDrawDeck(page, b, el, body, NBS.metas[b.deck] || null);
+  }
+}
+
+function nbViewer(b, meta, k) {
+  const ov = document.createElement("div"); ov.className = "nb-viewer"; ov.tabIndex = -1;
+  const show = async () => { ov.innerHTML = `<img alt="Slide ${k}"><div class="nb-viewer-bar"><button data-v="-1" aria-label="Previous">‹</button><span>${k} / ${meta.pages}</span><button data-v="1" aria-label="Next">›</button><button data-v="x" aria-label="Close">✕</button></div>`;
+    ov.querySelector("img").src = await privBlobUrl(nbDeckPath(b.deck, nbPageFile(k))).catch(() => ""); };
+  const step = (d) => { k = Math.min(meta.pages, Math.max(1, k + d)); show(); };
+  ov.onclick = (e) => { const v = e.target.dataset.v; if (v === "x" || e.target === ov) ov.remove(); else if (v) step(+v); };
+  ov.onkeydown = (e) => { if (e.key === "Escape") ov.remove(); if (e.key === "ArrowRight") step(1); if (e.key === "ArrowLeft") step(-1); };
+  document.body.appendChild(ov); show(); ov.focus();
+}

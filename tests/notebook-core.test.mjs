@@ -72,3 +72,12 @@ test("searchIndex: all words must match across title, labels, snippet", () => {
 test("newId: prefix, date and suffix", () => {
   assert.match(NB.newId("pg"), /^pg-\d{8}-[0-9a-z]{6}$/);
 });
+
+test("renderMd: bold and italic may wrap an equation", () => {
+  assert.match(NB.renderMd("**$B\\to K$ bounds**"), /<b>\$B\\to K\$ bounds<\/b>/);
+  assert.match(NB.renderMd("*see $x$*"), /<i>see \$x\$<\/i>/);
+});
+
+test("renderMd: stars inside an equation are left alone", () => {
+  assert.match(NB.renderMd("$a*b*c$"), /\$a\*b\*c\$/);
+});

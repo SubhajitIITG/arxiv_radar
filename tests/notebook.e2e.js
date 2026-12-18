@@ -203,6 +203,92 @@ test("phone width: no sideways scrolling", async (b, base) => {
   await ctx.close();
 });
 
+/* ================= Task 4: slide decks ================= */
+const PDF3 = path.join(__dirname, "fixtures", "three-pages.pdf");
+const D = (deck, f) => `private/notebook/decks/${deck}/${f}`;
+async function deckPage(b, base, opts = {}) {
+  const o = await open(b, base, { hash: "#notebook", ...opts });
+  await o.page.waitForSelector("[data-nb=new]"); await newPage(o.page, "Talk");
+  await o.page.evaluate(() => { NBS.pollMs = 400; });
+  await o.page.click("[data-nb=add-deck]");
+  await o.page.waitForSelector(".nb-deck-file", { state: "attached" });
+  return o;
+}
+const deckId = (page) => page.$eval(".nb-deck", (e) => e.dataset.deck);
+
+test("uploaded PDF becomes slides with notes beside them", async (b, base) => {
+  const { ctx, page, repo } = await deckPage(b, base);
+  await page.setInputFiles(".nb-deck-file", PDF3);
+  await page.waitForFunction(() => /3 of 3/.test(document.querySelector(".nb-progress")?.textContent || "") || document.querySelectorAll(".slide-row").length === 3, null, { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelectorAll(".slide-row").length === 3, null, { timeout: 30000 });
+  const dk = await deckId(page);
+  for (const f of ["p001.webp", "p002.webp", "p003.webp", "source.pdf"]) assert(repo.has(D(dk, f)), "missing " + f);
+  assert(repo.json(D(dk, "meta.json")).status === "ready" && repo.json(D(dk, "meta.json")).pages === 3, "meta ready");
+  await ctx.close();
+});
+
+test("PDF over 25 MB: slides kept, original not stored", async (b, base) => {
+  const big = path.join(require("os").tmpdir(), "nb-big.pdf");
+  fs.writeFileSync(big, Buffer.concat([fs.readFileSync(PDF3), Buffer.from("\n%"), Buffer.alloc(26 * 1024 * 1024, 32)]));
+  const { ctx, page, repo } = await deckPage(b, base);
+  await page.setInputFiles(".nb-deck-file", big);
+  await page.waitForFunction(() => document.querySelectorAll(".slide-row").length === 3, null, { timeout: 60000 });
+  const dk = await deckId(page);
+  assert(repo.has(D(dk, "p003.webp")) && !repo.has(D(dk, "source.pdf")), "pages yes, source no");
+  await ctx.close();
+});
+
+test("hide slides without notes", async (b, base) => {
+  const { ctx, page } = await deckPage(b, base);
+  await page.setInputFiles(".nb-deck-file", PDF3);
+  await page.waitForFunction(() => document.querySelectorAll(".slide-row").length === 3, null, { timeout: 30000 });
+  await page.click(".slide-row:nth-child(2) .nb-md");
+  await page.fill(".slide-row:nth-child(2) textarea", "Important plot");
+  await page.dispatchEvent(".slide-row:nth-child(2) textarea", "input");
+  await page.click("#nbTitle");
+  await page.check(".nb-hide");
+  assert((await page.$$eval(".slide-row", (rs) => rs.filter((r) => !r.hidden && r.offsetParent).length)) === 1, "one row visible");
+  await ctx.close();
+});
+
+test("link deck: queued, then slides appear without reload", async (b, base) => {
+  const { ctx, page, repo } = await deckPage(b, base);
+  await page.fill(".nb-deck-link", "https://indico.cern.ch/event/1/contributions/2/attachments/3/4/slides.pdf");
+  await page.press(".nb-deck-link", "Enter");
+  const dk = await deckId(page);
+  assert(await until(() => repo.has(`private/notebook/queue/${dk}.json`)), "queue file written");
+  assert(repo.json(`private/notebook/queue/${dk}.json`).url.includes("indico"), "queue has url");
+  await page.waitForSelector(".nb-deck-wait");
+  const png = fs.readFileSync(PDF3); // any bytes work as an image stand-in for the row count
+  repo.put(D(dk, "p001.webp"), png); repo.put(D(dk, "p002.webp"), png);
+  repo.setJson(D(dk, "meta.json"), { source: "x", title: "slides.pdf", pages: 2, status: "ready" });
+  await page.waitForFunction(() => document.querySelectorAll(".slide-row").length === 2, null, { timeout: 10000 });
+  await ctx.close();
+});
+
+test("failed link deck explains why and offers upload", async (b, base) => {
+  const { ctx, page, repo } = await deckPage(b, base);
+  await page.fill(".nb-deck-link", "https://indico.cern.ch/event/9/"); await page.press(".nb-deck-link", "Enter");
+  const dk = await deckId(page);
+  await until(() => repo.has(D(dk, "meta.json")));
+  repo.setJson(D(dk, "meta.json"), { source: "x", status: "failed", reason: "This talk needs an Indico login" });
+  await page.waitForFunction(() => document.querySelector(".nb-deck")?.textContent.includes("This talk needs an Indico login"), null, { timeout: 10000 });
+  assert(await page.$(".nb-deck .nb-deck-file"), "upload offered");
+  assert((await page.textContent(".nb-deck")).includes("Upload the PDF instead"), "button text");
+  await ctx.close();
+});
+
+test("slide and note side by side on a laptop, stacked on a phone", async (b, base) => {
+  for (const [w, cols] of [[1280, 2], [390, 1]]) {
+    const { ctx, page } = await deckPage(b, base, { width: w });
+    await page.setInputFiles(".nb-deck-file", PDF3);
+    await page.waitForFunction(() => document.querySelectorAll(".slide-row").length === 3, null, { timeout: 30000 });
+    const n = await page.$eval(".slide-row", (r) => getComputedStyle(r).gridTemplateColumns.split(" ").length);
+    assert(n === cols, `width ${w}: ${n} columns`);
+    await ctx.close();
+  }
+});
+
 /* ================= runner ================= */
 (async () => {
   const filter = process.argv[2] || "";

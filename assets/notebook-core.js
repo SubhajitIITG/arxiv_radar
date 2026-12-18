@@ -11,12 +11,15 @@
     return `${prefix}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${r.slice(0, 6)}`;
   }
 
-  // inline formatting outside math: math spans are passed through (already escaped)
+  // inline formatting; equations are set aside first so * inside them is never formatting,
+  // while bold or italic may still wrap a whole equation
   function inline(s) {
-    return s.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/).map((part, i) => i % 2 ? part : part
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    const math = [];
+    let t = s.replace(/\$\$[\s\S]+?\$\$|\$[^$\n]+?\$/g, (m) => "\u0000" + (math.push(m) - 1) + "\u0000");
+    t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
       .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
-      .replace(/(^|[^*])\*([^*\s][^*]*?)\*/g, "$1<i>$2</i>")).join("");
+      .replace(/(^|[^*])\*([^*\s][^*]*?)\*/g, "$1<i>$2</i>");
+    return t.replace(/\u0000(\d+)\u0000/g, (_, i) => math[+i]);
   }
 
   function renderMd(md) {

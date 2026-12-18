@@ -796,3 +796,24 @@ html.app-mode main { padding-bottom: 2rem; }
   html.is-admin .rail::-webkit-scrollbar { display: none; }
   html.is-admin .rail a[data-tab] { flex: 0 0 auto; min-width: 4.2rem; }
 }
+.nb-deck-choose { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.nb-deck-choose .input { flex: 1 1 18rem; min-width: 0; border-radius: 99px; }
+.nb-deck-choose label { cursor: pointer; }
+.nb-deck-hint, .nb-deck-wait { color: var(--ink-2); margin: 0 0 .6rem; padding-right: 5rem; }
+.nb-deck-fail { background: var(--warn-bg); color: var(--warn-ink); border-radius: 12px; padding: .7rem .9rem; margin: 0 0 .7rem; }
+.nb-progress { font-size: .85rem; color: var(--ink-3); margin: 0; }
+.nb-deck-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1rem; padding-right: 5rem; margin-bottom: .6rem; }
+.nb-hide-l { margin-left: auto; font-size: .85rem; color: var(--ink-2); display: inline-flex; gap: .35rem; align-items: center; cursor: pointer; }
+.nb-deck > .nb-deck-body > .nb-note { margin-bottom: 1rem; }
+.slide-rows { display: grid; gap: 1rem; }
+.slide-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.2rem; align-items: start; padding-top: 1rem; border-top: 1px solid var(--rule); }
+.slide-row[hidden] { display: none; }
+.slide-row .nb-left { position: relative; }
+.slide-row img { min-height: 4rem; }
+.nb-num { position: absolute; right: .5rem; bottom: .5rem; background: color-mix(in srgb, var(--ink) 70%, transparent); color: var(--surface); font-size: .72rem; font-weight: 600; border-radius: 99px; padding: .1rem .5rem; }
+.slide-row .nb-md { padding-right: 0; }
+@media (max-width: 899px) { .slide-row { grid-template-columns: minmax(0, 1fr); gap: .6rem; } }
+.nb-viewer { position: fixed; inset: 0; z-index: 80; background: rgba(10, 10, 10, .92); display: grid; place-items: center; touch-action: pinch-zoom; outline: none; }
+.nb-viewer img { max-width: 96vw; max-height: 86vh; border-radius: 8px; }
+.nb-viewer-bar { position: fixed; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); display: flex; gap: .4rem; align-items: center; background: #fff; color: #121212; border-radius: 99px; padding: .3rem .5rem; }
+.nb-viewer-bar button { border: 0; background: none; font-size: 1.2rem; width: 2.2rem; height: 2.2rem; border-radius: 99px; cursor: pointer; color: inherit; }

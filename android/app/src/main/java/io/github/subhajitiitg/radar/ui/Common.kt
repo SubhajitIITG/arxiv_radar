@@ -158,7 +158,8 @@ fun TagRow(p: Paper, threshold: Double, onTag: (String) -> Unit) {
         KindPill(p)
         val c = areaColor(p.area)
         Pill(AREA_NAME[p.area] ?: p.area, c, c.copy(alpha = 0.12f), bold = true)
-        p.tags.take(5).forEach { t -> Pill(t, Muted, Color.Transparent, border = MaterialTheme.colorScheme.outline, onClick = { onTag(t) }) }
+        // at most 3 tags, as quiet text (same as the website)
+        p.tags.take(3).forEach { t -> Text("#$t", Modifier.clickable { onTag(t) }.padding(horizontal = 2.dp, vertical = 2.dp), color = Muted, fontSize = 11.5.sp) }
         if (p.isMatch(threshold)) Pill("for you ${"%.1f".format(p.match)}", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer, bold = true)
     }
 }

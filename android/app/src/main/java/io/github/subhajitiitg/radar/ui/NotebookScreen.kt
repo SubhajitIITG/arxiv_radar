@@ -3,8 +3,10 @@ package io.github.subhajitiitg.radar.ui
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.content.MutableContextWrapper
 import android.net.Uri
 import android.provider.MediaStore
+import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -28,10 +30,18 @@ import java.io.File
 
 private const val SITE = "https://subhajitiitg.github.io/arxiv_radar/"
 
+/** One notebook WebView for the whole app run: switching tabs keeps the open page, its unsaved typing
+ *  and its save timer instead of reloading the notebook from the list each time. */
+private object NotebookWeb {
+    var view: WebView? = null
+    var started = false   // the owner key was handed over and the notebook itself has loaded
+}
+
 /**
  * The notebook is the website's own Notebook page, shown inside the app so it is the same everywhere.
  * The owner key is handed to the page through localStorage on a blank same-origin page first,
- * so the owner does not log in twice. Photos come from the camera or files through the page's file inputs.
+ * so the owner does not log in twice. Photos come from the camera or files through the page's file inputs
+ * (one chooser offering both, since the page no longer asks for camera only).
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -58,13 +68,20 @@ fun NotebookScreen(app: AppState) {
     AndroidView(
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
         factory = { ctx ->
-            WebView(ctx).apply {
+            val kept = NotebookWeb.view
+            (kept?.context as? MutableContextWrapper)?.baseContext = ctx // dialogs (confirm) need the current activity
+            (kept?.parent as? ViewGroup)?.removeView(kept)
+            (kept ?: WebView(MutableContextWrapper(ctx))).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.databaseEnabled = true
                 settings.allowFileAccess = false
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String) {
+                        if (url.startsWith(SITE + "index.html") && !NotebookWeb.started) {
+                            NotebookWeb.started = true
+                            view.clearHistory() // so Back never returns to the key hand-over page
+                        }
                         canBack = view.canGoBack()
                         if (url.startsWith(SITE + "blank.html")) {
                             val admin = JSONObject().put("token", app.repo.owner.token).put("login", app.repo.owner.login.ifEmpty { "SubhajitIITG" })
@@ -73,11 +90,11 @@ fun NotebookScreen(app: AppState) {
                             }
                         }
                     }
-                    override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) { canBack = view.canGoBack() && !url.contains("blank.html") }
+                    override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) { canBack = NotebookWeb.started && view.canGoBack() && !url.contains("blank.html") }
                     override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                         val u = req.url.toString()
                         if (u.startsWith(SITE)) return false
-                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, req.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        runCatching { view.context.startActivity(Intent(Intent.ACTION_VIEW, req.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         return true
                     }
                 }
@@ -87,8 +104,8 @@ fun NotebookScreen(app: AppState) {
                         val wantsImage = params.acceptTypes.any { it.startsWith("image") }
                         photoUri = null
                         val camera = if (wantsImage) runCatching {
-                            val f = File(ctx.cacheDir, "notebook").apply { mkdirs() }.let { File(it, "photo-${System.currentTimeMillis()}.jpg") }
-                            val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+                            val f = File(context.cacheDir, "notebook").apply { mkdirs() }.let { File(it, "photo-${System.currentTimeMillis()}.jpg") }
+                            val uri = FileProvider.getUriForFile(context, context.packageName + ".files", f)
                             photoUri = uri
                             Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri)
                                 .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -99,7 +116,9 @@ fun NotebookScreen(app: AppState) {
                         return runCatching { chooser.launch(intent); true }.getOrElse { pending = null; false }
                     }
                 }
-                loadUrl(SITE + "blank.html")
+                if (kept == null) { NotebookWeb.started = false; loadUrl(SITE + "blank.html") }
+                canBack = NotebookWeb.started && canGoBack()
+                NotebookWeb.view = this
                 web = this
             }
         },

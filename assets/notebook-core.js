@@ -66,13 +66,13 @@
     const text = (page.blocks || []).map(blockText).join("\n");
     const plain = text.replace(/[#*_`>\[\]()]/g, " ").replace(/\s+/g, " ").trim();
     return { id: page.id, title: page.title || "", date: page.date || "", labels: page.labels || [], updated: page.updated || 0,
-      papers: arxivIds(text), snippet: plain.slice(0, 140) };
+      papers: arxivIds(text), snippet: plain.slice(0, 140), text: plain.slice(0, 6000) };
   }
 
   function searchIndex(entries, query) {
     const words = String(query || "").toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return entries.slice();
-    return entries.filter((e) => { const hay = [e.title, ...(e.labels || []), e.snippet].join(" ").toLowerCase(); return words.every((w) => hay.includes(w)); });
+    return entries.filter((e) => { const hay = [e.title, ...(e.labels || []), e.text || e.snippet].join(" ").toLowerCase(); return words.every((w) => hay.includes(w)); });
   }
 
   function mergeNotes(a = {}, b = {}) {
@@ -80,24 +80,37 @@
     for (const k of Object.keys(a)) if (!out[k] || (a[k].t || 0) > (out[k].t || 0)) out[k] = a[k];
     return out;
   }
+  // merge two copies of a page: per block the newer edit wins (deck notes per slide), deletions are kept
+  // (page.removed = {blockId: time}), and the block order comes from the copy edited last
   function mergePage(local, remote) {
     if (!remote) return local;
-    const L = new Map((local.blocks || []).map((b) => [b.id, b]));
-    const blocks = (remote.blocks || []).map((r) => {
-      const l = L.get(r.id); if (!l) return r;
-      L.delete(r.id);
+    const removed = { ...(remote.removed || {}) };
+    for (const [k, t] of Object.entries(local.removed || {})) removed[k] = Math.max(removed[k] || 0, t);
+    const localNewer = (local.updated || 0) >= (remote.updated || 0);
+    const [base, other] = localNewer ? [local, remote] : [remote, local];
+    const O = new Map((other.blocks || []).map((b) => [b.id, b]));
+    const pick = (b) => {
+      const o = O.get(b.id); if (!o) return b;
+      const [l, r] = localNewer ? [b, o] : [o, b];
       const win = (l.t || 0) >= (r.t || 0) ? l : r;
       return win.type === "deck" ? { ...win, notes: mergeNotes(l.notes, r.notes) } : win;
+    };
+    const blocks = (base.blocks || []).map(pick);
+    const ids = new Set(blocks.map((b) => b.id));
+    (other.blocks || []).forEach((b, i) => {
+      if (ids.has(b.id)) return;
+      const prev = i > 0 ? blocks.findIndex((x) => x.id === other.blocks[i - 1].id) : -1;
+      blocks.splice(prev + 1 || (i === 0 ? 0 : blocks.length), 0, b); ids.add(b.id);
     });
-    for (const b of L.values()) blocks.push(b);
-    const newer = (local.updated || 0) >= (remote.updated || 0) ? local : remote;
-    return { ...newer, blocks, updated: Math.max(local.updated || 0, remote.updated || 0) };
+    const kept = blocks.filter((b) => !(removed[b.id] >= (b.t || 0)));
+    return { ...(localNewer ? local : remote), blocks: kept, removed, updated: Math.max(local.updated || 0, remote.updated || 0) };
   }
 
+  // a draft kept on this device and the server copy: merge them so neither side's notes are lost
   function pickDraft(serverPage, draft) {
     if (!draft) return serverPage;
     if (!serverPage) return draft;
-    return (draft.updated || 0) > (serverPage.updated || 0) ? draft : serverPage;
+    return mergePage(draft, serverPage);
   }
 
   return { esc, newId, renderMd, arxivIds, linkArxiv, pageEntry, searchIndex, mergePage, pickDraft };

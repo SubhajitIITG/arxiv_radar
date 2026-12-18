@@ -18,20 +18,23 @@ function serve() {
 
 /* ---- fake private repo ---- */
 class FakeRepo {
-  constructor() { this.files = new Map(); this.fail = new Map(); this.requests = []; }
+  constructor() { this.files = new Map(); this.fail = new Map(); this.requests = []; this.statuses = []; this.delay = 0; }
   put(p, buf) { const sha = crypto.createHash("sha1").update(buf).update(String(Math.random())).digest("hex"); this.files.set(p, { buf, sha }); return sha; }
   json(p) { const f = this.files.get(p); return f ? JSON.parse(f.buf.toString()) : null; }
   setJson(p, o) { return this.put(p, Buffer.from(JSON.stringify(o))); }
   has(p) { return this.files.has(p); }
   list(prefix) { return [...this.files.keys()].filter((k) => k.startsWith(prefix)); }
-  async handle(route) {
+  async handle(real) {
+    if (this.delay) await new Promise((r) => setTimeout(r, this.delay));
+    if (this.offline) { this.statuses.push("offline"); return real.abort("internetdisconnected"); } // a mocked route ignores setOffline
+    const route = { request: () => real.request(), fulfill: (o) => { this.statuses.push(real.request().method() + " " + (o.status || 200)); return real.fulfill(o); } };
     const req = route.request(), url = new URL(req.url()), m = url.pathname.match(/^\/repos\/[^/]+\/[^/]+\/contents\/(.+)$/);
     this.requests.push(req.method() + " " + url.pathname);
     if (url.pathname === "/user") return route.fulfill({ json: { login: "SubhajitIITG" } });
     if (!m) return route.fulfill({ status: 404, json: { message: "Not Found" } });
     const p = decodeURIComponent(m[1]);
     const f = this.fail.get(p);
-    if (f && f.n > 0 && (!f.method || f.method === req.method())) { f.n--; return route.fulfill({ status: f.status, json: { message: "fail" } }); }
+    if (f && f.n > 0 && (!f.method || f.method === req.method())) { f.n--; return route.fulfill({ status: f.status, headers: f.headers || {}, json: { message: "fail" } }); }
     if (req.method() === "GET") {
       const file = this.files.get(p);
       if (!file) return route.fulfill({ status: 404, json: { message: "Not Found" } });
@@ -57,6 +60,7 @@ async function open(browser, base, { admin = true, hash = "#today", width = 1280
   page.on("pageerror", (e) => errors.push(e.message)); LAST.errors = errors;
   await page.goto(base + "/index.html" + hash);
   await page.waitForFunction(() => typeof window.nbSavePage === "function", null, { timeout: 15000 });
+  await page.evaluate(() => { NBS.minGap = 0; }); // the spacing test turns it back on
   return { ctx, page, repo, errors };
 }
 const until = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 150)); } return false; };
@@ -71,12 +75,12 @@ test("save survives offline", async (b, base) => {
   const { ctx, page, repo } = await open(b, base);
   repo.setJson(P("pg-1"), { id: "pg-1", title: "T", updated: 1, blocks: [{ id: "b1", type: "text", md: "one", t: 1 }] });
   await page.evaluate(async () => { window._pg = await nbLoadPage("pg-1"); });
-  await ctx.setOffline(true);
+  await ctx.setOffline(true); repo.offline = true;
   await page.evaluate(() => { _pg.blocks[0].md = "typed offline"; _pg.blocks[0].t = Date.now(); nbScheduleSave(_pg); });
   await page.waitForTimeout(2200);
   assert((await page.evaluate(() => NBS.status)) === "Offline — will save", "status should be offline, got " + (await page.evaluate(() => NBS.status)));
   assert(await page.evaluate(() => !!localStorage.getItem("ar-nb-draft-pg-1")), "draft kept");
-  await ctx.setOffline(false);
+  await ctx.setOffline(false); repo.offline = false;
   assert(await until(async () => (await page.evaluate(() => NBS.status)) === "Saved"), "saved after reconnect");
   assert(repo.json(P("pg-1")).blocks[0].md === "typed offline", "text in repo");
   assert(await page.evaluate(() => !localStorage.getItem("ar-nb-draft-pg-1")), "draft removed");
@@ -165,11 +169,11 @@ test("pasted screenshot becomes a slide stored as WebP", async (b, base) => {
   await ctx.close();
 });
 
-test("photo input opens the camera on phones", async (b, base) => {
+test("photo input offers camera and saved screenshots on phones", async (b, base) => {
   const { ctx, page } = await open(b, base, { hash: "#notebook" });
   await page.waitForSelector("[data-nb=new]"); await newPage(page, "Cam");
   const a = await page.$eval("#nbPhoto", (i) => [i.accept, i.getAttribute("capture")]);
-  assert(a[0] === "image/*" && a[1] === "environment", "attrs " + a);
+  assert(a[0] === "image/*" && a[1] === null, "camera or gallery, not camera only: " + a);
   await ctx.close();
 });
 
@@ -307,6 +311,137 @@ test("logged out: no badge and no notebook request", async (b, base) => {
   await page.waitForSelector(".p[data-id]", { timeout: 30000 }); await page.waitForTimeout(1500);
   assert(!(await page.$("a.nb-badge")), "no badge");
   assert(!repo.requests.some((r) => r.includes("notebook")), "no notebook requests");
+  await ctx.close();
+});
+
+/* ================= final review fixes ================= */
+async function deckReadyPage(b, base, repo) {
+  repo.setJson(D("dk-r", "meta.json"), { title: "Talk", pages: 2, status: "ready", source: "upload" });
+  repo.put(D("dk-r", "p001.webp"), PNG); repo.put(D("dk-r", "p002.webp"), PNG);
+  repo.setJson(P("pg-r"), { id: "pg-r", title: "R", updated: 1, blocks: [{ id: "bt", type: "text", md: "x", t: 1 }, { id: "bd", type: "deck", deck: "dk-r", note: "", notes: {}, hide: false, t: 1 }] });
+  const o = await open(b, base, { hash: "#notebook?p=pg-r", repo });
+  await o.page.waitForSelector(".slide-row");
+  return o;
+}
+const typeNote = async (page, sel, text) => { await page.click(sel + " .nb-md").catch(() => {}); await page.fill(sel + " textarea", text); await page.dispatchEvent(sel + " textarea", "input"); };
+const saved = (page) => until(async () => (await page.evaluate(() => NBS.status)) === "Saved" && (await page.evaluate(() => NBS.dirty.size)) === 0, 15000);
+
+test("deck notes typed after a save conflict still reach the repo", async (b, base) => {
+  const repo = new FakeRepo(); const { ctx, page } = await deckReadyPage(b, base, repo);
+  repo.setJson(P("pg-r"), { ...repo.json(P("pg-r")), updated: 2, blocks: [{ id: "bt", type: "text", md: "other device", t: 2 }, repo.json(P("pg-r")).blocks[1]] });
+  await typeNote(page, '.slide-row[data-k="1"]', "first");
+  assert(await saved(page), "first save");
+  await typeNote(page, '.slide-row[data-k="1"]', "first second");
+  assert(await saved(page), "second save");
+  const pg = repo.json(P("pg-r"));
+  assert(pg.blocks[1].notes["1"].md === "first second", "note in repo: " + JSON.stringify(pg.blocks[1].notes));
+  assert(pg.blocks[0].md === "other device", "other device's edit kept");
+  await ctx.close();
+});
+
+test("a deleted block stays deleted after a save conflict", async (b, base) => {
+  const repo = new FakeRepo();
+  repo.setJson(P("pg-d"), { id: "pg-d", title: "D", updated: 1, blocks: [{ id: "b1", type: "text", md: "keep", t: 1 }, { id: "b2", type: "text", md: "drop me", t: 1 }] });
+  const { ctx, page } = await open(b, base, { hash: "#notebook?p=pg-d", repo });
+  await page.waitForSelector('.nb-block[data-bid="b2"]');
+  repo.setJson(P("pg-d"), { id: "pg-d", title: "D", updated: 2, blocks: [{ id: "b1", type: "text", md: "keep, edited elsewhere", t: 2 }, { id: "b2", type: "text", md: "drop me", t: 1 }] });
+  page.once("dialog", (d) => d.accept());
+  await page.click('.nb-block[data-bid="b2"] [data-rm]');
+  assert(await saved(page), "saved");
+  const ids = repo.json(P("pg-d")).blocks.map((x) => x.id);
+  assert(ids.join() === "b1", "blocks in repo: " + ids);
+  assert((await page.$$(".nb-block")).length === 1, "one block on screen");
+  await ctx.close();
+});
+
+test("overlapping saves never conflict with themselves", async (b, base) => {
+  const repo = new FakeRepo();
+  repo.setJson(P("pg-o"), { id: "pg-o", title: "O", updated: 1, blocks: [{ id: "b1", type: "text", md: "", t: 1 }] });
+  const { ctx, page } = await open(b, base, { repo });
+  await page.evaluate(async () => { window._pg = await nbLoadPage("pg-o"); NBS.minGap = 0; });
+  repo.delay = 400;
+  await page.evaluate(async () => { for (const w of ["a", "ab", "abc"]) { _pg.blocks[0].md = w; _pg.blocks[0].t = Date.now(); nbScheduleSave(_pg, 0); await new Promise((r) => setTimeout(r, 150)); } });
+  assert(await saved(page), "saved");
+  assert(repo.json(P("pg-o")).blocks[0].md === "abc", "last text saved");
+  assert(!repo.statuses.some((x) => x === "PUT 409" || x === "PUT 422"), "no self-conflicts: " + repo.statuses.join(","));
+  await ctx.close();
+});
+
+test("save retries by itself when wifi is up but requests fail", async (b, base) => {
+  const repo = new FakeRepo();
+  repo.setJson(P("pg-w"), { id: "pg-w", title: "W", updated: 1, blocks: [{ id: "b1", type: "text", md: "", t: 1 }] });
+  const { ctx, page } = await open(b, base, { repo });
+  await page.evaluate(async () => { window._pg = await nbLoadPage("pg-w"); NBS.retryMs = [300, 300, 300]; });
+  repo.fail.set(P("pg-w"), { n: 2, status: 502, method: "PUT" });
+  await page.evaluate(() => { _pg.blocks[0].md = "captive wifi"; _pg.blocks[0].t = Date.now(); nbScheduleSave(_pg, 0); });
+  assert(await until(async () => (await page.evaluate(() => NBS.status)).startsWith("Offline")), "shows offline");
+  assert(await saved(page), "saved without an online event or retyping");
+  assert(repo.json(P("pg-w")).blocks[0].md === "captive wifi", "text in repo");
+  await ctx.close();
+});
+
+test("rate-limited save waits and retries instead of failing", async (b, base) => {
+  const repo = new FakeRepo();
+  repo.setJson(P("pg-l"), { id: "pg-l", title: "L", updated: 1, blocks: [{ id: "b1", type: "text", md: "", t: 1 }] });
+  const { ctx, page } = await open(b, base, { repo });
+  await page.evaluate(async () => { window._pg = await nbLoadPage("pg-l"); NBS.retryMs = [300, 300, 300]; });
+  repo.fail.set(P("pg-l"), { n: 1, status: 403, method: "PUT", headers: { "x-ratelimit-remaining": "0", "retry-after": "0" } });
+  await page.evaluate(() => { _pg.blocks[0].md = "many commits"; _pg.blocks[0].t = Date.now(); nbScheduleSave(_pg, 0); });
+  assert(await saved(page), "saved after waiting");
+  assert(repo.json(P("pg-l")).blocks[0].md === "many commits", "text in repo");
+  await ctx.close();
+});
+
+test("typing does not rewrite the index on every save", async (b, base) => {
+  const repo = new FakeRepo();
+  repo.setJson(P("pg-i"), { id: "pg-i", title: "I", updated: 1, blocks: [{ id: "b1", type: "text", md: "", t: 1 }] });
+  const { ctx, page } = await open(b, base, { repo });
+  await page.evaluate(async () => { window._pg = await nbLoadPage("pg-i"); NBS.minGap = 0; NBS.indexGap = 1500; });
+  for (const w of ["one", "one two", "one two three"]) {
+    await page.evaluate((w) => { _pg.blocks[0].md = w; _pg.blocks[0].t = Date.now(); nbScheduleSave(_pg, 0); }, w);
+    assert(await saved(page), "saved " + w);
+  }
+  const idxPuts = () => repo.requests.filter((r) => r === "PUT /repos/SubhajitIITG/arxiv_radar_library/contents/private/notebook/index.json").length;
+  assert(idxPuts() === 1, "index written once, got " + idxPuts());
+  assert(await until(() => (repo.json("private/notebook/index.json").pages[0].text || "").includes("three"), 5000), "index catches up later");
+  await page.evaluate(() => { _pg.title = "New title"; nbScheduleSave(_pg, 0); });
+  assert(await until(() => repo.json("private/notebook/index.json").pages[0].title === "New title"), "title change written");
+  await ctx.close();
+});
+
+test("commits to one page are spaced out while typing", async (b, base) => {
+  const repo = new FakeRepo();
+  repo.setJson(P("pg-g"), { id: "pg-g", title: "G", updated: 1, blocks: [{ id: "b1", type: "text", md: "", t: 1 }] });
+  const { ctx, page } = await open(b, base, { repo });
+  await page.evaluate(async () => { window._pg = await nbLoadPage("pg-g"); NBS.minGap = 2000; });
+  await page.evaluate(async () => { for (const w of ["a", "ab", "abc", "abcd"]) { _pg.blocks[0].md = w; _pg.blocks[0].t = Date.now(); nbScheduleSave(_pg, 0); await new Promise((r) => setTimeout(r, 250)); } });
+  await page.waitForTimeout(300);
+  const puts = () => repo.requests.filter((r) => r.startsWith("PUT") && r.endsWith("pages/pg-g.json")).length;
+  assert(puts() === 1, "one commit so far, got " + puts());
+  assert(await saved(page), "saved");
+  assert(repo.json(P("pg-g")).blocks[0].md === "abcd" && puts() === 2, "last text in the second commit, got " + puts());
+  await ctx.close();
+});
+
+test("leaving the page saves straight away", async (b, base) => {
+  const repo = new FakeRepo();
+  repo.setJson(P("pg-h"), { id: "pg-h", title: "H", updated: 1, blocks: [{ id: "b1", type: "text", md: "", t: 1 }] });
+  const { ctx, page } = await open(b, base, { repo });
+  await page.evaluate(async () => { window._pg = await nbLoadPage("pg-h"); });
+  await page.evaluate(() => { _pg.blocks[0].md = "before switching tab"; _pg.blocks[0].t = Date.now(); nbScheduleSave(_pg, 60000);
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
+  assert(await until(() => repo.json(P("pg-h")).blocks[0].md === "before switching tab", 3000), "saved on hide");
+  await ctx.close();
+});
+
+test("a rate-limited slide upload carries on", async (b, base) => {
+  const { ctx, page, repo } = await deckPage(b, base);
+  await page.evaluate(() => { NBS.retryMs = [300, 300, 300]; });
+  const dk = await deckId(page);
+  repo.fail.set(D(dk, "p002.webp"), { n: 1, status: 429, method: "PUT", headers: { "retry-after": "0" } });
+  await page.setInputFiles(".nb-deck-file", PDF3);
+  await page.waitForFunction(() => document.querySelectorAll(".slide-row").length === 3, null, { timeout: 30000 });
+  assert(repo.has(D(dk, "p003.webp")), "all slides uploaded");
   await ctx.close();
 });
 

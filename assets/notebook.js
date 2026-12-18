@@ -3,7 +3,11 @@
 
 /* ================================================================ storage */
 const NB_DIR = "notebook/";
-const NBS = { status: "Saved", shas: {}, index: null, indexSha: null, timers: {}, dirty: new Map(), blobs: new Map() };
+const NBS = { status: "Saved", shas: {}, index: null, indexSha: null, timers: {}, dirty: new Map(), blobs: new Map(),
+  inflight: new Set(), again: new Set(), lastSave: {},
+  minGap: 10000,          // at most one commit per page every 10 s while typing (GitHub limits commits per hour)
+  indexGap: 60000, indexAt: {}, indexTimers: {}, // body text reaches the search index at most once a minute
+  retryMs: [5000, 15000, 60000], retryN: 0, retryT: null };
 
 function nbSetStatus(s) {
   NBS.status = s;
@@ -22,13 +26,34 @@ async function nbLoadIndex() {
   return NBS.index;
 }
 
+const nbContent = (p) => JSON.stringify([p.title, p.date, p.labels, p.blocks, p.removed || {}]);
 async function nbLoadPage(id) {
   const { data, sha } = await privRead(NB_DIR + `pages/${id}.json`);
   NBS.shas[id] = sha;
-  const page = NB.pickDraft(data, nbDraft(id));
+  const page = NB.pickDraft(data, nbDraft(id)); // a draft is merged with the server copy, never thrown away
   if (!page) return null;
-  if (page !== data) nbScheduleSave(page, 0); // a draft that never reached the server
+  if (!data || nbContent(page) !== nbContent(data)) nbScheduleSave(page, 0); // the draft had notes the server lacks
   return page;
+}
+
+// write the index when what the list shows changes; body text only once per indexGap (fewer commits)
+function nbIndexNeed(page) {
+  if (!NBS.index || page.deleted) return "now";
+  const old = NBS.index.find((e) => e.id === page.id), e = NB.pageEntry(page);
+  if (!old) return "now";
+  const key = (x) => JSON.stringify([x.title, x.date, x.labels, x.papers]);
+  if (key(old) !== key(e)) return "now";
+  if ((old.text ?? old.snippet) === (e.text ?? e.snippet) && old.snippet === e.snippet) return "no";
+  return Date.now() - (NBS.indexAt[page.id] || 0) >= NBS.indexGap ? "now" : "later";
+}
+async function nbIndexPage(page) {
+  clearTimeout(NBS.indexTimers[page.id]);
+  const need = nbIndexNeed(page);
+  if (need === "now") { await nbWriteIndexEntry(page); NBS.indexAt[page.id] = Date.now(); }
+  else if (need === "later") {
+    NBS.indexTimers[page.id] = setTimeout(() => nbIndexPage(page).catch(() => { NBS.indexAt[page.id] = 0; }),
+      NBS.indexGap - (Date.now() - (NBS.indexAt[page.id] || 0)));
+  }
 }
 
 async function nbWriteIndexEntry(page) {
@@ -44,35 +69,68 @@ async function nbWriteIndexEntry(page) {
   throw new Error("Could not update the notebook index");
 }
 
+// take a merged copy into the live page object in place: the same block objects stay in page.blocks,
+// so the note editors on screen (which hold those objects) keep writing into the page that gets saved
+function nbAdopt(page, merged) {
+  const before = JSON.stringify(page.blocks), live = new Map(page.blocks.map((b) => [b.id, b]));
+  const blocks = merged.blocks.map((m) => {
+    const l = live.get(m.id); if (!l || l === m) return m;
+    for (const k of Object.keys(l)) if (!(k in m)) delete l[k];
+    return Object.assign(l, m);
+  });
+  const { blocks: _b, ...rest } = merged;
+  Object.assign(page, rest);
+  page.blocks.splice(0, page.blocks.length, ...blocks);
+  return JSON.stringify(page.blocks) !== before;
+}
+
 async function nbSavePage(page) {
   const path = NB_DIR + `pages/${page.id}.json`;
-  let cur = page;
   for (let i = 0; i < 4; i++) {
     try {
-      NBS.shas[page.id] = await privWrite(path, cur, NBS.shas[page.id], "notebook: " + (cur.title || cur.id));
-      if (cur !== page) Object.assign(page, cur); // keep the caller's object in step with the merge
-      await nbWriteIndexEntry(page);
+      NBS.shas[page.id] = await privWrite(path, page, NBS.shas[page.id], "notebook: " + (page.title || page.id));
+      await nbIndexPage(page);
       nbDropDraft(page);
       return;
     } catch (e) {
       if (!nbIsConflict(e)) throw e;
       const { data, sha } = await privRead(path);
       NBS.shas[page.id] = sha;
-      cur = NB.mergePage(cur, data);
+      const changed = nbAdopt(page, NB.mergePage(page, data));
+      nbKeepDraft(page);
+      // show the other device's changes, unless a note is being typed (it would close the editor)
+      if (changed && NBV.page === page && !document.activeElement?.closest?.("#nbBlocks")) nbDrawBlocks(page);
     }
   }
   throw new Error("Could not save: the page keeps changing elsewhere");
 }
 
-async function nbFlush(id) {
+// one save per page at a time; a save asked for meanwhile runs right after it
+async function nbFlush(id, now) {
   const page = NBS.dirty.get(id); if (!page) return;
-  NBS.dirty.delete(id);
+  if (NBS.inflight.has(id)) { NBS.again.add(id); return; }
+  const wait = NBS.minGap - (Date.now() - (NBS.lastSave[id] || 0));
+  if (wait > 0 && !now) { clearTimeout(NBS.timers[id]); NBS.timers[id] = setTimeout(() => nbFlush(id), wait); return; }
+  clearTimeout(NBS.timers[id]);
+  NBS.dirty.delete(id); NBS.inflight.add(id); NBS.lastSave[id] = Date.now();
   nbSetStatus("Saving…");
-  try { await nbSavePage(page); if (!NBS.dirty.size) nbSetStatus("Saved"); }
+  try { await nbSavePage(page); NBS.retryN = 0; if (!NBS.dirty.size && !NBS.again.size) nbSetStatus("Saved"); }
   catch (e) {
-    NBS.dirty.set(id, page);
-    nbSetStatus(nbIsNetErr(e) ? "Offline — will save" : "Not saved: " + e.message);
-  }
+    if (!NBS.dirty.has(id)) NBS.dirty.set(id, page);
+    nbSetStatus(e.retry ? "Busy — will save" : nbIsNetErr(e) ? "Offline — will save" : "Not saved: " + e.message + " (will retry)");
+    nbRetryLater(e);
+  } finally { NBS.inflight.delete(id); }
+  if (NBS.again.delete(id)) nbFlush(id, now);
+}
+const nbFlushAll = (now) => { for (const id of [...NBS.dirty.keys()]) nbFlush(id, now); };
+
+// anything not saved is tried again by itself: 5 s, 15 s, then every minute (wifi that is "connected" but dead,
+// GitHub rate limits), without waiting for an online event or more typing
+function nbRetryLater(e) {
+  if (NBS.retryT) return;
+  const ms = Math.max(NBS.retryMs[Math.min(NBS.retryN, NBS.retryMs.length - 1)], (e && e.wait) || 0);
+  NBS.retryN++;
+  NBS.retryT = setTimeout(() => { NBS.retryT = null; nbFlushAll(true); nbRetryPending(); }, ms);
 }
 
 function nbScheduleSave(page, delay = 1500) {
@@ -81,7 +139,7 @@ function nbScheduleSave(page, delay = 1500) {
   NBS.dirty.set(page.id, page);
   nbSetStatus(navigator.onLine ? "Saving…" : "Offline — will save");
   clearTimeout(NBS.timers[page.id]);
-  NBS.timers[page.id] = setTimeout(() => { if (navigator.onLine) nbFlush(page.id); }, delay);
+  NBS.timers[page.id] = setTimeout(() => nbFlush(page.id), delay);
 }
 
 /* ---- binary files ---- */
@@ -94,8 +152,18 @@ async function privPutFile(path, blob, message) {
   const sha = head.ok ? (await head.json()).sha : null;
   const r = await fetch(url, { method: "PUT", headers: { ...ghHeaders(ADMIN.token), "Content-Type": "application/json" },
     body: JSON.stringify({ message: message || "notebook: file", content: await nbB64(blob), ...(sha ? { sha } : {}) }) });
-  if (!r.ok) throw Object.assign(new Error("Upload failed (" + r.status + ")"), { status: r.status });
+  if (!r.ok) throw await ghErr(r, "Upload failed (" + r.status + ")");
   return (await r.json()).content.sha;
+}
+// upload with a few waits on rate limits and network drops (long slide decks make many commits in a row)
+async function nbPutRetry(path, blob, message) {
+  for (let a = 0; ; a++) {
+    try { return await privPutFile(path, blob, message); }
+    catch (e) {
+      if (!(e.retry || nbIsNetErr(e)) || a >= 6) throw e;
+      await new Promise((r) => setTimeout(r, Math.max(NBS.retryMs[Math.min(a, NBS.retryMs.length - 1)], e.wait || 0)));
+    }
+  }
 }
 async function privBlobUrl(path) {
   if (NBS.blobs.has(path)) return NBS.blobs.get(path);
@@ -133,7 +201,11 @@ async function nbRetryPending() {
   } finally { nbRetrying = false; await nbRefreshPending(); }
 }
 
-window.addEventListener("online", () => { for (const id of [...NBS.dirty.keys()]) nbFlush(id); nbRetryPending(); });
+window.addEventListener("online", () => { nbFlushAll(true); nbRetryPending(); });
+// leaving the page, switching app or tab: save now rather than after the typing pause
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") nbFlushAll(true); else if (NBS.dirty.size) nbFlushAll(true); });
+window.addEventListener("pagehide", () => nbFlushAll(true));
+window.addEventListener("focus", () => { if (NBS.dirty.size) nbFlushAll(true); });
 if (typeof ADMIN !== "undefined" && ADMIN) { nbRefreshPending().then((n) => n && nbRetryPending()); }
 
 /* ================================================================ UI */
@@ -184,7 +256,7 @@ async function nbRenderPage(id, el) {
     <div class="nb-add">
       <button class="btn" data-nb="add-text">+ Text</button>
       <button class="btn" data-nb="add-deck">+ Slides (link or file)</button>
-      <label class="btn">+ Photo or screenshot<input id="nbPhoto" type="file" accept="image/*" capture="environment" hidden></label>
+      <label class="btn">+ Photo or screenshot<input id="nbPhoto" type="file" accept="image/*" hidden></label>
       <button class="btn" data-nb="add-link">+ Link</button>
       <button class="btn ghost nb-delpage" data-nb="del-page">Delete page</button>
     </div>`;
@@ -239,9 +311,14 @@ function nbDrawBlocks(page) {
 
 function nbWireBlock(page, el) {
   const b = page.blocks.find((x) => x.id === el.dataset.bid); if (!b) return;
-  const i = page.blocks.indexOf(b);
-  el.querySelectorAll("[data-mv]").forEach((btn) => (btn.onclick = () => { const j = i + +btn.dataset.mv; [page.blocks[i], page.blocks[j]] = [page.blocks[j], page.blocks[i]]; b.t = Date.now(); nbScheduleSave(page); nbDrawBlocks(page); }));
-  const rm = el.querySelector("[data-rm]"); if (rm) rm.onclick = () => { if (!confirm("Delete this block?")) return; page.blocks.splice(i, 1); nbScheduleSave(page); nbDrawBlocks(page); };
+  el.querySelectorAll("[data-mv]").forEach((btn) => (btn.onclick = () => {
+    const i = page.blocks.indexOf(b), j = i + +btn.dataset.mv; if (i < 0 || !page.blocks[j]) return;
+    [page.blocks[i], page.blocks[j]] = [page.blocks[j], page.blocks[i]]; b.t = Date.now(); nbScheduleSave(page); nbDrawBlocks(page); }));
+  const rm = el.querySelector("[data-rm]"); if (rm) rm.onclick = () => {
+    if (!confirm("Delete this block?")) return;
+    const i = page.blocks.indexOf(b); if (i < 0) return;
+    page.blocks.splice(i, 1); page.removed = { ...(page.removed || {}), [b.id]: Date.now() };
+    nbScheduleSave(page); nbDrawBlocks(page); };
   el.querySelectorAll(".nb-note").forEach((n) => nbWireNote(page, b, n));
   const img = el.querySelector("img[data-src]");
   if (img) privBlobUrl(img.dataset.src).then((u) => { img.src = u; }).catch(() => { img.alt = "Image not available offline"; });
@@ -433,10 +510,10 @@ async function nbDeckFromFile(page, b, el, body, file) {
       const blob = await new Promise((r) => canvas.toBlob(r, "image/webp", 0.82));
       const path = nbDeckPath(b.deck, nbPageFile(k));
       NBS.blobs.set(path, Promise.resolve(URL.createObjectURL(blob)));
-      await privPutFile(path, blob, "notebook: slide " + k);
+      await nbPutRetry(path, blob, "notebook: slide " + k);
       prog().textContent = `Uploaded ${k} of ${n}`;
     }
-    if (file.size < NB_MAX_SOURCE) await privPutFile(nbDeckPath(b.deck, "source.pdf"), file, "notebook: slides pdf");
+    if (file.size < NB_MAX_SOURCE) await nbPutRetry(nbDeckPath(b.deck, "source.pdf"), file, "notebook: slides pdf");
     const meta = { source: "upload", title, pages: n, status: "ready" };
     await nbWriteMeta(b.deck, meta);
     b.t = Date.now(); nbScheduleSave(page);

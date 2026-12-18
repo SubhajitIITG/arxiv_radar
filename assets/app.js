@@ -1087,8 +1087,15 @@ async function privRead(path) {
 async function privWrite(path, data, sha, message) {
   const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/${path}`, { method: "PUT", headers: { ...ghHeaders(ADMIN.token), "Content-Type": "application/json" },
     body: JSON.stringify({ message, content: jsonEnc(data), ...(sha ? { sha } : {}) }) });
-  if (!r.ok) throw Object.assign(new Error(r.status === 403 ? "This key cannot write to the private repo" : "Could not save (" + r.status + ")"), { status: r.status });
+  if (!r.ok) throw await ghErr(r, r.status === 403 ? "This key cannot write to the private repo" : "Could not save (" + r.status + ")");
   return (await r.json()).content.sha;
+}
+// an error for a failed GitHub write; rate limits are marked retry, with how long GitHub asked us to wait
+async function ghErr(r, msg) {
+  const body = await r.text().catch(() => "");
+  const limited = r.status === 429 || (r.status === 403 && (r.headers.get("x-ratelimit-remaining") === "0" || r.headers.has("retry-after") || /rate limit/i.test(body)));
+  const wait = (+r.headers.get("retry-after") || 0) * 1000;
+  return Object.assign(new Error(limited ? "GitHub asked to slow down" : msg), { status: r.status, retry: limited, wait });
 }
 
 /* ---- People watchlist (private/people_watch.json); watched people are also followed for new papers ---- */

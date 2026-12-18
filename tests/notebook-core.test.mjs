@@ -81,3 +81,40 @@ test("renderMd: bold and italic may wrap an equation", () => {
 test("renderMd: stars inside an equation are left alone", () => {
   assert.match(NB.renderMd("$a*b*c$"), /\$a\*b\*c\$/);
 });
+
+/* ---- final review fixes ---- */
+test("mergePage: a block deleted on one side stays deleted", () => {
+  const local = { updated: 9, removed: { b2: 8 }, blocks: [{ id: "b1", type: "text", md: "a", t: 1 }] };
+  const remote = { updated: 5, blocks: [{ id: "b1", type: "text", md: "a", t: 1 }, { id: "b2", type: "text", md: "gone", t: 2 }] };
+  const m = NB.mergePage(local, remote);
+  assert.deepEqual(m.blocks.map((b) => b.id), ["b1"]);
+  assert.equal(m.removed.b2, 8);
+  // and the tombstone travels the other way too
+  const m2 = NB.mergePage(remote, local);
+  assert.deepEqual(m2.blocks.map((b) => b.id), ["b1"]);
+});
+
+test("mergePage: order follows the newer side", () => {
+  const local = { updated: 9, blocks: [{ id: "b2", type: "text", t: 9 }, { id: "b1", type: "text", t: 1 }] };
+  const remote = { updated: 5, blocks: [{ id: "b1", type: "text", t: 1 }, { id: "b2", type: "text", t: 1 }, { id: "b3", type: "text", t: 5 }] };
+  const ids = NB.mergePage(local, remote).blocks.map((b) => b.id);
+  assert.ok(ids.indexOf("b2") < ids.indexOf("b1"), "local reorder kept: " + ids);
+  assert.equal(ids.length, 3);
+});
+
+test("pickDraft: an older draft is merged, not dropped", () => {
+  const server = { id: "p", updated: 9, blocks: [{ id: "b1", type: "text", md: "laptop", t: 9 }, { id: "b2", type: "text", md: "", t: 1 }] };
+  const draft = { id: "p", updated: 5, blocks: [{ id: "b1", type: "text", md: "", t: 1 }, { id: "b2", type: "text", md: "phone offline", t: 5 }] };
+  const m = NB.pickDraft(server, draft);
+  assert.equal(m.blocks[0].md, "laptop");
+  assert.equal(m.blocks[1].md, "phone offline");
+});
+
+test("pageEntry keeps a longer text for search; search finds words past the snippet", () => {
+  const long = "x ".repeat(200) + "leptoquark";
+  const e = NB.pageEntry({ id: "p", title: "T", blocks: [{ type: "text", md: long }] });
+  assert.ok(e.snippet.length <= 140);
+  assert.match(e.text, /leptoquark/);
+  assert.ok(e.text.length <= 6000);
+  assert.deepEqual(NB.searchIndex([e], "leptoquark"), [e]);
+});

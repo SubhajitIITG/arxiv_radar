@@ -2,7 +2,7 @@ name: Build Android app
 
 on:
   push:
-    branches: [main]
+    branches: [main, notebook]
     paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
@@ -36,7 +36,7 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/FlavorRadar.apk"
 
       - name: Publish build log on failure
-        if: failure()
+        if: failure() && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -46,6 +46,7 @@ jobs:
           gh release create android-build-log "$RUNNER_TEMP/build-errors.txt" --prerelease --title "Android build log (failed build ${{ github.run_number }})" --notes "Last failed build"
 
       - name: Publish release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

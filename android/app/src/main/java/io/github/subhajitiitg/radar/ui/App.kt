@@ -98,10 +98,10 @@ private val TABS = listOf(
     Tab("foryou", "For you", io.github.subhajitiitg.radar.R.drawable.ic_tab_foryou),
     Tab("explore", "Explore", io.github.subhajitiitg.radar.R.drawable.ic_tab_explore),
     Tab("library", "Library", io.github.subhajitiitg.radar.R.drawable.ic_tab_library),
-    Tab("people", "People", io.github.subhajitiitg.radar.R.drawable.ic_tab_people),
+    Tab("notebook", "Notebook", io.github.subhajitiitg.radar.R.drawable.ic_tab_notebook),
 )
 
-private val PRIVATE_TABS = setOf("foryou", "library")
+private val PRIVATE_TABS = setOf("foryou", "library", "notebook")
 
 @Composable
 private fun OwnerOnly(nav: NavHostController) {
@@ -157,6 +157,7 @@ fun RadarApp(app: AppState, startRoute: String? = null) {
             composable("explore") { ExploreScreen(app, nav) }
             composable("library") { if (app.isAdmin) LibraryScreen(app, nav) else OwnerOnly(nav) }
             composable("people") { PeopleScreen(app, nav) }
+            composable("notebook") { if (app.isAdmin) NotebookScreen(app) else OwnerOnly(nav) }
             composable("jobs") { if (app.isAdmin) JobsScreen(app, nav) else OwnerOnly(nav) }
             composable("paper") { app.open?.let { PaperScreen(app, nav, it) } }
             composable("topic/{tag}") { TopicScreen(app, nav, it.arguments?.getString("tag") ?: "") }

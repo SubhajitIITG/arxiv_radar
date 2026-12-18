@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-18 16:21 UTC",
+ "updated": "2026-12-18 19:18 UTC",
  "latest_day": "2026-12-17",
  "months": [
   {
@@ -320,7 +320,7 @@
   },
   {
    "month": "2022-08",
-   "total": 459
+   "total": 460
   },
   {
    "month": "2022-09",
@@ -528,7 +528,7 @@
   },
   {
    "month": "2026-12",
-   "total": 565
+   "total": 567
   }
  ],
  "categories": {
@@ -677,9 +677,119 @@
    "short": "exotics"
   },
   {
-   "label": "Flavor experiments (LHCb, Belle II, BESIII)",
-   "cat": "flavor",
-   "short": "LHCb/Belle"
+   "label": "LHCb",
+   "cat": "exp",
+   "short": "LHCb"
+  },
+  {
+   "label": "Belle II",
+   "cat": "exp",
+   "short": "Belle II"
+  },
+  {
+   "label": "Belle",
+   "cat": "exp",
+   "short": "Belle"
+  },
+  {
+   "label": "BESIII",
+   "cat": "exp",
+   "short": "BESIII"
+  },
+  {
+   "label": "BaBar",
+   "cat": "exp",
+   "short": "BaBar"
+  },
+  {
+   "label": "CLEO",
+   "cat": "exp",
+   "short": "CLEO"
+  },
+  {
+   "label": "HFLAV averages",
+   "cat": "exp",
+   "short": "HFLAV"
+  },
+  {
+   "label": "PDG",
+   "cat": "exp",
+   "short": "PDG"
+  },
+  {
+   "label": "NA62 / KOTO",
+   "cat": "exp",
+   "short": "NA62/KOTO"
+  },
+  {
+   "label": "Super tau-charm factory",
+   "cat": "exp",
+   "short": "STCF"
+  },
+  {
+   "label": "ATLAS",
+   "cat": "expc",
+   "short": "ATLAS"
+  },
+  {
+   "label": "CMS",
+   "cat": "expc",
+   "short": "CMS"
+  },
+  {
+   "label": "ALICE",
+   "cat": "expc",
+   "short": "ALICE"
+  },
+  {
+   "label": "Tevatron (CDF, D0)",
+   "cat": "expc",
+   "short": "CDF/D0"
+  },
+  {
+   "label": "HL-LHC",
+   "cat": "expc",
+   "short": "HL-LHC"
+  },
+  {
+   "label": "FCC-ee",
+   "cat": "expc",
+   "short": "FCC-ee"
+  },
+  {
+   "label": "FCC-hh",
+   "cat": "expc",
+   "short": "FCC-hh"
+  },
+  {
+   "label": "CEPC",
+   "cat": "expc",
+   "short": "CEPC"
+  },
+  {
+   "label": "ILC",
+   "cat": "expc",
+   "short": "ILC"
+  },
+  {
+   "label": "CLIC",
+   "cat": "expc",
+   "short": "CLIC"
+  },
+  {
+   "label": "Muon collider",
+   "cat": "expc",
+   "short": "muon collider"
+  },
+  {
+   "label": "EIC",
+   "cat": "expc",
+   "short": "EIC"
+  },
+  {
+   "label": "LHeC / FCC-eh",
+   "cat": "expc",
+   "short": "LHeC"
   },
   {
    "label": "Inclusive B decays / heavy-quark expansion",
@@ -880,6 +990,21 @@
    "label": "Leptogenesis",
    "cat": "cosmo",
    "short": "leptogenesis"
+  },
+  {
+   "label": "N_eff & dark radiation",
+   "cat": "cosmo",
+   "short": "N_eff"
+  },
+  {
+   "label": "Big-bang nucleosynthesis",
+   "cat": "cosmo",
+   "short": "BBN"
+  },
+  {
+   "label": "Reheating & preheating",
+   "cat": "cosmo",
+   "short": "reheating"
   },
   {
    "label": "Thermal EFT / dimensional reduction",

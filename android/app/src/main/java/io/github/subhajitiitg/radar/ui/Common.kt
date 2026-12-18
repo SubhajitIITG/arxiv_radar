@@ -56,17 +56,18 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 // ---------------------------------------------------------------- theme
+// Design v2 (same as the website): cool paper, deep indigo ink, Cherenkov-blue accent
 private val Light: ColorScheme = lightColorScheme(
-    primary = Color(0xFF3346C8), onPrimary = Color.White, primaryContainer = Color(0xFFE4E8FD), onPrimaryContainer = Color(0xFF1B2A8F),
-    background = Color(0xFFF4F4F1), surface = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFECECE8),
-    onBackground = Color(0xFF14161A), onSurface = Color(0xFF14161A), onSurfaceVariant = Color(0xFF5C616B),
-    outline = Color(0xFFE3E3DE), secondaryContainer = Color(0xFFE4E8FD), onSecondaryContainer = Color(0xFF1B2A8F),
+    primary = Color(0xFF3B5BFD), onPrimary = Color.White, primaryContainer = Color(0xFFEAEFFF), onPrimaryContainer = Color(0xFF1E2F8F),
+    background = Color(0xFFF4F6FA), surface = Color(0xFFFFFFFF), surfaceVariant = Color(0xFFEEF1F6),
+    onBackground = Color(0xFF1A2236), onSurface = Color(0xFF1A2236), onSurfaceVariant = Color(0xFF4B556B),
+    outline = Color(0xFFDFE4EC), outlineVariant = Color(0xFFDFE4EC), secondaryContainer = Color(0xFFEAEFFF), onSecondaryContainer = Color(0xFF1E2F8F),
 )
 private val Dark: ColorScheme = darkColorScheme(
-    primary = Color(0xFFAAB6FF), onPrimary = Color(0xFF0E1116), primaryContainer = Color(0xFF232B52), onPrimaryContainer = Color(0xFFDDE2FF),
-    background = Color(0xFF0E1116), surface = Color(0xFF171B22), surfaceVariant = Color(0xFF1F242D),
-    onBackground = Color(0xFFECEEF2), onSurface = Color(0xFFECEEF2), onSurfaceVariant = Color(0xFF9AA2B1),
-    outline = Color(0xFF262C36), secondaryContainer = Color(0xFF232B52), onSecondaryContainer = Color(0xFFDDE2FF),
+    primary = Color(0xFF8FA4FF), onPrimary = Color(0xFF0D1322), primaryContainer = Color(0xFF1D2747), onPrimaryContainer = Color(0xFFDDE3FF),
+    background = Color(0xFF0D1322), surface = Color(0xFF131B2D), surfaceVariant = Color(0xFF1A2338),
+    onBackground = Color(0xFFE7ECF5), onSurface = Color(0xFFE7ECF5), onSurfaceVariant = Color(0xFFB3BCCD),
+    outline = Color(0xFF232D43), outlineVariant = Color(0xFF232D43), secondaryContainer = Color(0xFF1D2747), onSecondaryContainer = Color(0xFFDDE3FF),
 )
 val Serif = androidx.compose.ui.text.font.FontFamily.Serif
 private val Type = androidx.compose.material3.Typography().let { t ->

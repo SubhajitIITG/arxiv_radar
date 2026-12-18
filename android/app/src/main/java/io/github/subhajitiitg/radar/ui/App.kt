@@ -90,14 +90,15 @@ class AppState(ctx: Context) {
     }
 }
 
-private data class Tab(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+private data class Tab(val route: String, val label: String, val icon: Int)
 
 private val TABS = listOf(
-    Tab("today", "Today", Icons.Filled.Home),
-    Tab("foryou", "For you", Icons.Filled.Star),
-    Tab("explore", "Explore", Icons.Filled.Search),
-    Tab("library", "Library", Icons.Filled.Favorite),
-    Tab("people", "People", Icons.Filled.Person),
+    // one line-icon family, the same as on the website
+    Tab("today", "Today", io.github.subhajitiitg.radar.R.drawable.ic_tab_today),
+    Tab("foryou", "For you", io.github.subhajitiitg.radar.R.drawable.ic_tab_foryou),
+    Tab("explore", "Explore", io.github.subhajitiitg.radar.R.drawable.ic_tab_explore),
+    Tab("library", "Library", io.github.subhajitiitg.radar.R.drawable.ic_tab_library),
+    Tab("people", "People", io.github.subhajitiitg.radar.R.drawable.ic_tab_people),
 )
 
 private val PRIVATE_TABS = setOf("foryou", "library")
@@ -137,7 +138,11 @@ fun RadarApp(app: AppState, startRoute: String? = null) {
                                 launchSingleTop = true; restoreState = true
                             }
                         },
-                        icon = { Icon(t.icon, t.label) },
+                        icon = { Icon(androidx.compose.ui.res.painterResource(t.icon), t.label) },
+                        colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant, unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant),
                         label = { Text(t.label, fontSize = 12.sp) },
                     )
                 }

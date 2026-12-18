@@ -221,6 +221,7 @@ class Repo(private val ctx: Context) {
 
     fun allTags(): List<Pair<String, List<String>>> {
         val groups = LinkedHashMap<String, MutableList<String>>()
+        groups["exp"] = mutableListOf()
         for (a in AREAS) groups[a] = mutableListOf()
         subtopicCat.forEach { (short, cat) -> groups.getOrPut(cat) { mutableListOf() }.add(short) }
         groups["eft"]?.addAll(0, listOf("SMEFT", "LEFT", "HEFT", "HQET", "NRQCD", "SCET", "ChPT"))

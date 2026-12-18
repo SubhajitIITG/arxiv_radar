@@ -164,7 +164,19 @@ SUBTOPICS = [
     ("EDMs", "flavor", r"electric dipole moments?|{\bEDMs?\b}"),
     ("Heavy-flavor form factors (lattice)", "flavor", r"form factors?.{0,60}(lattice|{B}\b|{D}\b)|lattice.{0,60}form factors?|decay constants?|bag parameters?"),
     ("Exotic hadrons / quarkonium", "flavor", r"tetraquark|pentaquark|exotic (hadrons?|states?)|{X\(3872\)}|{T_\{?cc}|quarkonium|charmonium|bottomonium|toponium"),
-    ("Flavor experiments (LHCb, Belle II, BESIII)", "flavor", r"{LHCb}|{Belle}|{BaBar}|{BESIII}|{CLEO}|{NA62}|{KOTO}"),
+    # experiments (their own group in Topics)
+    ("LHCb", "exp", r"{LHCb}"),
+    ("Belle II", "exp", r"{Belle[\s-]?II}"),
+    ("Belle", "exp", r"{Belle}(?![\s-]?II)"),
+    ("BESIII", "exp", r"{BES[\s-]?III}"),
+    ("BaBar", "exp", r"{BaBar}|{BABAR}"),
+    ("CLEO", "exp", r"{CLEO}"),
+    ("HFLAV averages", "exp", r"{HFLAV}|{HFAG}|Heavy Flavou?r Averaging Group"),
+    ("PDG", "exp", r"{PDG}|Particle Data Group|Review of Particle Physics"),
+    ("CMS", "exp", r"{CMS}(?![-\s]?(energy|frame))"),
+    ("ATLAS", "exp", r"{ATLAS}"),
+    ("NA62 / KOTO", "exp", r"{NA62}|{KOTO}"),
+    ("Super tau-charm factory", "exp", r"{STCF}|{SCTF}|[Ss]uper [Tt]au[-\s][Cc]harm"),
     ("Inclusive B decays / heavy-quark expansion", "flavor", r"inclusive.{0,40}(semileptonic|decays?|{B})|heavy[-\s]quark expansion|{HQE}|kinetic scheme|{B}\s*(\\to|→)\s*X_\{?[cus]"),
     ("B_c & Λ_b decays", "flavor", r"{B_\{?c}|\\Lambda_\{?b|Λ_?b"),
     ("Invisible / dark states in meson decays", "flavor", r"invisible (fermions?|particles?|decays?|states?)|{X_\{?\\?(rm |text\{)?inv}|{B}\s*(\\to|→)\s*K.{0,25}(\\chi|χ|inv|missing)|{K}.{0,10}(\\to|→)\s*\\?pi.{0,15}(\\chi|χ|inv|{X})|light dark (fermions?|states?|sector).{0,60}(meson|decays?)"),
@@ -252,7 +264,8 @@ BRIDGE = {"Muon g-2", "EDMs", "Future colliders", "Dark-matter EFT", "Higgs phys
           "Unitarity bounds & methods", "Positivity & causality bounds", "Heat kernel & functional methods", "Hilbert series & operator bases",
           "Geometric SMEFT & field-space geometry", "Thermal EFT / dimensional reduction",
           "UV-complete theories", "Simplified models", "EFT framework",
-          "N_eff & dark radiation", "Big-bang nucleosynthesis", "Reheating & preheating"}
+          "N_eff & dark radiation", "Big-bang nucleosynthesis", "Reheating & preheating",
+          "LHCb", "Belle II", "Belle", "BESIII", "BaBar", "CLEO", "HFLAV averages", "PDG", "CMS", "ATLAS", "NA62 / KOTO", "Super tau-charm factory"}
 
 
 def _score(rules, title, abstract):
@@ -364,7 +377,7 @@ SHORT = {
     "Non-leptonic B decays": "non-lep B", "Kaon physics": "kaons", "Charm physics": "charm",
     "Lepton flavor violation": "LFV", "Muon g-2": "g−2", "EDMs": "EDM",
     "Heavy-flavor form factors (lattice)": "form factors", "Exotic hadrons / quarkonium": "exotics",
-    "Inclusive B decays / heavy-quark expansion": "inclusive B", "Flavor experiments (LHCb, Belle II, BESIII)": "LHCb/Belle", "B_c & Λ_b decays": "Bc/Λb",
+    "Inclusive B decays / heavy-quark expansion": "inclusive B", "LHCb": "LHCb", "Belle II": "Belle II", "Belle": "Belle", "BESIII": "BESIII", "BaBar": "BaBar", "CLEO": "CLEO", "HFLAV averages": "HFLAV", "PDG": "PDG", "CMS": "CMS", "ATLAS": "ATLAS", "NA62 / KOTO": "NA62/KOTO", "Super tau-charm factory": "STCF", "B_c & Λ_b decays": "Bc/Λb",
     "Invisible / dark states in meson decays": "invisibles", "Top-quark EFT & top FCNC": "top EFT",
     "Dark-matter EFT": "DM-EFT", "SMEFT fits & phenomenology": "SMEFT",
     "SMEFT/LEFT matching & running": "matching", "Dimension-8 & positivity": "dim-8",
@@ -419,7 +432,9 @@ def short_tags(p):
     for lab, rx in _EFT_ACR:  # EFT names first so they are never cut off
         if lab not in tags and rx.search(text):
             tags.append(lab)
-    for lab in p.get("subtopics", []):
+    exp = {lab for lab, cat, _ in SUBTOPICS if cat == "exp"}
+    subs = p.get("subtopics", [])
+    for lab in [x for x in subs if x in exp] + [x for x in subs if x not in exp]:  # experiments first, so they are never cut
         t = SHORT.get(lab, lab)
         if t not in tags:
             tags.append(t)

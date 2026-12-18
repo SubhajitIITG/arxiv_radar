@@ -875,7 +875,7 @@ async function renderTopic(q, el) {
   const pick = /^\d{4}(-\d\d)?$/.test(q.y || "") ? q.y : "";  // a clicked year (YYYY) or month (YYYY-MM)
   const jonly = q.j === "1";
   const nav = (o) => go("topic", { tag, sort, area, r: rg.r, from: rg.r === "custom" ? rg.from : "", to: rg.r === "custom" ? rg.to : "", y: pick, j: jonly ? "1" : "", ...o });
-  const picker = `<div class="topic-groups">${[...AREAS, "method"].map((k) => groups[k]?.length ? `<div class="tg"><span class="tg-h">${k === "method" ? "Method / type" : `<span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}`}</span>
+  const picker = `<div class="topic-groups">${["exp", ...AREAS, "method"].map((k) => groups[k]?.length ? `<div class="tg"><span class="tg-h">${k === "method" ? "Method / type" : k === "exp" ? "Experiments" : `<span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}`}</span>
       <div class="chips">${[...new Set(groups[k])].map((t) => `<span class="chip ${t === tag ? "on" : ""}" data-pick="${esc(t)}">${esc(t)}</span>`).join("")}</div></div>` : "").join("")}</div>`;
   if (!tag) {
     el.innerHTML = `<header class="head"><div class="kicker">Topics</div><h1 class="h-page">Topics</h1><p class="lede">Pick a topic to see all its papers over any period, from one week to all time.</p></header>${picker}`;

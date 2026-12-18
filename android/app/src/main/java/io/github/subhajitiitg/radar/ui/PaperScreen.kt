@@ -93,15 +93,11 @@ fun PaperScreen(app: AppState, nav: NavHostController, initial: Paper) {
 
             SummaryBlock(app, p)
 
-            if (p.aim.isNotEmpty() || p.result.isNotEmpty()) {
+            val abs = p.abstract.ifEmpty { p.aim }
+            if (abs.isNotEmpty()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                if (p.aim.isNotEmpty()) Labeled("AIM", tex(p.aim), maxLines = 20)
-                if (p.result.isNotEmpty()) Labeled("RESULT", tex(p.result), maxLines = 20)
-            }
-            if (p.abstract.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                Text("ABSTRACT", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
-                Text(tex(p.abstract), fontSize = 15.sp, lineHeight = 22.sp)
+                Text("Abstract", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(tex(abs), fontSize = 15.sp, lineHeight = 22.sp)
             } else if (p.lite) Text("Loading details…", color = Muted)
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)

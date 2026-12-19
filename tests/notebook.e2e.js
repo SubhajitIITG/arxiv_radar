@@ -18,7 +18,7 @@ function serve() {
 
 /* ---- fake private repo ---- */
 class FakeRepo {
-  constructor() { this.files = new Map(); this.fail = new Map(); this.requests = []; this.statuses = []; this.delay = 0; }
+  constructor() { this.files = new Map(); this.fail = new Map(); this.requests = []; this.statuses = []; this.delay = 0; this.slides = false; }
   put(p, buf) { const sha = crypto.createHash("sha1").update(buf).update(String(Math.random())).digest("hex"); this.files.set(p, { buf, sha }); return sha; }
   json(p) { const f = this.files.get(p); return f ? JSON.parse(f.buf.toString()) : null; }
   setJson(p, o) { return this.put(p, Buffer.from(JSON.stringify(o))); }
@@ -28,18 +28,23 @@ class FakeRepo {
     if (this.delay) await new Promise((r) => setTimeout(r, this.delay));
     if (this.offline) { this.statuses.push("offline"); return real.abort("internetdisconnected"); } // a mocked route ignores setOffline
     const route = { request: () => real.request(), fulfill: (o) => { this.statuses.push(real.request().method() + " " + (o.status || 200)); return real.fulfill(o); } };
-    const req = route.request(), url = new URL(req.url()), m = url.pathname.match(/^\/repos\/[^/]+\/[^/]+\/contents\/(.+)$/);
+    const req = route.request(), url = new URL(req.url()), m = url.pathname.match(/^\/repos\/[^/]+\/([^/]+)\/contents\/(.+)$/);
     this.requests.push(req.method() + " " + url.pathname);
     if (url.pathname === "/user") return route.fulfill({ json: { login: "SubhajitIITG" } });
+    const rm = url.pathname.match(/^\/repos\/[^/]+\/([^/]+)$/);
+    if (rm && rm[1] === "arxiv_radar_slides") return this.slides ? route.fulfill({ json: { size: 52000 } }) : route.fulfill({ status: 404, json: { message: "Not Found" } });
+    if (rm) return route.fulfill({ json: { size: 20036 } });
     if (!m) return route.fulfill({ status: 404, json: { message: "Not Found" } });
-    const p = decodeURIComponent(m[1]);
+    if (m[1] === "arxiv_radar_slides" && !this.slides) return route.fulfill({ status: 404, json: { message: "Not Found" } });
+    const S = m[1] === "arxiv_radar_slides" ? "S:" : "";
+    const p = S + decodeURIComponent(m[2]);
     const f = this.fail.get(p);
     if (f && f.n > 0 && (!f.method || f.method === req.method())) { f.n--; return route.fulfill({ status: f.status, headers: f.headers || {}, json: { message: "fail" } }); }
     if (req.method() === "GET") {
       const file = this.files.get(p);
       if (!file) { // a folder: list its files like GitHub does
         const kids = this.list(p + "/").filter((k) => !k.slice(p.length + 1).includes("/"));
-        if (kids.length) return route.fulfill({ json: kids.map((k) => ({ type: "file", path: k, sha: this.files.get(k).sha, name: k.split("/").pop() })) });
+        if (kids.length) return route.fulfill({ json: kids.map((k) => ({ type: "file", path: k.replace(/^S:/, ""), sha: this.files.get(k).sha, name: k.split("/").pop() })) });
         return route.fulfill({ status: 404, json: { message: "Not Found" } });
       }
       if ((req.headers()["accept"] || "").includes("raw")) return route.fulfill({ status: 200, body: file.buf, headers: { "Content-Type": "application/octet-stream" } });
@@ -49,7 +54,7 @@ class FakeRepo {
       const body = JSON.parse(req.postData()), cur = this.files.get(p);
       if (cur && body.sha !== cur.sha) return route.fulfill({ status: cur && !body.sha ? 422 : 409, json: { message: "sha mismatch" } });
       const sha = this.put(p, Buffer.from(body.content, "base64"));
-      return route.fulfill({ status: 200, json: { content: { sha, path: p } } });
+      return route.fulfill({ status: 200, json: { content: { sha, path: p.replace(/^S:/, "") } } });
     }
     if (req.method() === "DELETE") {
       const cur = this.files.get(p); if (!cur) return route.fulfill({ status: 404, json: { message: "Not Found" } });
@@ -333,6 +338,64 @@ async function deckReadyPage(b, base, repo) {
 }
 const typeNote = async (page, sel, text) => { await page.click(sel + " .nb-md").catch(() => {}); await page.fill(sel + " textarea", text); await page.dispatchEvent(sel + " textarea", "input"); };
 const saved = (page) => until(async () => (await page.evaluate(() => NBS.status)) === "Saved" && (await page.evaluate(() => NBS.dirty.size)) === 0, 15000);
+
+test("slides repo: new slides and photos go there, notes stay in the library", async (b, base) => {
+  const repo = new FakeRepo(); repo.slides = true;
+  const { ctx, page } = await deckPage(b, base, { repo });
+  await page.setInputFiles(".nb-deck-file", PDF3);
+  await page.waitForFunction(() => document.querySelectorAll(".slide-row").length === 3, null, { timeout: 30000 });
+  const dk = await deckId(page);
+  for (const f of ["p001.webp", "p003.webp", "meta.json", "source.pdf"]) assert(repo.has("S:" + D(dk, f)) && !repo.has(D(dk, f)), "in slides repo: " + f);
+  assert(await saved(page), "saved");
+  assert(repo.list("private/notebook/pages/").length === 1 && repo.list("S:private/notebook/pages/").length === 0, "page JSON in the library");
+  await ctx.close();
+});
+
+test("slides repo: a link deck is queued there", async (b, base) => {
+  const repo = new FakeRepo(); repo.slides = true;
+  const { ctx, page } = await deckPage(b, base, { repo });
+  await page.fill(".nb-deck-link", "https://indico.global/event/1/x.pdf"); await page.press(".nb-deck-link", "Enter");
+  const dk = await deckId(page);
+  await until(() => repo.has("S:private/notebook/queue/" + dk + ".json"), 10000);
+  assert(repo.has("S:private/notebook/queue/" + dk + ".json") && !repo.has("private/notebook/queue/" + dk + ".json"), "queued in slides repo");
+  await ctx.close();
+});
+
+test("slides repo: older slides kept in the library still show", async (b, base) => {
+  const repo = new FakeRepo(); repo.slides = true;
+  const { ctx, page } = await deckReadyPage(b, base, repo);
+  await page.waitForFunction(() => document.querySelector('.slide-row[data-k="1"] img')?.src.startsWith("blob:"), null, { timeout: 10000 });
+  await ctx.close();
+});
+
+test("slides repo: delete forever removes files in both repos", async (b, base) => {
+  const repo = new FakeRepo(); repo.slides = true;
+  repo.setJson(D("dk-o", "meta.json"), { pages: 1, status: "ready" }); repo.put(D("dk-o", "p001.webp"), PNG);
+  repo.setJson("S:" + D("dk-n", "meta.json"), { pages: 1, status: "ready" }); repo.put("S:" + D("dk-n", "p001.webp"), PNG);
+  repo.put("S:private/notebook/img/pg-x/a.webp", PNG);
+  repo.setJson(P("pg-x"), { id: "pg-x", title: "X", updated: 1, blocks: [{ id: "a", type: "deck", deck: "dk-o", notes: {}, t: 1 }, { id: "c", type: "deck", deck: "dk-n", notes: {}, t: 1 }] });
+  repo.setJson("private/notebook/index.json", { pages: [{ id: "pg-x", title: "X", updated: 1, trashed: 5 }] });
+  const { ctx, page } = await open(b, base, { hash: "#notebook?trash=1", repo });
+  page.on("dialog", (d) => d.accept());
+  await page.click("[data-purge]");
+  await until(() => !repo.has(P("pg-x")) && repo.list("S:private/notebook/").length === 0 && repo.list("private/notebook/decks/").length === 0, 10000);
+  assert(repo.list("S:private/notebook/").length === 0, "slides repo emptied: " + repo.list("S:"));
+  assert(repo.list("private/notebook/decks/").length === 0, "library decks emptied");
+  await ctx.close();
+});
+
+test("admin shows storage used, and how to add the slides repo to the key", async (b, base) => {
+  const repo = new FakeRepo();
+  let o = await open(b, base, { hash: "#admin", repo });
+  await o.page.waitForSelector("#adStore .meter");
+  let t = await o.page.textContent("#adStore");
+  assert(/20 MB of 1 GB/.test(t) && /arxiv_radar_slides/.test(t), "library only + hint: " + t);
+  await o.ctx.close();
+  repo.slides = true;
+  o = await open(b, base, { hash: "#admin", repo });
+  await o.page.waitForFunction(() => /Slides/.test(document.querySelector("#adStore")?.textContent || "") && /51 MB of 1 GB/.test(document.querySelector("#adStore").textContent));
+  await o.ctx.close();
+});
 
 test("a ready deck starts folded as a stack and opens on tap", async (b, base) => {
   const repo = new FakeRepo();

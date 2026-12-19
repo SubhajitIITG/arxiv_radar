@@ -158,7 +158,7 @@ function nbB64(blob) {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(blob); });
 }
 async function privPutFile(path, blob, message) {
-  const url = `https://api.github.com/repos/${PRIV_REPO}/contents/private/${path}`;
+  const url = `https://api.github.com/repos/${await repoFor(path)}/contents/private/${path}`;
   const head = await fetch(url, { cache: "no-store", headers: ghHeaders(ADMIN.token) });
   const sha = head.ok ? (await head.json()).sha : null;
   const r = await fetch(url, { method: "PUT", headers: { ...ghHeaders(ADMIN.token), "Content-Type": "application/json" },
@@ -178,8 +178,15 @@ async function nbPutRetry(path, blob, message) {
 }
 async function privBlobUrl(path) {
   if (NBS.blobs.has(path)) return NBS.blobs.get(path);
-  const p = fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/${path}`, { cache: "no-store", headers: { ...ghHeaders(ADMIN.token), Accept: "application/vnd.github.raw+json" } })
-    .then((r) => { if (!r.ok) throw new Error(path + " " + r.status); return r.blob(); }).then((b) => URL.createObjectURL(b));
+  const p = (async () => {
+    let st = 0;
+    for (const repo of await readRepos(path)) {
+      const r = await fetch(`https://api.github.com/repos/${repo}/contents/private/${path}`, { cache: "no-store", headers: { ...ghHeaders(ADMIN.token), Accept: "application/vnd.github.raw+json" } });
+      if (r.ok) return URL.createObjectURL(await r.blob());
+      st = r.status; if (r.status !== 404) break;
+    }
+    throw new Error(path + " " + st);
+  })();
   NBS.blobs.set(path, p); p.catch(() => NBS.blobs.delete(path));
   return p;
 }
@@ -313,19 +320,22 @@ async function nbPurge(ids) {
     const files = sha ? [{ path: `private/${NB_DIR}pages/${id}.json`, sha }] : [];
     files.push(...await nbListDir(`${NB_DIR}img/${id}`));
     for (const b of (page && page.blocks) || []) if (b.type === "deck" && b.deck) files.push(...await nbListDir(`${NB_DIR}decks/${b.deck}`));
-    for (const f of files) await nbDeleteFile(f.path, f.sha).catch(() => {});
+    for (const f of files) await nbDeleteFile(f.path, f.sha, f.repo).catch(() => {});
     try { localStorage.removeItem(nbDraftKey(id)); } catch {}
     NBS.open.delete(id);
   }
 }
+// files of a folder in every repo that may hold it (slides repo and library)
 async function nbListDir(path) {
-  try {
-    const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/${path}`, { cache: "no-store", headers: ghHeaders(ADMIN.token) });
-    const d = r.ok ? await r.json() : []; return Array.isArray(d) ? d.filter((f) => f.type === "file").map((f) => ({ path: f.path, sha: f.sha })) : [];
-  } catch { return []; }
+  const out = [];
+  for (const repo of await readRepos(path)) try {
+    const r = await fetch(`https://api.github.com/repos/${repo}/contents/private/${path}`, { cache: "no-store", headers: ghHeaders(ADMIN.token) });
+    const d = r.ok ? await r.json() : []; if (Array.isArray(d)) out.push(...d.filter((f) => f.type === "file").map((f) => ({ path: f.path, sha: f.sha, repo })));
+  } catch {}
+  return out;
 }
-async function nbDeleteFile(path, sha) {
-  const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/${path}`, { method: "DELETE", headers: { ...ghHeaders(ADMIN.token), "Content-Type": "application/json" },
+async function nbDeleteFile(path, sha, repo = PRIV_REPO) {
+  const r = await fetch(`https://api.github.com/repos/${repo}/contents/${path}`, { method: "DELETE", headers: { ...ghHeaders(ADMIN.token), "Content-Type": "application/json" },
     body: JSON.stringify({ message: "notebook: delete forever", sha }) });
   if (!r.ok) throw await ghErr(r, "Could not delete (" + r.status + ")");
 }
@@ -518,8 +528,8 @@ async function nbDeckMeta(deck, fresh) {
   NBS.metas[deck] = data || null; return NBS.metas[deck];
 }
 async function nbWriteMeta(deck, meta) {
-  let sha = null; try { sha = (await privRead(nbDeckPath(deck, "meta.json"))).sha; } catch {}
-  await privWrite(nbDeckPath(deck, "meta.json"), meta, sha, "notebook: deck " + deck);
+  let sha = null, repo = null; try { ({ sha, repo } = await privRead(nbDeckPath(deck, "meta.json"))); } catch {}
+  await privWrite(nbDeckPath(deck, "meta.json"), meta, sha, "notebook: deck " + deck, repo);
   NBS.metas[deck] = meta;
 }
 

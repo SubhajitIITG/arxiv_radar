@@ -1077,15 +1077,34 @@ async function renderPeople(q, el) {
 /* ---- private JSON files that the page edits (owner only) ---- */
 const jsonDec = (c) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\n/g, "")), (x) => x.charCodeAt(0))));
 const jsonEnc = (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o, null, 1))));
-async function privRead(path) {
-  const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/${path}`, { cache: "no-store", headers: ghHeaders(ADMIN.token) });
-  if (r.status === 404) return { data: null, sha: null };
-  if (!r.ok) throw new Error(path + " " + r.status);
-  const d = await r.json();
-  return { data: jsonDec(d.content), sha: d.sha };
+/* Notebook slides and photos live in a second private repo (MEDIA_REPO) once the key can reach it;
+   until then, and for older files, they stay in PRIV_REPO. Reads look in the slides repo first, then the library. */
+const MEDIA_REPO = "SubhajitIITG/arxiv_radar_slides";
+let MEDIA_ON = null;
+function mediaOn() {
+  if (!ADMIN) return Promise.resolve(false);
+  return (MEDIA_ON ||= fetch(`https://api.github.com/repos/${MEDIA_REPO}`, { cache: "no-store", headers: ghHeaders(ADMIN.token) })
+    .then((r) => { if (r.ok) return true; if (r.status !== 404 && r.status !== 403) MEDIA_ON = null; return false; })
+    .catch(() => { MEDIA_ON = null; return false; }));
 }
-async function privWrite(path, data, sha, message) {
-  const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/${path}`, { method: "PUT", headers: { ...ghHeaders(ADMIN.token), "Content-Type": "application/json" },
+const isMedia = (path) => /^notebook\/(decks|img|queue)\//.test(path);
+async function repoFor(path) { return isMedia(path) && (await mediaOn()) ? MEDIA_REPO : PRIV_REPO; }
+async function readRepos(path) { const r = await repoFor(path); return r === PRIV_REPO ? [PRIV_REPO] : [r, PRIV_REPO]; }
+
+async function privRead(path) {
+  for (const repo of await readRepos(path)) {
+    const r = await fetch(`https://api.github.com/repos/${repo}/contents/private/${path}`, { cache: "no-store", headers: ghHeaders(ADMIN.token) });
+    if (r.status === 404) continue;
+    if (!r.ok) throw new Error(path + " " + r.status);
+    const d = await r.json();
+    return { data: jsonDec(d.content), sha: d.sha, repo };
+  }
+  return { data: null, sha: null, repo: null };
+}
+// repo: where the file was read from (so an update goes to the same place); new files go where repoFor says
+async function privWrite(path, data, sha, message, repo) {
+  repo = (sha && repo) || (await repoFor(path));
+  const r = await fetch(`https://api.github.com/repos/${repo}/contents/private/${path}`, { method: "PUT", headers: { ...ghHeaders(ADMIN.token), "Content-Type": "application/json" },
     body: JSON.stringify({ message, content: jsonEnc(data), ...(sha ? { sha } : {}) }) });
   if (!r.ok) throw await ghErr(r, r.status === 403 ? "This key cannot write to the private repo" : "Could not save (" + r.status + ")");
   return (await r.json()).content.sha;
@@ -1440,6 +1459,18 @@ function csToRx(p) { // same as classify._cs: {...} marks a case-sensitive part
   }
   return out;
 }
+// how full the private repos are (GitHub reports repo size in KB, updated with some delay)
+async function renderStorage(box) {
+  const size = (repo) => fetch(`https://api.github.com/repos/${repo}`, { cache: "no-store", headers: ghHeaders(ADMIN.token) }).then((r) => (r.ok ? r.json() : null)).then((d) => (d ? d.size : null)).catch(() => null);
+  const [lib, med] = await Promise.all([size(PRIV_REPO), size(MEDIA_REPO)]);
+  const mb = (kb) => Math.max(1, Math.round(kb / 1024));
+  const row = (name, repo, kb) => { const pct = Math.min(100, (kb / (1024 * 1024)) * 100);
+    return `<div class="meter-row"><div><b>${name}</b> <span>${mb(kb)} MB of 1 GB</span>${pct >= 70 ? ' <span class="warn">getting full</span>' : ""}</div>
+      <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(0)}" aria-label="${name} storage"><i style="width:${Math.max(pct, 0.6).toFixed(1)}%"></i></div>
+      <div class="muted small">${esc(repo)}</div></div>`; };
+  box.innerHTML = (med != null ? row("Slides and photos", MEDIA_REPO, med) : "") + (lib != null ? row(med != null ? "Notes and older slides" : "Notes, slides and photos", PRIV_REPO, lib) : "<p>Could not reach GitHub.</p>")
+    + (med == null ? `<p class="small">New slides are saved in <b>${esc(PRIV_REPO.split("/")[1])}</b>. To keep them in their own repo, open your key on <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">GitHub → Fine-grained tokens</a>, choose <b>Edit</b>, and add <b>${esc(MEDIA_REPO.split("/")[1])}</b> under Repository access (Contents: Read and write). The key itself stays the same.</p>` : "");
+}
 async function renderAdmin(q, el) {
   const head = `<header class="head"><div class="kicker">Owner only</div><h1 class="h-page">Admin</h1></header>`;
   if (!ADMIN) {
@@ -1461,6 +1492,7 @@ async function renderAdmin(q, el) {
     <div class="toolbar"><a class="btn" href="https://github.com/SubhajitIITG/arxiv_radar/actions/workflows/update.yml" target="_blank" rel="noopener">Run an update on GitHub ↗</a>
       <span class="muted small">There you can also tick Reclassify (after editing your profile), Cite all or People.</span></div>
     <div class="sec"><h2>Data</h2></div><div id="adData" class="muted small"></div>
+    <div class="sec"><h2>Notebook storage</h2><span class="n">private repos · GitHub asks to keep each under 1 GB</span></div><div id="adStore" class="muted small">Checking…</div>
     <div class="sec"><h2>Research profile</h2><span class="n">private · used for For you</span></div>
     <p class="muted small">One regular expression per line ({…} = case-sensitive part). New papers use it at the next update; tick “Reclassify” when running an update to re-score stored papers.</p>
     <div id="adProf">Loading…</div>`;
@@ -1468,6 +1500,7 @@ async function renderAdmin(q, el) {
   renderMe($("#adMe", el));
   const n = (x) => x.toLocaleString();
   $("#adData", el).innerHTML = `Papers in your areas: ${n(Object.values(S.stats).reduce((t, v) => t + (v.total || 0), 0))} (${S.months[0]} – ${S.months.at(-1)}) · journal months: ${S.pubMonths.length} (${S.pubMonths[0] || "—"} – ${S.pubMonths.at(-1) || "—"}) · data updated ${esc(ago(S.index.updated))}`;
+  renderStorage($("#adStore", el));
   fetch("https://api.github.com/repos/SubhajitIITG/arxiv_radar/actions/workflows/update.yml/runs?per_page=6").then((r) => r.json()).then((d) => {
     $("#adRuns", el).innerHTML = (d.workflow_runs || []).map((r) => `<div>${r.conclusion === "success" ? "✓" : r.status !== "completed" ? "…" : "✗"} <a href="${r.html_url}" target="_blank" rel="noopener">${esc(r.created_at.replace("T", " ").slice(0, 16))} UTC</a> · ${esc(r.event)} · ${esc(r.conclusion || r.status)}</div>`).join("") || "No runs.";
   }).catch(() => { $("#adRuns", el).textContent = "Could not reach GitHub."; });

@@ -327,11 +327,30 @@ async function deckReadyPage(b, base, repo) {
   repo.put(D("dk-r", "p001.webp"), PNG); repo.put(D("dk-r", "p002.webp"), PNG);
   repo.setJson(P("pg-r"), { id: "pg-r", title: "R", updated: 1, blocks: [{ id: "bt", type: "text", md: "x", t: 1 }, { id: "bd", type: "deck", deck: "dk-r", note: "", notes: {}, hide: false, t: 1 }] });
   const o = await open(b, base, { hash: "#notebook?p=pg-r", repo });
+  await o.page.click(".nb-stack");
   await o.page.waitForSelector(".slide-row");
   return o;
 }
 const typeNote = async (page, sel, text) => { await page.click(sel + " .nb-md").catch(() => {}); await page.fill(sel + " textarea", text); await page.dispatchEvent(sel + " textarea", "input"); };
 const saved = (page) => until(async () => (await page.evaluate(() => NBS.status)) === "Saved" && (await page.evaluate(() => NBS.dirty.size)) === 0, 15000);
+
+test("a ready deck starts folded as a stack and opens on tap", async (b, base) => {
+  const repo = new FakeRepo();
+  repo.setJson(D("dk-r", "meta.json"), { title: "Talk", pages: 2, status: "ready", source: "upload" });
+  repo.put(D("dk-r", "p001.webp"), PNG); repo.put(D("dk-r", "p002.webp"), PNG);
+  repo.setJson(P("pg-r"), { id: "pg-r", title: "R", updated: 1, blocks: [{ id: "bd", type: "deck", deck: "dk-r", note: "", notes: { 2: { md: "plot", t: 1 } }, hide: false, t: 1 }] });
+  const { ctx, page } = await open(b, base, { hash: "#notebook?p=pg-r", repo });
+  await page.waitForSelector(".nb-stack");
+  assert((await page.$$(".slide-row")).length === 0, "no slides while folded");
+  const txt = await page.textContent(".nb-stack");
+  assert(txt.includes("2 slides") && txt.includes("1 with notes"), "stack summary: " + txt);
+  await page.waitForFunction(() => document.querySelector(".nb-stack img")?.src.startsWith("blob:"));
+  await page.click(".nb-stack");
+  await page.waitForFunction(() => document.querySelectorAll(".slide-row").length === 2);
+  await page.click(".nb-fold");
+  await page.waitForSelector(".nb-stack");
+  await ctx.close();
+});
 
 test("remove a slide from a deck, then restore it", async (b, base) => {
   const repo = new FakeRepo(); const { ctx, page } = await deckReadyPage(b, base, repo);

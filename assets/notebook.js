@@ -3,7 +3,7 @@
 
 /* ================================================================ storage */
 const NB_DIR = "notebook/";
-const NBS = { showGone: {}, status: "Saved", shas: {}, index: null, indexSha: null, timers: {}, dirty: new Map(), blobs: new Map(),
+const NBS = { showGone: {}, unfold: {}, status: "Saved", shas: {}, index: null, indexSha: null, timers: {}, dirty: new Map(), blobs: new Map(),
   open: new Map(), // pages opened or made in this tab, by id (their titles are newer than the index's)
   inflight: new Set(), again: new Set(), lastSave: {},
   minGap: 10000,          // at most one commit per page every 10 s while typing (GitHub limits commits per hour)
@@ -542,6 +542,8 @@ async function nbWireDeck(page, b, el) {
 
 function nbDrawDeck(page, b, el, body, meta) {
   clearTimeout(NBS.polls[b.deck]);
+  // a deck added or fetched in this visit opens when ready; decks already there start folded as a stack
+  if (!meta || meta.status !== "ready") NBS.unfold[b.id] = true;
   if (!meta) { body.innerHTML = `<p class="nb-deck-hint">Add the talk's slides. Each slide gets its own note beside it.</p>${nbChooserHTML(false)}`; }
   else if (meta.status === "queued" || meta.status === "uploading") {
     body.innerHTML = `<p class="nb-deck-wait">${meta.status === "uploading" ? "Uploading slides…" : "Fetching the slides. This takes about a minute; you can keep writing."}</p><p class="nb-progress"></p>`;
@@ -560,6 +562,7 @@ function nbDrawDeck(page, b, el, body, meta) {
   } else {
     b.gone = b.gone || {};
     const isGone = (k) => !!(b.gone[k] && b.gone[k].on);
+    if (!NBS.unfold[b.id]) return nbDrawStack(page, b, el, body, meta, isGone);
     const nGone = Array.from({ length: meta.pages || 0 }, (_, k) => k + 1).filter(isGone).length;
     const showGone = !!NBS.showGone[b.id] && nGone > 0;
     const rows = Array.from({ length: meta.pages || 0 }, (_, k) => k + 1).map((k) => {
@@ -570,9 +573,10 @@ function nbDrawDeck(page, b, el, body, meta) {
     }).join("");
     const goneCtl = nGone ? ` · ${nGone} removed <button class="nb-show-gone linkish" type="button">${showGone ? "hide them" : "show to restore"}</button>` : "";
     body.innerHTML = `<div class="nb-deck-head"><b>${nbE(meta.title || "Slides")}</b><span class="nb-meta">${meta.pages - nGone} slides${goneCtl}${/^https?:/.test(meta.source || "") ? ` · <a href="${nbE(meta.source)}" target="_blank" rel="noopener">source</a>` : ""}</span>
-      <label class="nb-hide-l"><input type="checkbox" class="nb-hide" ${b.hide ? "checked" : ""}> Hide slides without notes</label></div>
+      <label class="nb-hide-l"><input type="checkbox" class="nb-hide" ${b.hide ? "checked" : ""}> Hide slides without notes</label><button class="btn ghost nb-fold" type="button">Fold</button></div>
       ${nbNoteHTML(b.note, "note")}<div class="slide-rows">${rows}</div>`;
     body.querySelector(".nb-hide").onchange = (e) => { b.hide = e.target.checked; b.t = Date.now(); nbScheduleSave(page); nbDrawDeck(page, b, el, body, meta); };
+    body.querySelector(".nb-fold").onclick = () => { NBS.unfold[b.id] = false; nbDrawDeck(page, b, el, body, meta); el.scrollIntoView({ block: "nearest" }); };
     const sg = body.querySelector(".nb-show-gone");
     if (sg) sg.onclick = () => { NBS.showGone[b.id] = !showGone; nbDrawDeck(page, b, el, body, meta); };
     // removing a slide only hides it (the image stays in the repo), so it can be brought back
@@ -654,6 +658,19 @@ async function nbDeckFromFile(page, b, el, body, file) {
     toast("Could not add the slides: " + e.message);
     nbDrawDeck(page, b, el, body, NBS.metas[b.deck] || null);
   }
+}
+
+// a folded deck: one card that looks like a pile of slides, with the first kept slide on top
+function nbDrawStack(page, b, el, body, meta, isGone) {
+  const ks = Array.from({ length: meta.pages || 0 }, (_, k) => k + 1).filter((k) => !isGone(k));
+  const withNotes = ks.filter((k) => b.notes[k] && (b.notes[k].md || "").trim()).length;
+  const first = ks[0];
+  body.innerHTML = `<button class="nb-stack" type="button" aria-label="Open all slides of ${nbE(meta.title || "Slides")}">
+    <span class="nb-pile">${first ? `<img alt="Slide ${first}">` : ""}</span>
+    <span class="nb-stack-info"><b>${nbE(meta.title || "Slides")}</b><span class="nb-meta">${ks.length} slides${withNotes ? ` · ${withNotes} with notes` : ""}</span>
+    ${b.note && b.note.trim() ? `<span class="nb-stack-note">${nbE(b.note.trim().slice(0, 160))}</span>` : ""}<span class="btn accent nb-stack-open">Open slides</span></span></button>`;
+  if (first) privBlobUrl(nbDeckPath(b.deck, nbPageFile(first))).then((u) => { const im = body.querySelector(".nb-pile img"); if (im) im.src = u; }).catch(() => {});
+  body.querySelector(".nb-stack").onclick = () => { NBS.unfold[b.id] = true; nbDrawDeck(page, b, el, body, meta); };
 }
 
 function nbViewer(b, meta, k) {

@@ -887,3 +887,17 @@ html.rail-hidden .view { max-width: 100rem; }
 .nb-slide-back { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
   border-radius: 99px; padding: .4rem .9rem; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
 .nb-show-gone { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
+
+/* a folded deck: a small pile of slides; tap to open them all */
+.nb-stack { display: flex; gap: 1.4rem; align-items: center; width: 100%; padding: .6rem 5rem .9rem .2rem; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.nb-pile { position: relative; flex: 0 0 auto; width: min(15rem, 42%); aspect-ratio: 16 / 9; margin: .5rem .9rem .9rem 0; }
+.nb-pile::before, .nb-pile::after { content: ""; position: absolute; inset: 0; border-radius: .5rem; background: var(--surface); border: 1px solid var(--rule); }
+.nb-pile::before { transform: translate(.9rem, .9rem) rotate(2deg); }
+.nb-pile::after { transform: translate(.45rem, .45rem) rotate(1deg); }
+.nb-pile img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; border-radius: .5rem; border: 1px solid var(--rule); background: var(--surface); box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 12%, transparent); transition: transform .15s; }
+.nb-stack:hover .nb-pile img, .nb-stack:focus-visible .nb-pile img { transform: translate(-.2rem, -.2rem); }
+.nb-stack-info { display: flex; flex-direction: column; gap: .35rem; align-items: flex-start; min-width: 0; }
+.nb-stack-note { color: var(--ink-2); font-size: .9rem; }
+.nb-stack-open { margin-top: .4rem; }
+.nb-fold { padding: .25rem .8rem; font-size: .85rem; }
+@media (max-width: 599px) { .nb-stack { flex-direction: column; align-items: flex-start; padding-right: 2.5rem; } .nb-pile { width: 85%; } }

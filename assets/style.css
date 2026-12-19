@@ -747,3 +747,73 @@ input[type="search"].input, .searchbar .input { border-radius: 99px; padding-lef
 .p .abs.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
 .p .abs.clamp .abs-c { display: none; }
 .abs-c { margin-top: .4rem; }
+
+/* ==================================================================== Notebook */
+html.app-mode .rail, html.app-mode .topbar, html.app-mode .ask-fab { display: none !important; }
+html.app-mode main { padding-bottom: 2rem; }
+.nb-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.nb-search { width: 100%; margin: .4rem 0 1rem; border-radius: 99px; }
+.nb-list { display: grid; gap: .7rem; }
+.nb-item { display: grid; gap: .15rem; padding: 1rem 1.2rem; background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow); color: var(--ink); }
+.nb-item:hover { text-decoration: none; box-shadow: var(--shadow-hi); }
+.nb-meta { font-size: .82rem; color: var(--ink-3); }
+.nb-snip { font-size: .9rem; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: .6rem; }
+.nb-back { font-weight: 600; color: var(--ink-2); }
+.nb-status { font-size: .8rem; color: var(--ink-3); }
+.nb-status[data-state="off"] { color: var(--warn-ink); }
+.nb-title { width: 100%; border: 0; background: none; color: var(--ink); font: 700 clamp(1.5rem, 3.2vw, 2.1rem)/1.15 var(--sans); letter-spacing: -.025em; padding: .2rem 0; }
+.nb-title:focus { outline: none; }
+.nb-meta-row { display: flex; gap: .5rem; flex-wrap: wrap; margin: .3rem 0 1rem; }
+.nb-meta-row .input:last-child { flex: 1 1 14rem; min-width: 0; }
+.nb-block { position: relative; background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow); padding: 1rem 1.2rem; margin-bottom: .8rem; }
+.nb-ctl { position: absolute; top: .35rem; right: .35rem; display: flex; gap: 0; opacity: .35; transition: opacity .15s; }
+.nb-block:hover .nb-ctl, .nb-block:focus-within .nb-ctl { opacity: 1; }
+.nb-ctl .icon-btn { width: 30px; height: 30px; }
+.nb-ctl svg { width: 16px; height: 16px; }
+.nb-md { min-height: 1.6rem; cursor: text; padding-right: 5.5rem; overflow-wrap: anywhere; }
+.nb-md h3 { font-size: 1.15rem; margin: .2rem 0 .4rem; } .nb-md h4 { font-size: 1rem; margin: .2rem 0 .3rem; }
+.nb-md p { margin: 0 0 .5rem; } .nb-md ul { margin: 0 0 .5rem; padding-left: 1.2rem; }
+.nb-empty { color: var(--ink-3); }
+.nb-edit textarea { width: 100%; min-height: 6rem; resize: vertical; border: 1px solid var(--rule); border-radius: 14px; padding: .7rem .9rem; font: .95rem/1.55 var(--sans); background: var(--paper); color: var(--ink); }
+.nb-edit textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.nb-tools { display: flex; gap: .3rem; margin-bottom: .35rem; }
+.nb-tools button { border: 1px solid var(--rule); background: var(--surface); border-radius: 99px; padding: .2rem .7rem; font-size: .8rem; cursor: pointer; color: var(--ink); }
+.nb-split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+.nb-left img { width: 100%; border-radius: 12px; display: block; background: var(--soft); cursor: zoom-in; }
+.nb-left iframe { width: 100%; aspect-ratio: 4 / 3; border: 0; border-radius: 12px; background: var(--soft); }
+.nb-linkcard { display: block; padding: 1rem; border-radius: 12px; background: var(--soft); overflow-wrap: anywhere; }
+.nb-slide .nb-md { padding-right: 0; }
+.nb-slide .nb-split { margin-top: 1.6rem; }
+.nb-add { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 2rem; }
+.nb-add label.btn { cursor: pointer; }
+.nb-delpage { margin-left: auto; color: var(--bad); border-color: transparent; background: none; }
+@media (max-width: 899px) { .nb-split { grid-template-columns: 1fr; } }
+.nb-title { resize: none; overflow: hidden; display: block; }
+@media (max-width: 860px) {
+  /* the owner's tab bar holds more tabs than fit on a phone: let it scroll sideways */
+  html.is-admin .rail { justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  html.is-admin .rail::-webkit-scrollbar { display: none; }
+  html.is-admin .rail a[data-tab] { flex: 0 0 auto; min-width: 4.2rem; }
+}
+.nb-deck-choose { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.nb-deck-choose .input { flex: 1 1 18rem; min-width: 0; border-radius: 99px; }
+.nb-deck-choose label { cursor: pointer; }
+.nb-deck-hint, .nb-deck-wait { color: var(--ink-2); margin: 0 0 .6rem; padding-right: 5rem; }
+.nb-deck-fail { background: var(--warn-bg); color: var(--warn-ink); border-radius: 12px; padding: .7rem .9rem; margin: 0 0 .7rem; }
+.nb-progress { font-size: .85rem; color: var(--ink-3); margin: 0; }
+.nb-deck-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1rem; padding-right: 5rem; margin-bottom: .6rem; }
+.nb-hide-l { margin-left: auto; font-size: .85rem; color: var(--ink-2); display: inline-flex; gap: .35rem; align-items: center; cursor: pointer; }
+.nb-deck > .nb-deck-body > .nb-note { margin-bottom: 1rem; }
+.slide-rows { display: grid; gap: 1rem; }
+.slide-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.2rem; align-items: start; padding-top: 1rem; border-top: 1px solid var(--rule); }
+.slide-row[hidden] { display: none; }
+.slide-row .nb-left { position: relative; }
+.slide-row img { min-height: 4rem; }
+.nb-num { position: absolute; right: .5rem; bottom: .5rem; background: color-mix(in srgb, var(--ink) 70%, transparent); color: var(--surface); font-size: .72rem; font-weight: 600; border-radius: 99px; padding: .1rem .5rem; }
+.slide-row .nb-md { padding-right: 0; }
+@media (max-width: 899px) { .slide-row { grid-template-columns: minmax(0, 1fr); gap: .6rem; } }
+.nb-viewer { position: fixed; inset: 0; z-index: 80; background: rgba(10, 10, 10, .92); display: grid; place-items: center; touch-action: pinch-zoom; outline: none; }
+.nb-viewer img { max-width: 96vw; max-height: 86vh; border-radius: 8px; }
+.nb-viewer-bar { position: fixed; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); display: flex; gap: .4rem; align-items: center; background: #fff; color: #121212; border-radius: 99px; padding: .3rem .5rem; }
+.nb-viewer-bar button { border: 0; background: none; font-size: 1.2rem; width: 2.2rem; height: 2.2rem; border-radius: 99px; cursor: pointer; color: inherit; }

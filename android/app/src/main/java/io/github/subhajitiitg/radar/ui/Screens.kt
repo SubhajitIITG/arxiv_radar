@@ -300,6 +300,16 @@ fun ExploreScreen(app: AppState, nav: NavHostController) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            item {
+                androidx.compose.material3.Card(onClick = { nav.navigate("people") }, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("People", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                        Text("Researchers in flavour, EFT and colliders · who works on what", color = Muted, fontSize = 13.sp)
+                    }
+                }
+            }
             if (app.isAdmin) item {
                 androidx.compose.material3.Card(onClick = { nav.navigate("jobs") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),

@@ -47,7 +47,7 @@ const saveAI = () => lsSet("ar-ai", AI);
    Personal data never sits in this public repo: it is read from the private repo with the key. */
 const OWNER = "SubhajitIITG", PRIV_REPO = "SubhajitIITG/arxiv_radar_library";
 let ADMIN = lsGet("ar-admin", null); // { token, login }
-const ADMIN_TABS = new Set(["foryou", "library", "admin", "jobs"]);
+const ADMIN_TABS = new Set(["foryou", "library", "admin", "jobs", "notebook"]);
 const ghHeaders = (tok) => ({ Authorization: `Bearer ${tok}`, "X-GitHub-Api-Version": "2022-11-28" });
 async function privGet(path, tok = ADMIN?.token) {
   const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/${path}`, { cache: "no-store", headers: { ...ghHeaders(tok), Accept: "application/vnd.github.raw+json" } });
@@ -289,6 +289,7 @@ function paperHTML(p, { lead = false, open = false } = {}) {
       <button class="act ai" data-act="ai" title="Summarise with your API key (Settings)">${ICON.ai}Summarise</button>
       <a class="act" href="${CLAUDE_URL(paperPrompt(p))}" target="_blank" rel="noopener" title="Open in claude.ai with this paper filled in – works with any Claude account">${ICON.ai.replace("<svg", '<svg style="opacity:.6"')}Ask Claude</a>
       <button class="act" data-act="cite">${ICON.cite}Cite</button>
+      ${ADMIN && a && window.NB_PAPERS && NB_PAPERS[a] ? `<a class="act nb-badge" href="#notebook?p=${encodeURIComponent(NB_PAPERS[a])}" title="You mention this paper in your notebook">${ICON.note}In your notebook</a>` : ""}
       ${a ? `<a class="act" href="https://arxiv.org/pdf/${a}" target="_blank" rel="noopener">${ICON.pdf}PDF</a>` : ""}
       ${p.doi ? `<a class="act" href="https://doi.org/${esc(p.doi)}" target="_blank" rel="noopener" title="Journal version">${ICON.abs.replace("M5 7h14M5 12h14M5 17h9", "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6")}Journal</a>` : ""}
       <button class="act" data-act="abs">${ICON.abs}<span>${open ? "Less" : "Full abstract"}</span></button>
@@ -633,7 +634,7 @@ function go(tab, q) {
   const h = "#" + tab + (qs ? "?" + qs : "");
   if (location.hash === h) route(); else location.hash = h;
 }
-const VIEWS = { today: renderToday, foryou: renderForYou, people: renderPeople, topic: renderTopic, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings, admin: renderAdmin, jobs: renderJobs, about: renderAbout };
+const VIEWS = { today: renderToday, foryou: renderForYou, people: renderPeople, topic: renderTopic, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings, admin: renderAdmin, jobs: renderJobs, about: renderAbout, notebook: (q, el) => renderNotebook(q, el) };
 let lastTab = null;
 function route() {
   const { tab, q } = parseHash();
@@ -1086,8 +1087,15 @@ async function privRead(path) {
 async function privWrite(path, data, sha, message) {
   const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/${path}`, { method: "PUT", headers: { ...ghHeaders(ADMIN.token), "Content-Type": "application/json" },
     body: JSON.stringify({ message, content: jsonEnc(data), ...(sha ? { sha } : {}) }) });
-  if (!r.ok) throw Object.assign(new Error(r.status === 403 ? "This key cannot write to the private repo" : "Could not save (" + r.status + ")"), { status: r.status });
+  if (!r.ok) throw await ghErr(r, r.status === 403 ? "This key cannot write to the private repo" : "Could not save (" + r.status + ")");
   return (await r.json()).content.sha;
+}
+// an error for a failed GitHub write; rate limits are marked retry, with how long GitHub asked us to wait
+async function ghErr(r, msg) {
+  const body = await r.text().catch(() => "");
+  const limited = r.status === 429 || (r.status === 403 && (r.headers.get("x-ratelimit-remaining") === "0" || r.headers.has("retry-after") || /rate limit/i.test(body)));
+  const wait = (+r.headers.get("retry-after") || 0) * 1000;
+  return Object.assign(new Error(limited ? "GitHub asked to slow down" : msg), { status: r.status, retry: limited, wait });
 }
 
 /* ---- People watchlist (private/people_watch.json); watched people are also followed for new papers ---- */

@@ -59,7 +59,7 @@
 
   function blockText(b) {
     if (b.type === "text") return b.md || "";
-    if (b.type === "deck") return [b.note || "", ...Object.keys(b.notes || {}).sort((x, y) => x - y).map((k) => b.notes[k].md || "")].join("\n");
+    if (b.type === "deck") return [b.note || "", ...Object.keys(b.notes || {}).filter((k) => !(b.gone && b.gone[k] && b.gone[k].on)).sort((x, y) => x - y).map((k) => b.notes[k].md || "")].join("\n");
     return [b.note || "", b.url || ""].join("\n");
   }
   function pageEntry(page) {
@@ -93,7 +93,7 @@
       const o = O.get(b.id); if (!o) return b;
       const [l, r] = localNewer ? [b, o] : [o, b];
       const win = (l.t || 0) >= (r.t || 0) ? l : r;
-      return win.type === "deck" ? { ...win, notes: mergeNotes(l.notes, r.notes) } : win;
+      return win.type === "deck" ? { ...win, notes: mergeNotes(l.notes, r.notes), gone: mergeNotes(l.gone, r.gone) } : win;
     };
     const blocks = (base.blocks || []).map(pick);
     const ids = new Set(blocks.map((b) => b.id));

@@ -3,7 +3,7 @@
 
 /* ================================================================ storage */
 const NB_DIR = "notebook/";
-const NBS = { status: "Saved", shas: {}, index: null, indexSha: null, timers: {}, dirty: new Map(), blobs: new Map(),
+const NBS = { showGone: {}, status: "Saved", shas: {}, index: null, indexSha: null, timers: {}, dirty: new Map(), blobs: new Map(),
   open: new Map(), // pages opened or made in this tab, by id (their titles are newer than the index's)
   inflight: new Set(), again: new Set(), lastSave: {},
   minGap: 10000,          // at most one commit per page every 10 s while typing (GitHub limits commits per hour)
@@ -558,16 +558,31 @@ function nbDrawDeck(page, b, el, body, meta) {
   } else if (meta.status === "failed") {
     body.innerHTML = `<p class="nb-deck-fail">${nbE(meta.reason || "The slides could not be fetched.")}</p>${nbChooserHTML(true, meta.source)}`;
   } else {
+    b.gone = b.gone || {};
+    const isGone = (k) => !!(b.gone[k] && b.gone[k].on);
+    const nGone = Array.from({ length: meta.pages || 0 }, (_, k) => k + 1).filter(isGone).length;
+    const showGone = !!NBS.showGone[b.id] && nGone > 0;
     const rows = Array.from({ length: meta.pages || 0 }, (_, k) => k + 1).map((k) => {
-      const has = !!(b.notes[k] && b.notes[k].md && b.notes[k].md.trim());
-      return `<div class="slide-row" data-k="${k}" ${b.hide && !has ? "hidden" : ""}><div class="nb-left"><img alt="Slide ${k}" data-src="${nbDeckPath(b.deck, nbPageFile(k))}" loading="lazy"><span class="nb-num">${k}</span></div>${nbNoteHTML(b.notes[k]?.md || "", "n" + k)}</div>`;
+      const has = !!(b.notes[k] && b.notes[k].md && b.notes[k].md.trim()), gone = isGone(k);
+      const hide = gone ? !showGone : b.hide && !has;
+      const btn = gone ? `<button class="nb-slide-back" type="button">Restore slide ${k}</button>` : `<button class="nb-slide-rm" type="button" aria-label="Remove slide ${k}" title="Remove this slide">✕</button>`;
+      return `<div class="slide-row${gone ? " gone" : ""}" data-k="${k}" ${hide ? "hidden" : ""}><div class="nb-left"><img alt="Slide ${k}" data-src="${nbDeckPath(b.deck, nbPageFile(k))}" loading="lazy"><span class="nb-num">${k}</span>${btn}</div>${nbNoteHTML(b.notes[k]?.md || "", "n" + k)}</div>`;
     }).join("");
-    body.innerHTML = `<div class="nb-deck-head"><b>${nbE(meta.title || "Slides")}</b><span class="nb-meta">${meta.pages} slides${/^https?:/.test(meta.source || "") ? ` · <a href="${nbE(meta.source)}" target="_blank" rel="noopener">source</a>` : ""}</span>
+    const goneCtl = nGone ? ` · ${nGone} removed <button class="nb-show-gone linkish" type="button">${showGone ? "hide them" : "show to restore"}</button>` : "";
+    body.innerHTML = `<div class="nb-deck-head"><b>${nbE(meta.title || "Slides")}</b><span class="nb-meta">${meta.pages - nGone} slides${goneCtl}${/^https?:/.test(meta.source || "") ? ` · <a href="${nbE(meta.source)}" target="_blank" rel="noopener">source</a>` : ""}</span>
       <label class="nb-hide-l"><input type="checkbox" class="nb-hide" ${b.hide ? "checked" : ""}> Hide slides without notes</label></div>
       ${nbNoteHTML(b.note, "note")}<div class="slide-rows">${rows}</div>`;
     body.querySelector(".nb-hide").onchange = (e) => { b.hide = e.target.checked; b.t = Date.now(); nbScheduleSave(page); nbDrawDeck(page, b, el, body, meta); };
+    const sg = body.querySelector(".nb-show-gone");
+    if (sg) sg.onclick = () => { NBS.showGone[b.id] = !showGone; nbDrawDeck(page, b, el, body, meta); };
+    // removing a slide only hides it (the image stays in the repo), so it can be brought back
+    const setGone = (k, on) => { b.gone[k] = { on, t: Date.now() }; b.t = Date.now(); nbScheduleSave(page); nbDrawDeck(page, b, el, body, meta); };
     body.querySelectorAll(".slide-rows > .slide-row").forEach((row) => {
       const k = row.dataset.k, img = row.querySelector("img");
+      const rm = row.querySelector(".nb-slide-rm"), back = row.querySelector(".nb-slide-back");
+      if (rm) rm.onclick = () => { const md = b.notes[k]?.md || ""; if (md.trim() && !confirm(`Slide ${k} has a note. Remove the slide and its note? You can restore it later.`)) return; setGone(k, true); };
+      if (back) back.onclick = () => setGone(k, false);
+      if (row.hidden && row.classList.contains("gone")) return;
       const io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) { io.disconnect(); privBlobUrl(img.dataset.src).then((u) => (img.src = u)).catch(() => (img.alt = "Slide not available")); } }, { rootMargin: "600px" });
       io.observe(row);
       img.onclick = () => nbViewer(b, meta, +k);
@@ -642,10 +657,11 @@ async function nbDeckFromFile(page, b, el, body, file) {
 }
 
 function nbViewer(b, meta, k) {
+  const kept = Array.from({ length: meta.pages }, (_, i) => i + 1).filter((i) => !(b.gone && b.gone[i] && b.gone[i].on));
   const ov = document.createElement("div"); ov.className = "nb-viewer"; ov.tabIndex = -1;
-  const show = async () => { ov.innerHTML = `<img alt="Slide ${k}"><div class="nb-viewer-bar"><button data-v="-1" aria-label="Previous">‹</button><span>${k} / ${meta.pages}</span><button data-v="1" aria-label="Next">›</button><button data-v="x" aria-label="Close">✕</button></div>`;
+  const show = async () => { ov.innerHTML = `<img alt="Slide ${k}"><div class="nb-viewer-bar"><button data-v="-1" aria-label="Previous">‹</button><span>${kept.indexOf(k) + 1 || k} / ${kept.length}</span><button data-v="1" aria-label="Next">›</button><button data-v="x" aria-label="Close">✕</button></div>`;
     ov.querySelector("img").src = await privBlobUrl(nbDeckPath(b.deck, nbPageFile(k))).catch(() => ""); };
-  const step = (d) => { k = Math.min(meta.pages, Math.max(1, k + d)); show(); };
+  const step = (d) => { const i = kept.indexOf(k), j = Math.min(kept.length - 1, Math.max(0, (i < 0 ? 0 : i) + d)); if (kept.length) k = kept[j]; show(); };
   ov.onclick = (e) => { const v = e.target.dataset.v; if (v === "x" || e.target === ov) ov.remove(); else if (v) step(+v); };
   ov.onkeydown = (e) => { if (e.key === "Escape") ov.remove(); if (e.key === "ArrowRight") step(1); if (e.key === "ArrowLeft") step(-1); };
   document.body.appendChild(ov); show(); ov.focus();

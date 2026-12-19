@@ -49,6 +49,22 @@ test("mergePage: deck notes merge per slide by newer t", () => {
   assert.equal(n[4].md, "z");
 });
 
+test("mergePage: removed slides merge per slide by newer t", () => {
+  const local = { blocks: [{ id: "d", type: "deck", t: 1, notes: {}, gone: { 2: { on: true, t: 5 }, 3: { on: false, t: 9 } } }] };
+  const remote = { blocks: [{ id: "d", type: "deck", t: 1, notes: {}, gone: { 3: { on: true, t: 4 }, 4: { on: true, t: 1 } } }] };
+  const g = NB.mergePage(local, remote).blocks[0].gone;
+  assert.equal(g[2].on, true);
+  assert.equal(g[3].on, false);
+  assert.equal(g[4].on, true);
+});
+
+test("pageEntry: notes on removed slides are not searched", () => {
+  const e = NB.pageEntry({ id: "p", blocks: [{ type: "deck", note: "", notes: { 1: { md: "kept" }, 2: { md: "dropped 2409.12345" } }, gone: { 2: { on: true, t: 1 } } }] });
+  assert.match(e.text, /kept/);
+  assert.doesNotMatch(e.text, /dropped/);
+  assert.deepEqual(e.papers, []);
+});
+
 test("pickDraft: newer draft wins", () => {
   assert.equal(NB.pickDraft({ updated: 5, x: "s" }, { updated: 7, x: "d" }).x, "d");
   assert.equal(NB.pickDraft({ updated: 7, x: "s" }, { updated: 5, x: "d" }).x, "s");

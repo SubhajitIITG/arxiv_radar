@@ -876,3 +876,14 @@ html.rail-hidden .view { max-width: 100rem; }
 .nb-head-act [data-nb="trash"] { text-decoration: none; }
 /* the Today filter bar keeps its own width inside the card grid */
 .layout > div > .kindbar { justify-self: start; }
+
+/* remove / restore single slides of a deck */
+.nb-slide-rm { position: absolute; top: .45rem; right: .45rem; width: 1.9rem; height: 1.9rem; border-radius: 99px; border: 0; cursor: pointer;
+  background: color-mix(in srgb, var(--ink) 70%, transparent); color: var(--surface); font-size: .85rem; line-height: 1; opacity: 0; transition: opacity .15s; }
+.slide-row:hover .nb-slide-rm, .nb-slide-rm:focus-visible { opacity: 1; }
+@media (hover: none) { .nb-slide-rm { opacity: .85; } }
+.slide-row.gone img { opacity: .35; filter: grayscale(1); }
+.slide-row.gone .nb-note { opacity: .5; }
+.nb-slide-back { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
+  border-radius: 99px; padding: .4rem .9rem; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
+.nb-show-gone { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }

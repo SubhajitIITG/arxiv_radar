@@ -333,6 +333,33 @@ async function deckReadyPage(b, base, repo) {
 const typeNote = async (page, sel, text) => { await page.click(sel + " .nb-md").catch(() => {}); await page.fill(sel + " textarea", text); await page.dispatchEvent(sel + " textarea", "input"); };
 const saved = (page) => until(async () => (await page.evaluate(() => NBS.status)) === "Saved" && (await page.evaluate(() => NBS.dirty.size)) === 0, 15000);
 
+test("remove a slide from a deck, then restore it", async (b, base) => {
+  const repo = new FakeRepo(); const { ctx, page } = await deckReadyPage(b, base, repo);
+  await page.click('.slide-row[data-k="1"] .nb-slide-rm');
+  await page.waitForFunction(() => document.querySelectorAll(".slide-row:not([hidden])").length === 1);
+  assert((await page.textContent(".nb-deck-head")).includes("1 removed"), "count shown");
+  assert(await saved(page), "saved");
+  assert(repo.json(P("pg-r")).blocks[1].gone["1"].on === true, "stored as removed");
+  assert(repo.has(D("dk-r", "p001.webp")), "image kept for restore");
+  await page.click(".nb-show-gone");
+  await page.click('.slide-row[data-k="1"] .nb-slide-back');
+  await page.waitForFunction(() => document.querySelectorAll(".slide-row:not([hidden])").length === 2 && !document.querySelector(".slide-row.gone"));
+  assert(await saved(page), "saved again");
+  assert(repo.json(P("pg-r")).blocks[1].gone["1"].on === false, "restored in repo");
+  await ctx.close();
+});
+
+test("removing a slide with a note asks first", async (b, base) => {
+  const repo = new FakeRepo(); const { ctx, page } = await deckReadyPage(b, base, repo);
+  await typeNote(page, '.slide-row[data-k="2"]', "keep me");
+  let asked = 0; page.on("dialog", (d) => { asked++; d.dismiss(); });
+  await page.click('.slide-row[data-k="2"] .nb-slide-rm');
+  await page.waitForTimeout(200);
+  assert(asked === 1, "asked");
+  assert((await page.$$eval(".slide-row:not([hidden])", (r) => r.length)) === 2, "not removed when cancelled");
+  await ctx.close();
+});
+
 test("deck notes typed after a save conflict still reach the repo", async (b, base) => {
   const repo = new FakeRepo(); const { ctx, page } = await deckReadyPage(b, base, repo);
   repo.setJson(P("pg-r"), { ...repo.json(P("pg-r")), updated: 2, blocks: [{ id: "bt", type: "text", md: "other device", t: 2 }, repo.json(P("pg-r")).blocks[1]] });

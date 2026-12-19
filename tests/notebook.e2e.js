@@ -37,7 +37,11 @@ class FakeRepo {
     if (f && f.n > 0 && (!f.method || f.method === req.method())) { f.n--; return route.fulfill({ status: f.status, headers: f.headers || {}, json: { message: "fail" } }); }
     if (req.method() === "GET") {
       const file = this.files.get(p);
-      if (!file) return route.fulfill({ status: 404, json: { message: "Not Found" } });
+      if (!file) { // a folder: list its files like GitHub does
+        const kids = this.list(p + "/").filter((k) => !k.slice(p.length + 1).includes("/"));
+        if (kids.length) return route.fulfill({ json: kids.map((k) => ({ type: "file", path: k, sha: this.files.get(k).sha, name: k.split("/").pop() })) });
+        return route.fulfill({ status: 404, json: { message: "Not Found" } });
+      }
       if ((req.headers()["accept"] || "").includes("raw")) return route.fulfill({ status: 200, body: file.buf, headers: { "Content-Type": "application/octet-stream" } });
       return route.fulfill({ json: { content: file.buf.toString("base64"), sha: file.sha, size: file.buf.length } });
     }
@@ -47,7 +51,10 @@ class FakeRepo {
       const sha = this.put(p, Buffer.from(body.content, "base64"));
       return route.fulfill({ status: 200, json: { content: { sha, path: p } } });
     }
-    if (req.method() === "DELETE") { this.files.delete(p); return route.fulfill({ json: {} }); }
+    if (req.method() === "DELETE") {
+      const cur = this.files.get(p); if (!cur) return route.fulfill({ status: 404, json: { message: "Not Found" } });
+      if (JSON.parse(req.postData() || "{}").sha !== cur.sha) return route.fulfill({ status: 409, json: { message: "sha mismatch" } });
+      this.files.delete(p); return route.fulfill({ json: {} }); }
     return route.fulfill({ status: 405, json: {} });
   }
 }
@@ -442,6 +449,119 @@ test("a rate-limited slide upload carries on", async (b, base) => {
   await page.setInputFiles(".nb-deck-file", PDF3);
   await page.waitForFunction(() => document.querySelectorAll(".slide-row").length === 3, null, { timeout: 30000 });
   assert(repo.has(D(dk, "p003.webp")), "all slides uploaded");
+  await ctx.close();
+});
+
+/* ================= subpages and saved links ================= */
+const IDXP = "private/notebook/index.json";
+function confIndex(repo) {
+  repo.setJson(IDXP, { pages: [
+    { id: "pg-c", parent: "", title: "DAE 2026 conference", date: "2026-12-10", labels: [], papers: [], snippet: "" },
+    { id: "pg-t1", parent: "pg-c", title: "Talk on charm mixing", date: "2026-12-11", labels: [], papers: [], snippet: "" },
+    { id: "pg-t2", parent: "pg-c", title: "Talk on kaons", date: "2026-12-12", labels: [], papers: [], snippet: "" },
+    { id: "pg-x", parent: "", title: "Idea", date: "2026-12-01", labels: [], papers: [], snippet: "" } ] });
+  repo.setJson(P("pg-c"), { id: "pg-c", title: "DAE 2026 conference", date: "2026-12-10", labels: [], blocks: [], updated: 1 });
+  repo.setJson(P("pg-t1"), { id: "pg-t1", parent: "pg-c", title: "Talk on charm mixing", date: "2026-12-11", labels: [], blocks: [], updated: 1 });
+}
+
+test("subpage: made under a page, listed there, with the path back", async (b, base) => {
+  const { ctx, page, repo } = await open(b, base, { hash: "#notebook" });
+  await page.waitForSelector("[data-nb=new]"); await newPage(page, "DAE 2026 conference");
+  const parent = await page.evaluate(() => NBV.page.id);
+  await page.click("[data-nb=add-sub]");
+  await page.waitForFunction((p) => NBV.page && NBV.page.id !== p && NBV.page.parent === p, parent);
+  await page.waitForSelector(`.nb-path a[href*="${parent}"]`); // the subpage is on screen
+  await page.fill("#nbTitle", "Talk on charm mixing"); await page.dispatchEvent("#nbTitle", "input");
+  const child = await page.evaluate(() => NBV.page.id);
+  assert((await page.textContent(".nb-path")).includes("DAE 2026 conference"), "path shows the parent: " + (await page.textContent(".nb-path")));
+  assert(await until(() => (repo.json(P(child)) || {}).parent === parent), "parent stored with the page");
+  assert(await until(() => (repo.json(IDXP)?.pages || []).some((e) => e.id === child && e.parent === parent && e.title.includes("charm"))), "index knows the parent");
+  await page.click(`.nb-path a[href*="${parent}"]`);
+  await page.waitForSelector(`.nb-subs a[data-id="${child}"]`);
+  assert((await page.textContent(".nb-subs")).includes("Talk on charm mixing"), "listed under the parent");
+  await ctx.close();
+});
+
+test("notebook list: top-level pages with a subpage count; search finds subpages", async (b, base) => {
+  const repo = new FakeRepo(); confIndex(repo);
+  const { ctx, page } = await open(b, base, { hash: "#notebook", repo });
+  await page.waitForSelector('.nb-item[data-id="pg-c"]');
+  assert(!(await page.$('.nb-item[data-id="pg-t1"]')), "subpages not at the top level");
+  assert((await page.textContent('.nb-item[data-id="pg-c"]')).includes("2 subpages"), "count shown");
+  await page.fill("#nbSearch", "kaons"); await page.dispatchEvent("#nbSearch", "input");
+  await page.waitForSelector('.nb-item[data-id="pg-t2"]');
+  assert((await page.textContent('.nb-item[data-id="pg-t2"]')).includes("in DAE 2026 conference"), "shows where it lives");
+  await ctx.close();
+});
+
+test("deleting a page moves it and its subpages to the trash", async (b, base) => {
+  const repo = new FakeRepo(); confIndex(repo);
+  const { ctx, page } = await open(b, base, { hash: "#notebook?p=pg-c", repo });
+  await page.waitForSelector(".nb-subs");
+  let msg = ""; page.once("dialog", (d) => { msg = d.message(); d.accept(); });
+  await page.click("[data-nb=del-page]");
+  const live = () => repo.json(IDXP).pages.filter((e) => !e.trashed).map((e) => e.id).join();
+  assert(await until(() => live() === "pg-x"), "only the unrelated page left: " + live());
+  assert(repo.json(IDXP).pages.filter((e) => e.trashed).length === 3, "three in the trash");
+  assert(repo.has(P("pg-c")) && repo.has(P("pg-t1")), "page files kept as backup");
+  assert(msg.includes("2 subpages") && /trash/i.test(msg), "asked first: " + msg);
+  await page.waitForSelector('.nb-item[data-id="pg-x"]');
+  assert(!(await page.$('.nb-item[data-id="pg-c"]')), "not in the list");
+  await page.fill("#nbSearch", "kaons"); await page.dispatchEvent("#nbSearch", "input");
+  await page.waitForFunction(() => document.querySelector("#v-notebook").textContent.includes("No pages match"));
+  await ctx.close();
+});
+
+function trashIndex(repo) {
+  confIndex(repo);
+  const ix = repo.json(IDXP); ix.pages.forEach((e) => { if (e.id !== "pg-x") e.trashed = 5; }); repo.setJson(IDXP, ix);
+}
+test("trash: restore brings a page back with its subpages", async (b, base) => {
+  const repo = new FakeRepo(); trashIndex(repo);
+  const { ctx, page } = await open(b, base, { hash: "#notebook", repo });
+  await page.click(".nb-trash-link");
+  await page.waitForSelector('.nb-trash .nb-item[data-id="pg-c"]');
+  assert(!(await page.$('.nb-trash .nb-item[data-id="pg-t1"]')), "subpages travel with their page");
+  await page.click('.nb-trash [data-restore="pg-c"]');
+  assert(await until(() => repo.json(IDXP).pages.every((e) => !e.trashed)), "all restored");
+  await page.goto(base + "/index.html#notebook");
+  await page.waitForSelector('.nb-item[data-id="pg-c"]');
+  await ctx.close();
+});
+
+test("trash: delete forever removes the page files", async (b, base) => {
+  const repo = new FakeRepo(); trashIndex(repo);
+  const { ctx, page } = await open(b, base, { hash: "#notebook?trash=1", repo });
+  await page.waitForSelector('.nb-trash [data-purge="pg-c"]');
+  page.once("dialog", (d) => d.accept());
+  await page.click('.nb-trash [data-purge="pg-c"]');
+  assert(await until(() => repo.json(IDXP).pages.map((e) => e.id).join() === "pg-x"), "gone from the index");
+  assert(await until(() => !repo.has(P("pg-c")) && !repo.has(P("pg-t1"))), "files deleted");
+  await page.waitForFunction(() => /Trash is empty/.test(document.querySelector("#v-notebook").textContent));
+  await ctx.close();
+});
+
+test("saved link shows the site and opens in a new tab", async (b, base) => {
+  const { ctx, page } = await open(b, base, { hash: "#notebook" });
+  await page.waitForSelector("[data-nb=new]"); await newPage(page, "Links");
+  await page.click("[data-nb=add-link]");
+  await page.fill(".nb-link-in", "https://indico.cern.ch/event/1234/contributions/5678/");
+  await page.press(".nb-link-in", "Enter");
+  await page.waitForSelector(".nb-linkcard");
+  const c = await page.$eval(".nb-linkcard", (a) => [a.target, a.querySelector(".nb-host")?.textContent, a.textContent]);
+  assert(c[0] === "_blank" && c[1] === "indico.cern.ch" && /Open/.test(c[2]), "card: " + c);
+  await ctx.close();
+});
+
+test("slides box: just save the link, without fetching the PDF", async (b, base) => {
+  const { ctx, page, repo } = await deckPage(b, base);
+  const bid = await page.$eval(".nb-deck", (e) => e.dataset.bid);
+  await page.fill(".nb-deck-link", "https://indico.cern.ch/event/1/contributions/2/");
+  await page.click(".nb-deck-save-link");
+  await page.waitForSelector(".nb-linkcard");
+  assert(!repo.list("private/notebook/queue/").length, "nothing queued");
+  const id = await page.evaluate(() => NBV.page.id);
+  assert(await until(() => (repo.json(P(id))?.blocks || []).some((x) => x.id === bid && x.type === "slide" && x.url.includes("indico"))), "saved as a link block");
   await ctx.close();
 });
 

@@ -65,7 +65,7 @@
   function pageEntry(page) {
     const text = (page.blocks || []).map(blockText).join("\n");
     const plain = text.replace(/[#*_`>\[\]()]/g, " ").replace(/\s+/g, " ").trim();
-    return { id: page.id, title: page.title || "", date: page.date || "", labels: page.labels || [], updated: page.updated || 0,
+    return { id: page.id, parent: page.parent || "", title: page.title || "", date: page.date || "", labels: page.labels || [], updated: page.updated || 0,
       papers: arxivIds(text), snippet: plain.slice(0, 140), text: plain.slice(0, 6000) };
   }
 
@@ -113,5 +113,22 @@
     return mergePage(draft, serverPage);
   }
 
-  return { esc, newId, renderMd, arxivIds, linkArxiv, pageEntry, searchIndex, mergePage, pickDraft };
+  // subpages: each index entry names its parent page ("" = top level; a missing parent counts as top level)
+  function childrenOf(entries, id) {
+    const ids = new Set(entries.map((e) => e.id));
+    return entries.filter((e) => (id ? e.parent === id : !e.parent || !ids.has(e.parent)));
+  }
+  function pathTo(entries, id) {
+    const by = new Map(entries.map((e) => [e.id, e])), out = [];
+    let e = by.get(id);
+    while (e && e.parent && by.has(e.parent) && out.length < entries.length) { e = by.get(e.parent); out.unshift(e); }
+    return out;
+  }
+  function descendants(entries, id) {
+    const out = [], seen = new Set([id]), todo = [id];
+    while (todo.length) for (const c of childrenOf(entries, todo.shift())) if (!seen.has(c.id)) { seen.add(c.id); out.push(c); todo.push(c.id); }
+    return out;
+  }
+
+  return { childrenOf, pathTo, descendants, esc, newId, renderMd, arxivIds, linkArxiv, pageEntry, searchIndex, mergePage, pickDraft };
 });

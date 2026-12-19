@@ -118,3 +118,28 @@ test("pageEntry keeps a longer text for search; search finds words past the snip
   assert.ok(e.text.length <= 6000);
   assert.deepEqual(NB.searchIndex([e], "leptoquark"), [e]);
 });
+
+/* ---- subpages ---- */
+const IDX = [
+  { id: "c", title: "DAE 2026", parent: "" }, { id: "t1", title: "Talk A", parent: "c" },
+  { id: "t2", title: "Talk B", parent: "c" }, { id: "t3", title: "Plot idea", parent: "t1" }, { id: "x", title: "Other" },
+];
+test("pageEntry keeps the parent page", () => {
+  assert.equal(NB.pageEntry({ id: "t", parent: "c", blocks: [] }).parent, "c");
+  assert.equal(NB.pageEntry({ id: "t", blocks: [] }).parent, "");
+});
+test("childrenOf, pathTo and descendants", () => {
+  assert.deepEqual(NB.childrenOf(IDX, "c").map((e) => e.id), ["t1", "t2"]);
+  assert.deepEqual(NB.childrenOf(IDX, "").map((e) => e.id), ["c", "x"]);
+  assert.deepEqual(NB.pathTo(IDX, "t3").map((e) => e.id), ["c", "t1"]);
+  assert.deepEqual(NB.pathTo(IDX, "c"), []);
+  assert.deepEqual(NB.descendants(IDX, "c").map((e) => e.id).sort(), ["t1", "t2", "t3"]);
+});
+test("a page whose parent is gone counts as top level", () => {
+  assert.deepEqual(NB.childrenOf([{ id: "o", parent: "deleted" }], "").map((e) => e.id), ["o"]);
+});
+test("a parent loop does not hang", () => {
+  const loop = [{ id: "a", parent: "b" }, { id: "b", parent: "a" }];
+  assert.ok(NB.pathTo(loop, "a").length <= 2);
+  assert.ok(NB.descendants(loop, "a").length <= 2);
+});

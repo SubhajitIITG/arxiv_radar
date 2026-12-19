@@ -817,3 +817,21 @@ html.app-mode main { padding-bottom: 2rem; }
 .nb-viewer img { max-width: 96vw; max-height: 86vh; border-radius: 8px; }
 .nb-viewer-bar { position: fixed; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); display: flex; gap: .4rem; align-items: center; background: #fff; color: #121212; border-radius: 99px; padding: .3rem .5rem; }
 .nb-viewer-bar button { border: 0; background: none; font-size: 1.2rem; width: 2.2rem; height: 2.2rem; border-radius: 99px; cursor: pointer; color: inherit; }
+/* Notebook: path, subpages, trash, saved links */
+.nb-path { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; font-weight: 600; font-size: .92rem; color: var(--ink-3); min-width: 0; }
+.nb-path a { color: var(--ink-2); max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-subs { display: flex; flex-wrap: wrap; gap: .5rem; align-items: stretch; margin: 0 0 1rem; }
+.nb-sub { display: grid; padding: .55rem .95rem; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); color: var(--ink); font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
+.nb-sub:hover { text-decoration: none; box-shadow: var(--shadow-hi); }
+.nb-sub .nb-meta { font-weight: 400; }
+.nb-addsub { align-self: center; }
+.nb-trash-link { display: inline-block; margin: 1.4rem 0 2rem; font-size: .9rem; color: var(--ink-3); font-weight: 600; }
+.nb-trash-row { display: grid; gap: .4rem; }
+.nb-trash-act { display: flex; gap: .5rem; flex-wrap: wrap; }
+.nb-trash-act [data-purge] { color: var(--bad); }
+.nb-in-trash { padding: .7rem 1rem; border-radius: 12px; background: var(--soft); color: var(--ink-2); }
+.nb-linkcard { display: grid; gap: .2rem; color: var(--ink); }
+.nb-linkcard:hover { text-decoration: none; background: var(--accent-soft); }
+.nb-host { font-weight: 700; }
+.nb-url { font-size: .82rem; color: var(--ink-3); overflow-wrap: anywhere; }
+.nb-open { justify-self: start; margin-top: .3rem; padding: .25rem .8rem; border-radius: 99px; background: var(--ink); color: var(--paper); font-size: .8rem; font-weight: 600; }

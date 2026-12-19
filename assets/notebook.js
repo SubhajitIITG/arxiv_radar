@@ -4,6 +4,7 @@
 /* ================================================================ storage */
 const NB_DIR = "notebook/";
 const NBS = { status: "Saved", shas: {}, index: null, indexSha: null, timers: {}, dirty: new Map(), blobs: new Map(),
+  open: new Map(), // pages opened or made in this tab, by id (their titles are newer than the index's)
   inflight: new Set(), again: new Set(), lastSave: {},
   minGap: 10000,          // at most one commit per page every 10 s while typing (GitHub limits commits per hour)
   indexGap: 60000, indexAt: {}, indexTimers: {}, // body text reaches the search index at most once a minute
@@ -33,6 +34,7 @@ async function nbLoadPage(id) {
   const page = NB.pickDraft(data, nbDraft(id)); // a draft is merged with the server copy, never thrown away
   if (!page) return null;
   if (!data || nbContent(page) !== nbContent(data)) nbScheduleSave(page, 0); // the draft had notes the server lacks
+  NBS.open.set(page.id, page);
   return page;
 }
 
@@ -41,7 +43,7 @@ function nbIndexNeed(page) {
   if (!NBS.index || page.deleted) return "now";
   const old = NBS.index.find((e) => e.id === page.id), e = NB.pageEntry(page);
   if (!old) return "now";
-  const key = (x) => JSON.stringify([x.title, x.date, x.labels, x.papers]);
+  const key = (x) => JSON.stringify([x.title, x.date, x.labels, x.papers, x.parent || ""]);
   if (key(old) !== key(e)) return "now";
   if ((old.text ?? old.snippet) === (e.text ?? e.snippet) && old.snippet === e.snippet) return "no";
   return Date.now() - (NBS.indexAt[page.id] || 0) >= NBS.indexGap ? "now" : "later";
@@ -56,18 +58,27 @@ async function nbIndexPage(page) {
   }
 }
 
-async function nbWriteIndexEntry(page) {
-  const entry = NB.pageEntry(page);
+// change the index with a function of its entries; refetch and redo on a conflict
+async function nbIndexEdit(fn, message) {
   for (let i = 0; i < 4; i++) {
     if (!NBS.index || i > 0) await nbLoadIndex();
-    const pages = NBS.index.filter((e) => e.id !== page.id);
-    if (!page.deleted) pages.push(entry);
+    const pages = fn(NBS.index.map((e) => ({ ...e })));
     pages.sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.updated || 0) - (a.updated || 0));
-    try { NBS.indexSha = await privWrite(NB_DIR + "index.json", { pages }, NBS.indexSha, "notebook: index"); NBS.index = pages; nbBuildPaperMap(); return; }
+    try { NBS.indexSha = await privWrite(NB_DIR + "index.json", { pages }, NBS.indexSha, message || "notebook: index"); NBS.index = pages; nbBuildPaperMap(); return; }
     catch (e) { if (!nbIsConflict(e)) throw e; }
   }
   throw new Error("Could not update the notebook index");
 }
+async function nbWriteIndexEntry(page) {
+  const entry = NB.pageEntry(page);
+  return nbIndexEdit((pages) => {
+    const old = pages.find((e) => e.id === page.id), rest = pages.filter((e) => e.id !== page.id);
+    if (!page.deleted) rest.push(old && old.trashed ? { ...entry, trashed: old.trashed } : entry); // a save never takes a page out of the trash
+    return rest;
+  });
+}
+const nbLive = () => (NBS.index || []).filter((e) => !e.trashed);
+const nbTitleOf = (id) => (NBS.open.get(id) || {}).title || ((NBS.index || []).find((e) => e.id === id) || {}).title || "Untitled";
 
 // take a merged copy into the live page object in place: the same block objects stay in page.blocks,
 // so the note editors on screen (which hold those objects) keep writing into the page that gets saved
@@ -220,38 +231,120 @@ const NB_ICON = {
   del: '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>',
 };
 
+const nbPlural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+function nbItemHTML(e, extra) {
+  return `<a class="nb-item" data-id="${nbE(e.id)}" href="#notebook?${new URLSearchParams(nbHash({ p: e.id })).toString().replace(/&app=$/, "")}">
+    <b>${nbE(e.title || "Untitled")}</b><span class="nb-meta">${nbE(e.date)}${(e.labels || []).length ? " · " + e.labels.map(nbE).join(", ") : ""}${extra ? " · " + extra : ""}</span>
+    ${e.snippet ? `<span class="nb-snip">${nbE(e.snippet)}</span>` : ""}</a>`;
+}
+
 async function renderNotebook(q, el) {
   NBV.q = q; NBV.el = el;
   document.documentElement.classList.toggle("app-mode", q.app === "1");
   if (q.p) return nbRenderPage(q.p, el);
+  if (q.trash) return nbRenderTrash(el);
   el.innerHTML = `<header class="nb-head"><h1 class="h-page">Notebook</h1><button class="btn accent" data-nb="new">+ New page</button></header>
     <input class="input nb-search" id="nbSearch" type="search" placeholder="Search your notes" value="${nbE(q.s || "")}">
-    <div id="nbList" class="nb-list"><p class="muted">Loading…</p></div>`;
+    <div id="nbList" class="nb-list"><p class="muted">Loading…</p></div>
+    <a class="nb-trash-link" href="#notebook?${new URLSearchParams(nbHash({ trash: "1" })).toString().replace(/&app=$/, "")}">Trash</a>`;
   const draw = () => {
-    const s = $("#nbSearch", el).value, hits = NB.searchIndex(NBS.index || [], s);
-    $("#nbList", el).innerHTML = hits.length ? hits.map((e) => `<a class="nb-item" data-id="${nbE(e.id)}" href="#notebook?${new URLSearchParams(nbHash({ p: e.id })).toString().replace(/&app=$/, "")}">
-        <b>${nbE(e.title || "Untitled")}</b><span class="nb-meta">${nbE(e.date)}${(e.labels || []).length ? " · " + e.labels.map(nbE).join(", ") : ""}</span>
-        ${e.snippet ? `<span class="nb-snip">${nbE(e.snippet)}</span>` : ""}</a>`).join("")
-      : (NBS.index || []).length ? '<p class="muted">No pages match.</p>' : '<p class="muted">No pages yet. Start one for a talk, a conference or an idea.</p>';
+    const s = $("#nbSearch", el).value.trim(), live = nbLive();
+    let html;
+    if (s) { // search every page, and say which page a subpage belongs to
+      const hits = NB.searchIndex(live, s);
+      html = hits.map((e) => nbItemHTML(e, e.parent && live.some((x) => x.id === e.parent) ? "in " + nbE(nbTitleOf(e.parent)) : "")).join("");
+    } else { // top-level pages; their subpages are listed inside them
+      html = NB.childrenOf(live, "").map((e) => { const n = NB.childrenOf(live, e.id).length; return nbItemHTML(e, n ? nbPlural(n, "subpage") : ""); }).join("");
+    }
+    $("#nbList", el).innerHTML = html || (live.length ? '<p class="muted">No pages match.</p>' : '<p class="muted">No pages yet. Start one for a talk, a conference or an idea.</p>');
+    const t = $(".nb-trash-link", el), nt = (NBS.index || []).filter((e) => e.trashed).length; t.textContent = nt ? `Trash (${nt})` : "Trash";
   };
   $("#nbSearch", el).oninput = draw;
-  $('[data-nb="new"]', el).onclick = () => {
-    const page = { id: NB.newId("pg"), title: "", date: nbToday(), labels: [], blocks: [], updated: Date.now() };
-    NBV.page = page; nbScheduleSave(page, 0);
-    go("notebook", nbHash({ p: page.id }));
-  };
+  $('[data-nb="new"]', el).onclick = () => nbNewPage("");
   try { await nbLoadIndex(); } catch (e) { $("#nbList", el).innerHTML = `<p class="muted">Could not load your notebook (${nbE(e.message)}).</p>`; return; }
-  if (NBV.el === el && !NBV.q.p) draw();
+  if (NBV.el === el && !NBV.q.p && !NBV.q.trash) draw();
+}
+
+function nbNewPage(parent) {
+  const page = { id: NB.newId("pg"), ...(parent ? { parent } : {}), title: "", date: nbToday(), labels: [], blocks: [], updated: Date.now() };
+  NBV.page = page; NBS.open.set(page.id, page); nbScheduleSave(page, 0);
+  go("notebook", nbHash({ p: page.id }));
+}
+
+/* ---- trash: deleted pages stay here (files kept) until restored or deleted forever ---- */
+async function nbRenderTrash(el) {
+  el.innerHTML = `<div class="nb-top"><nav class="nb-path"><a href="#notebook${NBV.q.app ? "?app=1" : ""}">Notebook</a></nav></div>
+    <h1 class="h-page">Trash</h1><p class="muted nb-trash-hint">Deleted pages wait here with their subpages. Restore one, or delete it forever.</p>
+    <div class="nb-list nb-trash"><p class="muted">Loading…</p></div>`;
+  try { await nbLoadIndex(); } catch (e) { $(".nb-trash", el).innerHTML = `<p class="muted">Could not load the trash (${nbE(e.message)}).</p>`; return; }
+  const draw = () => {
+    const all = NBS.index || [], tr = all.filter((e) => e.trashed), ids = new Set(tr.map((e) => e.id));
+    const tops = tr.filter((e) => !ids.has(e.parent)).sort((a, b) => b.trashed - a.trashed);
+    $(".nb-trash", el).innerHTML = tops.length ? tops.map((e) => {
+      const n = NB.descendants(tr, e.id).length;
+      return `<div class="nb-trash-row">${nbItemHTML(e, (n ? nbPlural(n, "subpage") + " · " : "") + "deleted " + new Date(e.trashed).toISOString().slice(0, 10))}
+        <div class="nb-trash-act"><button class="btn" data-restore="${nbE(e.id)}">Restore</button><button class="btn ghost" data-purge="${nbE(e.id)}">Delete forever</button></div></div>`;
+    }).join("") : '<p class="muted">Trash is empty.</p>';
+    el.querySelectorAll("[data-restore]").forEach((b) => (b.onclick = async () => {
+      const id = b.dataset.restore, set = new Set([id, ...NB.descendants(NBS.index.filter((e) => e.trashed), id).map((e) => e.id)]);
+      b.disabled = true;
+      try { await nbIndexEdit((pages) => pages.map((e) => { if (set.has(e.id)) delete e.trashed; return e; }), "notebook: restore"); toast("Restored"); draw(); }
+      catch (err) { b.disabled = false; toast("Could not restore: " + err.message); }
+    }));
+    el.querySelectorAll("[data-purge]").forEach((b) => (b.onclick = async () => {
+      const id = b.dataset.purge, sub = NB.descendants(NBS.index.filter((e) => e.trashed), id).map((e) => e.id);
+      if (!confirm(`Delete "${nbTitleOf(id)}"${sub.length ? " and its " + nbPlural(sub.length, "subpage") : ""} forever? Its notes, photos and slides are removed.`)) return;
+      b.disabled = true;
+      try { await nbPurge([id, ...sub]); draw(); }
+      catch (err) { b.disabled = false; toast("Could not delete: " + err.message); }
+    }));
+  };
+  draw();
+}
+
+// delete pages for good: out of the index first, then their files (best effort; leftovers are harmless)
+async function nbPurge(ids) {
+  const set = new Set(ids);
+  await nbIndexEdit((pages) => pages.filter((e) => !set.has(e.id)), "notebook: delete forever");
+  for (const id of ids) {
+    let page = null, sha = null;
+    try { ({ data: page, sha } = await privRead(NB_DIR + `pages/${id}.json`)); } catch {}
+    const files = sha ? [{ path: `private/${NB_DIR}pages/${id}.json`, sha }] : [];
+    files.push(...await nbListDir(`${NB_DIR}img/${id}`));
+    for (const b of (page && page.blocks) || []) if (b.type === "deck" && b.deck) files.push(...await nbListDir(`${NB_DIR}decks/${b.deck}`));
+    for (const f of files) await nbDeleteFile(f.path, f.sha).catch(() => {});
+    try { localStorage.removeItem(nbDraftKey(id)); } catch {}
+    NBS.open.delete(id);
+  }
+}
+async function nbListDir(path) {
+  try {
+    const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/${path}`, { cache: "no-store", headers: ghHeaders(ADMIN.token) });
+    const d = r.ok ? await r.json() : []; return Array.isArray(d) ? d.filter((f) => f.type === "file").map((f) => ({ path: f.path, sha: f.sha })) : [];
+  } catch { return []; }
+}
+async function nbDeleteFile(path, sha) {
+  const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/${path}`, { method: "DELETE", headers: { ...ghHeaders(ADMIN.token), "Content-Type": "application/json" },
+    body: JSON.stringify({ message: "notebook: delete forever", sha }) });
+  if (!r.ok) throw await ghErr(r, "Could not delete (" + r.status + ")");
 }
 
 async function nbRenderPage(id, el) {
   let page = NBV.page && NBV.page.id === id ? NBV.page : null;
   if (!page) { el.innerHTML = '<p class="muted">Loading…</p>'; try { page = await nbLoadPage(id); } catch (e) { el.innerHTML = `<p class="muted">Could not load this page (${nbE(e.message)}).</p>`; return; } }
   if (!page) { el.innerHTML = '<p class="muted">This page does not exist any more.</p>'; return; }
-  NBV.page = page;
-  el.innerHTML = `<div class="nb-top"><a href="#notebook${NBV.q.app ? "?app=1" : ""}" class="nb-back">← Notebook</a><span id="nbStatus" class="nb-status">${nbE(NBS.status)}</span></div>
+  NBV.page = page; NBS.open.set(page.id, page);
+  if (!NBS.index) { try { await nbLoadIndex(); } catch {} }
+  if (NBV.el !== el || NBV.page !== page) return; // went elsewhere meanwhile
+  const link = (q) => "#notebook?" + new URLSearchParams(nbHash(q)).toString().replace(/&?app=$/, "");
+  const live = nbLive(), up = page.parent ? [...NB.pathTo(live, page.parent).map((e) => e.id), page.parent] : [];
+  const trashed = (NBS.index || []).some((e) => e.id === page.id && e.trashed);
+  el.innerHTML = `<div class="nb-top"><nav class="nb-path"><a href="#notebook${NBV.q.app ? "?app=1" : ""}">Notebook</a>${up.map((id) => ` <span>›</span> <a href="${link({ p: id })}">${nbE(nbTitleOf(id))}</a>`).join("")}</nav><span id="nbStatus" class="nb-status">${nbE(NBS.status)}</span></div>
+    ${trashed ? '<p class="nb-in-trash">This page is in the trash. <a href="' + link({ trash: "1" }) + '">Open the trash</a> to restore it.</p>' : ""}
     <textarea id="nbTitle" class="nb-title" rows="1" placeholder="Title (talk, conference or idea)">${nbE(page.title)}</textarea>
     <div class="nb-meta-row"><input id="nbDate" class="input" type="date" value="${nbE(page.date)}"><input id="nbLabels" class="input" placeholder="Labels, comma separated" value="${nbE((page.labels || []).join(", "))}"></div>
+    <div class="nb-subs">${NB.childrenOf(live, page.id).map((e) => `<a class="nb-sub" data-id="${nbE(e.id)}" href="${link({ p: e.id })}">${nbE(e.title || "Untitled")}<span class="nb-meta">${nbE(e.date)}</span></a>`).join("")}
+      <button class="btn ghost nb-addsub" data-nb="add-sub">+ Subpage</button></div>
     <div id="nbBlocks"></div>
     <div class="nb-add">
       <button class="btn" data-nb="add-text">+ Text</button>
@@ -271,11 +364,20 @@ async function nbRenderPage(id, el) {
   $('[data-nb="add-link"]', el).onclick = () => nbAddBlock(page, { type: "slide", img: null, url: "", note: "" }, "link");
   $('[data-nb="add-deck"]', el).onclick = () => (window.nbStartDeck ? nbStartDeck(page) : toast("Slide decks are coming soon"));
   $("#nbPhoto", el).onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) nbAddImage(page, f); };
+  $('[data-nb="add-sub"]', el).onclick = () => { if (NBS.dirty.has(page.id)) nbFlush(page.id, true); nbNewPage(page.id); };
   $('[data-nb="del-page"]', el).onclick = async () => {
-    if (!confirm("Delete this page? This cannot be undone here.")) return;
-    page.deleted = true; NBS.dirty.delete(page.id); clearTimeout(NBS.timers[page.id]);
-    try { await nbWriteIndexEntry(page); try { localStorage.removeItem(nbDraftKey(page.id)); } catch {} NBV.page = null; go("notebook", nbHash({})); }
-    catch (err) { page.deleted = false; toast("Could not delete: " + err.message); }
+    const sub = NB.descendants(nbLive(), page.id);
+    if (!confirm(sub.length ? `Move this page and its ${nbPlural(sub.length, "subpage")} to the trash?` : "Move this page to the trash?")) return;
+    try {
+      if (NBS.dirty.has(page.id)) await nbFlush(page.id, true); // keep the last typing in the backup
+      const now = Date.now(), set = new Set([page.id, ...sub.map((e) => e.id)]);
+      await nbIndexEdit((pages) => {
+        if (!pages.some((e) => e.id === page.id)) pages.push(NB.pageEntry(page));
+        return pages.map((e) => (set.has(e.id) && !e.trashed ? { ...e, trashed: now } : e));
+      }, "notebook: move to trash");
+      toast("Moved to the trash"); NBV.page = null;
+      go("notebook", nbHash(page.parent && nbLive().some((e) => e.id === page.parent) ? { p: page.parent } : {}));
+    } catch (err) { toast("Could not delete: " + err.message); }
   };
   nbDrawBlocks(page);
 }
@@ -288,13 +390,17 @@ function nbNoteHTML(md, key) {
     <div class="nb-tools"><button data-ins="bold" title="Bold"><b>B</b></button><button data-ins="list" title="List">• List</button><button data-ins="eq" title="Equation">$x$</button></div>
     <textarea rows="4" placeholder="Write… ($…$ for equations, arXiv numbers become links)">${nbE(md || "")}</textarea></div></div>`;
 }
+function nbLinkCard(url) {
+  let host = ""; try { host = new URL(url).hostname.replace(/^www\./, ""); } catch {}
+  return `<a class="nb-linkcard" href="${nbE(url)}" target="_blank" rel="noopener"><span class="nb-host">${nbE(host || "Link")}</span><span class="nb-url">${nbE(url)}</span><span class="nb-open">Open</span></a>`;
+}
 function nbBlockHTML(b, i, n) {
   if (b.type === "text") return `<div class="nb-block nb-text" data-bid="${b.id}">${nbBlockCtl(i, n)}${nbNoteHTML(b.md, "md")}</div>`;
   if (b.type === "slide") {
     let left;
     if (b.img) left = `<img alt="Slide" data-src="${nbE(b.img)}">`;
     else if (nbDriveId(b.url)) left = `<iframe src="https://drive.google.com/file/d/${nbDriveId(b.url)}/preview" allow="autoplay" loading="lazy"></iframe>`;
-    else if (b.url) left = `<a class="nb-linkcard" href="${nbE(b.url)}" target="_blank" rel="noopener">${nbE(b.url)}</a>`;
+    else if (b.url) left = nbLinkCard(b.url);
     else left = `<input class="input nb-link-in" placeholder="Paste a link (Drive, Indico, any page) and press Enter">`;
     return `<div class="nb-block nb-slide" data-bid="${b.id}">${nbBlockCtl(i, n)}<div class="nb-split"><div class="nb-left">${left}</div>${nbNoteHTML(b.note, "note")}</div></div>`;
   }
@@ -416,9 +522,10 @@ async function nbWriteMeta(deck, meta) {
   NBS.metas[deck] = meta;
 }
 
-function nbChooserHTML(failed) {
+function nbChooserHTML(failed, source) {
   return `<div class="nb-deck-choose">
-    ${failed ? "" : '<input class="input nb-deck-link" placeholder="Paste an Indico, Drive or PDF link and press Enter">'}
+    ${failed ? "" : '<input class="input nb-deck-link" placeholder="Paste an Indico, Drive or PDF link and press Enter"><button class="btn nb-deck-save-link" data-u="">Just save the link</button>'}
+    ${failed && /^https?:/.test(source || "") ? `<button class="btn nb-deck-save-link" data-u="${nbE(source)}">Keep just the link</button>` : ""}
     <label class="btn ${failed ? "accent" : ""}">${failed ? "Upload the PDF instead" : "Upload a PDF or PowerPoint"}<input class="nb-deck-file" type="file" accept=".pdf,.ppt,.pptx,.key,application/pdf" hidden></label></div>`;
 }
 function nbDeckHTML(b, i, n) {
@@ -448,7 +555,7 @@ function nbDrawDeck(page, b, el, body, meta) {
       NBS.polls[b.deck] = setTimeout(poll, NBS.pollMs);
     }
   } else if (meta.status === "failed") {
-    body.innerHTML = `<p class="nb-deck-fail">${nbE(meta.reason || "The slides could not be fetched.")}</p>${nbChooserHTML(true)}`;
+    body.innerHTML = `<p class="nb-deck-fail">${nbE(meta.reason || "The slides could not be fetched.")}</p>${nbChooserHTML(true, meta.source)}`;
   } else {
     const rows = Array.from({ length: meta.pages || 0 }, (_, k) => k + 1).map((k) => {
       const has = !!(b.notes[k] && b.notes[k].md && b.notes[k].md.trim());
@@ -470,6 +577,15 @@ function nbDrawDeck(page, b, el, body, meta) {
   }
   const li = body.querySelector(".nb-deck-link");
   if (li) li.onkeydown = (e) => { if (e.key === "Enter") { const u = li.value.trim(); if (!/^https?:\/\//.test(u)) return toast("Paste a full link starting with https://"); nbDeckFromLink(page, b, el, body, u); } };
+  // keep only the link (opens in the browser), without fetching the slides
+  body.querySelectorAll(".nb-deck-save-link").forEach((btn) => (btn.onclick = () => {
+    const u = btn.dataset.u || (li ? li.value.trim() : "");
+    if (!/^https?:\/\//.test(u)) return toast("Paste a full link starting with https://");
+    clearTimeout(NBS.polls[b.deck]);
+    for (const k of ["deck", "notes", "hide"]) delete b[k];
+    Object.assign(b, { type: "slide", img: null, url: u, note: b.note || "" }); b.t = Date.now();
+    nbScheduleSave(page); nbDrawBlocks(page);
+  }));
   const fi = body.querySelector(".nb-deck-file");
   if (fi) fi.onchange = () => { const f = fi.files[0]; fi.value = ""; if (f) nbDeckFromFile(page, b, el, body, f); };
 }
@@ -538,7 +654,7 @@ function nbViewer(b, meta, k) {
 window.NB_PAPERS = null;
 function nbBuildPaperMap() {
   const m = {};
-  for (const e of NBS.index || []) for (const id of e.papers || []) if (!m[id]) m[id] = e.id;
+  for (const e of nbLive()) for (const id of e.papers || []) if (!m[id]) m[id] = e.id;
   window.NB_PAPERS = m;
   return m;
 }

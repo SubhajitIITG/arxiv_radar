@@ -299,7 +299,7 @@ COLLAB = {
     "NA62 / KOTO": r"(NA62|KOTO)" + _C, "ATLAS": r"ATLAS" + _C, "CMS": r"CMS" + _C, "ALICE": r"ALICE" + _C,
     "Tevatron (CDF, D0)": r"(CDF|D0|D\\O|DØ|D-Zero|DZero)" + _C,
 }
-COLLAB = {k: re.compile(v) for k, v in COLLAB.items()}
+COLLAB = {k: re.compile(r"(?<![\w-])(?:" + v + ")") for k, v in COLLAB.items()}  # whole names: CALICE is not ALICE
 # the averaging groups sign their reports by title rather than as a collaboration
 COLLAB_TITLE = {"HFLAV averages": re.compile(r"HFLAV|HFAG|Averages of b-hadron|Heavy Flavou?r Averaging Group", re.I),
                 "PDG": re.compile(r"Review of Particle Physics|Particle Data Group", re.I)}

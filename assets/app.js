@@ -851,7 +851,7 @@ async function renderForYou(q, el) {
       <span class="grow"></span>
     </div>
     ${tab === "cited" ? "" : `${rangeHTML(rg, "fyRange")}<p class="feedhead">${fmtD(since)} – ${fmtD(until)}${lite ? " · long range: compact list, open a paper for details" : ""}</p>`}
-    ${body}`;
+    <div class="cardlist">${body}</div>`;
   typeset(el);
   $$("#fyTabs button", el).forEach((b) => (b.onclick = () => nav({ tab: b.dataset.t, theme: "", n: "" })));
   wireRange(el, "fyRange", rg, nav);
@@ -1139,7 +1139,7 @@ function renderAbout(q, el) {
       <section class="panel">
         <h2 class="about-h">What it does</h2>
         <ul class="about-list">
-          <li><b>Today</b> – every paper of the latest arXiv listing, sorted into <b>Flavor</b>, <b>EFT</b>, <b>Collider</b>, <b>Neutrino</b>, <b>DM &amp; Cosmo</b> and <b>AI/ML</b>, with research tags (SMEFT, b→sℓℓ, 0νββ, …) and a two-line <i>aim / result</i> summary. <b>Full arXiv</b> shows the whole listing in arXiv's own order.</li>
+          <li><b>Today</b> – every paper of the latest arXiv listing, sorted into <b>Flavor</b>, <b>EFT</b>, <b>Collider</b>, <b>Neutrino</b>, <b>DM &amp; Cosmo</b> and <b>AI/ML</b>, with research tags (SMEFT, b→sℓℓ, 0νββ, …) and the abstract. Two to a row on wide screens. <b>Full arXiv</b> shows the whole listing in arXiv's own order.</li>
           <li><b>Topics</b> – everything with a given tag over any period, from 2000 to today.</li>
           <li><b>Published</b> – new papers in PRL, PRD, JHEP, EPJC, PLB and Nucl. Phys. B, back to 2010.</li>
           <li><b>Trends</b> – monthly hot topics and how research areas grow over time.</li>
@@ -1336,9 +1336,10 @@ async function renderJobs(q, el) {
 /* ---------------------------------------------------------------- ADMIN */
 // editable lists of the owner profile (saved to private/me.json)
 const ME_FIELDS = {
-  talks: { title: "Talks & posters", cols: [["kind", "Type (Talk, Seminar, Poster…)", 8], ["title", "Title", 30], ["event", "Event / place", 22], ["when", "Date", 10]], blank: { kind: "Talk", title: "", event: "", when: "" } },
+  talks: { title: "Talks & posters", cols: [["kind", "Type (Talk, Seminar, Poster…)", 8], ["title", "Title", 30], ["event", "Event / place", 22], ["when", "Date", 10], ["url", "Link (Indico, slides)", 14]], blank: { kind: "Talk", title: "", event: "", when: "", url: "" } },
   education: { title: "Education", cols: [["what", "Degree / role", 8], ["where", "Institution", 26], ["when", "Years", 10]], blank: { what: "", where: "", when: "" } },
   schools: { title: "Schools & workshops", cols: [["event", "School / workshop, place", 30], ["when", "Date", 12]], blank: { event: "", when: "" } },
+  projects: { title: "Projects", cols: [["title", "Project", 26], ["with", "Supervisor, place", 18], ["when", "Date", 10]], blank: { title: "", with: "", when: "" } },
 };
 function editMeList(box, me, key) {
   const F = ME_FIELDS[key];
@@ -1394,11 +1395,13 @@ async function renderMe(box) { // owner profile (private/me.json) + live publica
         <div><div class="sec"><h2>Publications</h2><span class="n">live from INSPIRE</span></div><ol class="me-pubs" id="mePubs"><li class="muted">Loading…</li></ol></div>
         <div>
           <div class="sec"><h2>Talks & posters</h2><span class="grow"></span><button class="link" data-edit="talks">Edit</button></div>
-          <ul class="me-list">${(me.talks || []).map((t) => `<li><span class="me-k">${esc(t.kind)}</span><b>${esc(t.title)}</b><span class="muted small">${esc(t.event)} · ${esc(t.when)}</span></li>`).join("")}</ul>
+          <ul class="me-list">${(me.talks || []).map((t) => `<li><span class="me-k">${esc(t.kind)}</span><b>${/^https:\/\//.test(t.url || "") ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title)}</a>` : esc(t.title)}</b><span class="muted small">${esc(t.event)} · ${esc(t.when)}</span></li>`).join("")}</ul>
           <div class="sec"><h2>Education</h2><span class="grow"></span><button class="link" data-edit="education">Edit</button></div>
           <ul class="me-list">${(me.education || []).map((e) => `<li><b>${esc(e.what)}</b> · ${esc(e.where)}<span class="muted small">${esc(e.when)}</span></li>`).join("")}</ul>
           <div class="sec"><h2>Schools & workshops</h2><span class="grow"></span><button class="link" data-edit="schools">Edit</button></div>
           <ul class="me-list">${(me.schools || []).map((e) => `<li>${esc(e.event)}<span class="muted small">${esc(e.when)}</span></li>`).join("")}</ul>
+          <div class="sec"><h2>Projects</h2><span class="grow"></span><button class="link" data-edit="projects">Edit</button></div>
+          <ul class="me-list">${(me.projects || []).map((e) => `<li><b>${esc(e.title)}</b><span class="muted small">${esc(e.with)} · ${esc(e.when)}</span></li>`).join("")}</ul>
           <div class="sec"><h2>Group</h2></div>
           <p class="small">${esc((me.group || []).join(" · "))}</p>
           <p class="muted small">${esc(me.open_to || "")}</p>
@@ -1441,7 +1444,7 @@ async function renderAdmin(q, el) {
   const head = `<header class="head"><div class="kicker">Owner only</div><h1 class="h-page">Admin</h1></header>`;
   if (!ADMIN) {
     const syncTok = lsGet("ar-sync-token", "");
-    el.innerHTML = head + `<p class="lede">For you, Cited you, Library and People are private. Log in with your GitHub key to open them.</p>
+    el.innerHTML = head + `<p class="lede">For you, Cited you, Library, Jobs, Notebook and your People watchlist are private. Log in with your GitHub key to open them.</p>
       <div class="panel" style="max-width:34rem">
         <label class="field">GitHub key (fine-grained token with access to your private repo)<input class="input" id="adKey" type="password" autocomplete="off" placeholder="github_pat_…"></label>
         <div class="toolbar" style="margin-top:.6rem"><button class="btn accent" id="adGo">Log in</button>${syncTok ? `<button class="btn" id="adSync">Use my Library sync key</button>` : ""}</div>
@@ -1543,7 +1546,7 @@ async function renderPublished(q, el) {
     <div class="tabs-area" id="pAreas"><button data-pa="" class="${area ? "" : "on"}">All areas<span class="c">${acnt[""] || 0}</span></button>${AREAS.map((k) => `<button data-pa="${k}" class="${area === k ? "on" : ""}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}<span class="c">${acnt[k] || 0}</span></button>`).join("")}</div>
     ${rangeHTML(rg, "pRange")}
     <p class="feedhead">${fmtD(since)} – ${fmtD(until)}${S.pubMonths.length && since.slice(0, 7) < S.pubMonths[0] ? ` · journal tracking starts ${fmtMonth(S.pubMonths[0])}` : ""}</p>
-    ${body || `<div class="empty">Nothing in this window.</div>`}
+    <div class="cardlist">${body || `<div class="empty">Nothing in this window.</div>`}</div>
     ${list.length > n ? `<div class="pager"><button class="btn" id="pMore">Show more · ${list.length - n} left</button></div>` : ""}`;
   typeset(el);
   $$("#jSeg button", el).forEach((b) => (b.onclick = () => nav({ j: b.dataset.j })));
@@ -1961,6 +1964,17 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   let reloaded = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
 }
+/* ---- laptop menu: the ☰ button hides it for a full-width page; the choice is remembered ---- */
+function setRail(hidden) {
+  document.documentElement.classList.toggle("rail-hidden", hidden);
+  const b = document.querySelector(".rail-toggle"); if (!b) return;
+  b.setAttribute("aria-expanded", String(!hidden));
+  b.setAttribute("aria-label", hidden ? "Show menu" : "Hide menu"); b.title = hidden ? "Show menu" : "Hide menu";
+  try { localStorage.setItem("ar-rail", hidden ? "hidden" : "shown"); } catch {}
+}
+document.querySelector(".rail-toggle")?.addEventListener("click", () => setRail(!document.documentElement.classList.contains("rail-hidden")));
+setRail(document.documentElement.classList.contains("rail-hidden"));
+
 (async function boot() {
   try { [S.index, S.stats] = await Promise.all([getJSON("data/index.json"), getJSON("data/stats.json")]); }
   catch { $("#v-today").innerHTML = `<div class="empty">Couldn't load data. Check your connection, or run the “Update arXiv data” workflow once.</div>`; return; }

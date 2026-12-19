@@ -243,10 +243,11 @@ async function renderNotebook(q, el) {
   document.documentElement.classList.toggle("app-mode", q.app === "1");
   if (q.p) return nbRenderPage(q.p, el);
   if (q.trash) return nbRenderTrash(el);
-  el.innerHTML = `<header class="nb-head"><h1 class="h-page">Notebook</h1><button class="btn accent" data-nb="new">+ New page</button></header>
+  el.innerHTML = `<header class="nb-head"><h1 class="h-page">Notebook</h1><div class="nb-head-act">
+      <a class="btn ghost" data-nb="trash" href="#notebook?${new URLSearchParams(nbHash({ trash: "1" })).toString().replace(/&app=$/, "")}">Trash</a>
+      <button class="btn accent" data-nb="new">+ New page</button></div></header>
     <input class="input nb-search" id="nbSearch" type="search" placeholder="Search your notes" value="${nbE(q.s || "")}">
-    <div id="nbList" class="nb-list"><p class="muted">Loading…</p></div>
-    <a class="nb-trash-link" href="#notebook?${new URLSearchParams(nbHash({ trash: "1" })).toString().replace(/&app=$/, "")}">Trash</a>`;
+    <div id="nbList" class="nb-list"><p class="muted">Loading…</p></div>`;
   const draw = () => {
     const s = $("#nbSearch", el).value.trim(), live = nbLive();
     let html;
@@ -257,7 +258,7 @@ async function renderNotebook(q, el) {
       html = NB.childrenOf(live, "").map((e) => { const n = NB.childrenOf(live, e.id).length; return nbItemHTML(e, n ? nbPlural(n, "subpage") : ""); }).join("");
     }
     $("#nbList", el).innerHTML = html || (live.length ? '<p class="muted">No pages match.</p>' : '<p class="muted">No pages yet. Start one for a talk, a conference or an idea.</p>');
-    const t = $(".nb-trash-link", el), nt = (NBS.index || []).filter((e) => e.trashed).length; t.textContent = nt ? `Trash (${nt})` : "Trash";
+    const t = $('[data-nb="trash"]', el), nt = (NBS.index || []).filter((e) => e.trashed).length; t.textContent = nt ? `Trash (${nt})` : "Trash";
   };
   $("#nbSearch", el).oninput = draw;
   $('[data-nb="new"]', el).onclick = () => nbNewPage("");

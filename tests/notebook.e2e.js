@@ -519,7 +519,11 @@ function trashIndex(repo) {
 test("trash: restore brings a page back with its subpages", async (b, base) => {
   const repo = new FakeRepo(); trashIndex(repo);
   const { ctx, page } = await open(b, base, { hash: "#notebook", repo });
-  await page.click(".nb-trash-link");
+  await page.waitForSelector(".nb-head [data-nb=trash]");
+  const head = await page.$eval(".nb-head", (h) => [...h.querySelectorAll(".btn")].map((b) => b.textContent.trim()));
+  assert(head.some((t) => t.startsWith("+ New page")) && head.some((t) => /^Trash/.test(t)), "Trash button beside New page: " + head);
+  assert((await page.textContent(".nb-head [data-nb=trash]")).includes("3"), "shows how many pages are in the trash");
+  await page.click(".nb-head [data-nb=trash]");
   await page.waitForSelector('.nb-trash .nb-item[data-id="pg-c"]');
   assert(!(await page.$('.nb-trash .nb-item[data-id="pg-t1"]')), "subpages travel with their page");
   await page.click('.nb-trash [data-restore="pg-c"]');
@@ -562,6 +566,32 @@ test("slides box: just save the link, without fetching the PDF", async (b, base)
   assert(!repo.list("private/notebook/queue/").length, "nothing queued");
   const id = await page.evaluate(() => NBV.page.id);
   assert(await until(() => (repo.json(P(id))?.blocks || []).some((x) => x.id === bid && x.type === "slide" && x.url.includes("indico"))), "saved as a link block");
+  await ctx.close();
+});
+
+/* ================= Admin profile ================= */
+test("admin profile: talks link to their page; projects are shown", async (b, base) => {
+  const repo = new FakeRepo();
+  repo.setJson("private/me.json", { name: "Test Person", position: "PhD", affiliation: "IITG", bio: "b", interest: "i", links: [], emails: [],
+    talks: [{ kind: "Talk", title: "A DAE talk", event: "DAE HEP 2026, IIT Hyderabad", when: "16–20 Dec 2026", url: "https://indico.global/event/18666/contributions/170791/" },
+            { kind: "Poster", title: "No link poster", event: "E", when: "2025" }],
+    education: [], schools: [], projects: [{ title: "phi^4 renormalisation", with: "Dr S. Biswas, RKMVERI", when: "Jul 2022" }], group: [] });
+  const { ctx, page } = await open(b, base, { hash: "#admin", repo });
+  await page.waitForSelector(".me-list");
+  const a = await page.$('.me-list a[href="https://indico.global/event/18666/contributions/170791/"]');
+  assert(a && (await a.textContent()).includes("A DAE talk") && (await a.getAttribute("target")) === "_blank", "talk title links to Indico");
+  assert(!(await page.$('.me-list a[href=""]')), "no empty links");
+  assert((await page.textContent("#adMe")).includes("phi^4 renormalisation"), "projects shown");
+  await page.click('[data-edit="talks"]');
+  assert(await page.$('.me-edit [data-k="url"]'), "talk editor has a link field");
+  await ctx.close();
+});
+
+test("admin login page lists every private section", async (b, base) => {
+  const { ctx, page } = await open(b, base, { hash: "#admin", admin: false });
+  await page.waitForSelector("#adKey");
+  const t = await page.textContent("#v-admin");
+  for (const w of ["For you", "Library", "Jobs", "Notebook", "People"]) assert(t.includes(w), "mentions " + w + ": " + t.slice(0, 200));
   await ctx.close();
 });
 

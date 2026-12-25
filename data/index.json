@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-24 23:05 UTC",
- "latest_day": "2026-12-23",
+ "updated": "2026-12-25 06:25 UTC",
+ "latest_day": "2026-12-24",
  "months": [
   {
    "month": "2016-01",
@@ -528,7 +528,7 @@
   },
   {
    "month": "2026-12",
-   "total": 800
+   "total": 826
   }
  ],
  "categories": {

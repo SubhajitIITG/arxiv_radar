@@ -1187,7 +1187,7 @@ function renderAbout(q, el) {
           <div class="me-aff">Indian Institute of Technology Guwahati · with <a href="https://inspirehep.net/authors/1041328" target="_blank" rel="noopener">Prof. Soumitra Nandi</a></div></div>
       </div>
       <p class="me-bio">I am a PhD scholar in high-energy physics, exploring physics beyond the Standard Model through effective field theories and phenomenology: SMEFT, top-quark interactions, electric dipole moments, dark-matter EFTs and flavour physics. I built Flavor Radar to keep up with the daily arXiv, and share it in case it helps others too.</p>
-      <div class="me-links">${L("https://sites.google.com/view/subhajitkala", "Homepage")}${L("https://inspirehep.net/authors/2704894", "INSPIRE-HEP")}${L("https://scholar.google.com/citations?user=iNGt4c4AAAAJ", "Google Scholar")}${L("https://orcid.org/0000-0001-5915-0212", "ORCID")}${L("https://github.com/SubhajitIITG", "GitHub")}</div>
+      <div class="me-links">${L("https://subhajitiitg.github.io/", "Homepage")}${L("https://inspirehep.net/authors/2704894", "INSPIRE-HEP")}${L("https://scholar.google.com/citations?user=iNGt4c4AAAAJ", "Google Scholar")}${L("https://orcid.org/0000-0001-5915-0212", "ORCID")}${L("https://github.com/SubhajitIITG", "GitHub")}</div>
     </section>`;
 }
 

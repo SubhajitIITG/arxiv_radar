@@ -908,3 +908,23 @@ html.rail-hidden .view { max-width: 100rem; }
 .meter-row .warn { color: #b4441b; font-weight: 600; }
 .meter { height: .5rem; border-radius: 99px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; margin: .35rem 0 .2rem; }
 .meter > i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+
+/* pointer over an item: its border glows softly in the accent colour (mouse and trackpad only, not touch) */
+@media (hover: hover) and (pointer: fine) {
+  .p, .ccard, .person, .job, .panel, .briefing, .insights, .me-stat, .pw-item, .me,
+  .btn, .chip, .seg button, .kindbar button, .starters button, .tabs-area button, .icon-btn, .addjob, .mechip, .jtag, .p-tags .t, .ptags .t, .job-tags .t {
+    transition: box-shadow .25s ease, border-color .25s ease, background-color .25s ease; }
+  /* cards */
+  .ccard:hover, .person:hover, .job:hover, .panel:hover, .briefing:hover, .insights:hover, .me-stat:hover, .pw-item:hover, .me:hover {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--rule));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent), 0 0 22px -6px color-mix(in srgb, var(--accent) 45%, transparent); }
+  .pw-item .person:hover { box-shadow: none; }
+  /* paper rows: a soft rounded glow around the whole entry */
+  .p { border-radius: 12px; padding-inline: .8rem; margin-inline: -.8rem; }
+  .p:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent), 0 0 20px -8px color-mix(in srgb, var(--accent) 40%, transparent); }
+  /* buttons, chips and tags */
+  .btn:hover, .chip:hover, .seg button:hover, .kindbar button:hover, .starters button:hover, .tabs-area button:hover, .icon-btn:hover, .addjob:hover, .mechip:hover, .jtag:hover, .p-tags .t:hover, .ptags .t:hover, .job-tags .t:hover {
+    border-color: color-mix(in srgb, var(--accent) 60%, var(--rule));
+    box-shadow: 0 0 12px -3px color-mix(in srgb, var(--accent) 55%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) { .p, .ccard, .person, .job, .panel, .btn, .chip { transition: none; } }

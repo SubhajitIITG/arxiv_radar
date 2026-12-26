@@ -979,3 +979,40 @@ main { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px)); }
   .brief { transition: box-shadow .25s ease; }
   .brief:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 0 22px -6px color-mix(in srgb, var(--accent) 45%, transparent); }
 }
+
+/* notebook on phones: slides use the full width, the remove button sits beside the slide instead of on its title, long file names wrap */
+.nb-stack-info b, .nb-stack-info strong, .nb-deck-head b, .nb-stack-info { overflow-wrap: anywhere; min-width: 0; }
+@media (max-width: 899px) {
+  .slide-row .nb-left { margin-top: .5rem; }
+  .nb-slide-rm { top: -.75rem; right: -.6rem; width: 1.75rem; height: 1.75rem; font-size: .8rem; box-shadow: 0 1px 4px rgba(0,0,0,.18); }
+}
+@media (max-width: 600px) {
+  .nb-block { padding: .85rem .8rem; }
+  .nb-deck-head { padding-right: 4.2rem; }
+  .slide-row .nb-left img { border-radius: 8px; }
+  .nb-num { right: .35rem; bottom: .35rem; font-size: .68rem; }
+}
+
+/* Notebook inside the Android app (#notebook?app=1): look like the app's own screens, not like a web page.
+   Same colours as the app theme (Common.kt), its system font, its header, 22dp cards and pill buttons. */
+html.app-mode { --paper: #F7F3EC; --surface: #FFFFFF; --soft: #F3EFE8; --ink: #121212; --ink-2: #4A4A4F; --ink-3: #6b6b70; --rule: #ECE7DE; --accent: #4361FF; --shadow: none; }
+@media (prefers-color-scheme: dark) {
+  html.app-mode:not([data-theme="light"]) { --paper: #131210; --surface: #1D1C1A; --soft: #262421; --ink: #F3F1EC; --ink-2: #C3C0B8; --ink-3: #9d9a93; --rule: #2C2A26; --accent: #8A9CFF; }
+}
+html.app-mode[data-theme="dark"] { --paper: #131210; --surface: #1D1C1A; --soft: #262421; --ink: #F3F1EC; --ink-2: #C3C0B8; --ink-3: #9d9a93; --rule: #2C2A26; --accent: #8A9CFF; }
+html.app-mode body { background: var(--paper) !important; background-image: none !important; font-family: Roboto, "Google Sans Text", system-ui, sans-serif; font-size: 15px;
+  -webkit-tap-highlight-color: transparent; overscroll-behavior-y: contain; }
+html.app-mode main { padding: .4rem 16px 2rem !important; }
+html.app-mode .nb-head { align-items: center; margin-bottom: .8rem; }
+html.app-mode .nb-head h1, html.app-mode .h-page { font: 700 27px/32px Roboto, system-ui, sans-serif; letter-spacing: -.5px; margin: 0; padding-left: 4px; }
+html.app-mode .nb-head h1::before { content: "Your notes"; display: block; text-transform: uppercase; font-size: 11px; line-height: 16px; letter-spacing: 1.4px; font-weight: 600; color: var(--ink); }
+html.app-mode .nb-item, html.app-mode .nb-block, html.app-mode .nb-trash-row { border-radius: 22px !important; background: var(--surface); box-shadow: none !important; border: 1px solid var(--rule) !important; }
+html.app-mode .nb-item b, html.app-mode .nb-title { font-family: Roboto, system-ui, sans-serif; }
+html.app-mode .btn { border-radius: 99px; font-size: 13.5px; box-shadow: none; }
+html.app-mode .btn.accent { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+html.app-mode .input, html.app-mode input.nb-search { border-radius: 14px; background: var(--soft); border: 1px solid transparent; box-shadow: none; }
+html.app-mode .input:focus { border-color: var(--accent); background: var(--surface); }
+html.app-mode a, html.app-mode button, html.app-mode .nb-item { -webkit-user-select: none; user-select: none; }
+html.app-mode .nb-path { font-size: 14px; }
+@media (max-width: 600px) { .nb-deck-head { padding-right: 6.6rem; } }
+@media (max-width: 600px) { .nb-deck-head .nb-hide-l { flex: 1 1 100%; justify-content: flex-start; margin: 0; } }

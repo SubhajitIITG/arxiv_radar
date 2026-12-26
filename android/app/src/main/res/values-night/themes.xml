@@ -1,0 +1,10 @@
+<resources>
+    <!-- Dark system theme: the app's own screens follow the system already; this makes the Notebook web view
+         report dark too (prefers-color-scheme), so it matches the rest of the app at night. -->
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/radar_night</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <color name="radar_night">#FF131210</color>
+</resources>

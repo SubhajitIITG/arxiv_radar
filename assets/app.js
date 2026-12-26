@@ -642,6 +642,7 @@ function route() {
   if (ADMIN_TABS.has(t) && !ADMIN) t = "admin"; // private sections: ask for the key
   $$(".view").forEach((v) => (v.hidden = v.id !== "v-" + t));
   $$(".rail a[data-tab]").forEach((a) => a.classList.toggle("active", a.dataset.tab === t));
+  { const on = $(".rail a[data-tab].active"), bar = on && on.parentElement; if (bar && bar.scrollWidth > bar.clientWidth + 2) { const l = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2; bar.scrollTo({ left: Math.max(0, l), behavior: "smooth" }); } }
   if (lastTab !== t) window.scrollTo(0, 0);
   lastTab = t;
   VIEWS[t](q, $("#v-" + t));
@@ -2005,6 +2006,7 @@ function renderSettings(q, el) {
 const PALETTES = [["", "Cream and electric blue", "#f7f3ec", "#4361ff"], ["paper", "Paper and ink", "#f5f6f8", "#1f3a8a"], ["lagoon", "Lagoon teal", "#eff6f5", "#0b6c65"], ["plum", "Plum and rose", "#f9f3f6", "#8b3a7e"], ["saffron", "Saffron", "#fbf4e8", "#a14a07"], ["forest", "Forest", "#f1f5ef", "#286f41"], ["violet", "Cosmic violet", "#f5f3fc", "#6a3fd4"], ["graphite", "Graphite", "#f3f3f4", "#27272a"]];
 function applyPalette(p) {
   if (!PALETTES.some((x) => x[0] === p)) p = "";
+  if (document.documentElement.classList.contains("app-mode")) { delete document.documentElement.dataset.palette; return; } // inside the Android app: always the app's own colours
   if (p) document.documentElement.dataset.palette = p; else delete document.documentElement.dataset.palette;
   lsSet("ar-palette", p);
 }

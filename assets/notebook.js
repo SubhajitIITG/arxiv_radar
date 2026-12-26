@@ -247,8 +247,11 @@ function nbItemHTML(e, extra) {
 
 async function renderNotebook(q, el) {
   NBV.q = q; NBV.el = el;
-  document.documentElement.classList.toggle("app-mode", q.app === "1");
-  if (q.app === "1") delete document.documentElement.dataset.palette; // the Android app has fixed colours
+  const inApp = q.app === "1" || (() => { try { return sessionStorage.getItem("ar-app") === "1"; } catch { return false; } })();
+  if (q.app === "1") try { sessionStorage.setItem("ar-app", "1"); } catch {}
+  document.documentElement.classList.toggle("app-mode", inApp);
+  if (inApp) NBV.q = q = { ...q, app: "1" };
+  if (inApp) delete document.documentElement.dataset.palette; // the Android app has fixed colours
   if (q.p) return nbRenderPage(q.p, el);
   if (q.trash) return nbRenderTrash(el);
   el.innerHTML = `<header class="nb-head"><h1 class="h-page">Notebook</h1><div class="nb-head-act">

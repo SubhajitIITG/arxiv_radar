@@ -85,7 +85,7 @@ fun NotebookScreen(app: AppState) {
                         canBack = view.canGoBack()
                         if (url.startsWith(SITE + "blank.html")) {
                             val admin = JSONObject().put("token", app.repo.owner.token).put("login", app.repo.owner.login.ifEmpty { "SubhajitIITG" })
-                            view.evaluateJavascript("localStorage.setItem('ar-admin', ${JSONObject.quote(admin.toString())});") {
+                            view.evaluateJavascript("localStorage.setItem('ar-admin', ${JSONObject.quote(admin.toString())}); sessionStorage.setItem('ar-app', '1');") {
                                 view.loadUrl(SITE + "index.html#notebook?app=1")
                             }
                         }

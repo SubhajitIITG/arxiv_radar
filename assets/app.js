@@ -47,6 +47,7 @@ const saveAI = () => lsSet("ar-ai", AI);
    Personal data never sits in this public repo: it is read from the private repo with the key. */
 const OWNER = "SubhajitIITG", PRIV_REPO = "SubhajitIITG/arxiv_radar_library";
 let ADMIN = lsGet("ar-admin", null); // { token, login }
+if (ADMIN) try { sessionStorage.removeItem("ar-key-rejected"); } catch {}
 const ADMIN_TABS = new Set(["foryou", "library", "admin", "jobs", "notebook"]);
 const ghHeaders = (tok) => ({ Authorization: `Bearer ${tok}`, "X-GitHub-Api-Version": "2022-11-28" });
 async function privGet(path, tok = ADMIN?.token) {
@@ -74,7 +75,7 @@ async function loadPrivate() { // profile, profile stats and "Cited you"
   for (const [m, v] of Object.entries(sp)) if (S.stats[m]) Object.assign(S.stats[m], v);
   privGet("citing.json").then((c) => { S.citing = c; if (["today", "foryou"].includes(parseHash().tab)) route(); }).catch(() => {});
 }
-function adminLogout(msg) { ADMIN = null; try { localStorage.removeItem("ar-admin"); } catch {} if (msg) toast(msg); setTimeout(() => location.reload(), msg ? 1200 : 0); }
+function adminLogout(msg) { ADMIN = null; try { localStorage.removeItem("ar-admin"); if (msg) sessionStorage.setItem("ar-key-rejected", "1"); } catch {} if (msg) toast(msg); setTimeout(() => location.reload(), msg ? 1200 : 0); }
 async function adminLogin(tok) {
   tok = tok.trim();
   const r = await fetch("https://api.github.com/user", { headers: ghHeaders(tok) });
@@ -639,6 +640,7 @@ let lastTab = null;
 function route() {
   const { tab, q } = parseHash();
   let t = VIEWS[tab] ? tab : "today";
+  if (ADMIN_TABS.has(t) && !ADMIN && document.documentElement.classList.contains("app-mode")) return appKeyProblem(t); // inside the Android app: say what is wrong, not the web login
   if (ADMIN_TABS.has(t) && !ADMIN) t = "admin"; // private sections: ask for the key
   $$(".view").forEach((v) => (v.hidden = v.id !== "v-" + t));
   $$(".rail a[data-tab]").forEach((a) => a.classList.toggle("active", a.dataset.tab === t));
@@ -648,6 +650,18 @@ function route() {
   VIEWS[t](q, $("#v-" + t));
 }
 window.addEventListener("hashchange", route);
+
+/* Notebook inside the Android app without a working owner key: explain it in the app's terms. */
+function appKeyProblem(t) {
+  $$(".view").forEach((v) => (v.hidden = v.id !== "v-" + t));
+  let rejected = false; try { rejected = sessionStorage.getItem("ar-key-rejected") === "1"; } catch {}
+  $("#v-" + t).innerHTML = `<header class="nb-head"><h1 class="h-page">Notebook</h1></header>
+    <div class="nb-block">${rejected
+      ? `<p><b>GitHub no longer accepts the key saved in the app.</b> GitHub keys expire after the time chosen when they were made, so this one has most likely run out. The app's other tabs keep showing what they saved earlier, which is why only the Notebook shows this.</p>
+         <p>To fix it: on GitHub make a new fine-grained key with the same settings as before (only the repository <code>arxiv_radar_library</code>, Contents: Read and write). Then in the app open Settings (the sliders icon at the top of For you or Explore), tap <b>Log out</b> under Owner login, paste the new key and tap <b>Log in</b>. Then come back to this tab.</p>`
+      : `<p><b>The app did not hand over your owner key.</b></p><p>In the app open Settings (the sliders icon at the top of For you or Explore) and check Owner login. If it says you are logged in, tap <b>Log out</b> and log in again with your GitHub key, then come back to this tab.</p>`}
+    </div>`;
+}
 
 /* ---------------------------------------------------------------- TODAY */
 function pickHTML(p, label, area) {

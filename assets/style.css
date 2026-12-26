@@ -963,3 +963,19 @@ html.rail-hidden .view { max-width: 100rem; }
 /* room at the end of every page so the floating Ask Radar button never covers the last item */
 main { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px)); }
 @media (max-width: 860px) { main { padding-bottom: calc(9.5rem + env(safe-area-inset-bottom, 0px)); } }
+/* topic chips (Topics tab, sub-topic rows): a glowing ring, since these chips have no visible border */
+@media (hover: hover) and (pointer: fine) {
+  main .tg .chip, main .subchips .chip, main .chip { transition: box-shadow .25s ease, color .25s ease; }
+  main .tg .chip:hover, main .subchips .chip:hover, main .chip:hover {
+    color: var(--ink);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 14px -2px color-mix(in srgb, var(--accent) 50%, transparent); }
+}
+/* list rows (Search results, paper lists): properly framed cards with inner space and a gap between them */
+.brief { padding: .85rem 1.2rem; margin-bottom: .55rem; border-radius: 16px; align-items: center; }
+.brief h4 { text-wrap: pretty; }
+.brief .bt { margin-top: .15rem; line-height: 1.5; }
+@media (max-width: 860px) { .brief { padding: .75rem .95rem; gap: .2rem .6rem; } }
+@media (hover: hover) and (pointer: fine) {
+  .brief { transition: box-shadow .25s ease; }
+  .brief:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 0 22px -6px color-mix(in srgb, var(--accent) 45%, transparent); }
+}

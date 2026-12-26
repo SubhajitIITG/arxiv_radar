@@ -1488,6 +1488,9 @@ async function renderAdmin(q, el) {
   }
   el.innerHTML = `<div id="adMe"><div class="loading">Loading your profile…</div></div>
     <p class="muted small" style="margin-top:1.4rem">Logged in as <b>${esc(ADMIN.login)}</b> on this device · <button class="link" id="adOut">Log out</button></p>
+    <div class="sec"><h2>Colours</h2><span class="n">what every visitor sees</span></div>
+    <div class="palettes" id="adPal">${PALETTES.map(([id, name, paper, acc]) => `<label class="pal"><input type="radio" name="adPal" value="${id}"><span class="sw" style="background:linear-gradient(135deg, ${paper} 0 50%, ${acc} 50% 100%)"></span>${esc(name)}</label>`).join("")}</div>
+    <div class="toolbar" style="margin-top:.7rem"><button class="btn accent" id="adPalSave">Save for all visitors</button><span class="muted small" id="adPalMsg">Click a palette to try it here. Each one has a matching dark version.</span></div>
     <div class="sec"><h2>Updates</h2></div><div id="adRuns" class="muted small">Loading…</div>
     <div class="toolbar"><a class="btn" href="https://github.com/SubhajitIITG/arxiv_radar/actions/workflows/update.yml" target="_blank" rel="noopener">Run an update on GitHub ↗</a>
       <span class="muted small">There you can also tick Reclassify (after editing your profile), Cite all or People.</span></div>
@@ -1497,6 +1500,20 @@ async function renderAdmin(q, el) {
     <p class="muted small">One regular expression per line ({…} = case-sensitive part). New papers use it at the next update; tick “Reclassify” when running an update to re-score stored papers.</p>
     <div id="adProf">Loading…</div>`;
   $("#adOut", el).onclick = () => adminLogout();
+  // colours: preview on click, save to the private repo; the next update publishes it to every visitor
+  const palNow = document.documentElement.dataset.palette || "";
+  $$("#adPal input", el).forEach((r) => { r.checked = r.value === palNow; r.onchange = () => { applyPalette(r.value); $("#adPalMsg", el).textContent = "Previewing on this device. Press Save to keep it for everyone."; }; });
+  $("#adPalSave", el).onclick = async () => {
+    const p = ($("#adPal input:checked", el) || {}).value || "", msg = $("#adPalMsg", el);
+    msg.textContent = "Saving…";
+    try {
+      const cur = await privRead("look.json");
+      await privWrite("look.json", { palette: p, saved: new Date().toISOString() }, cur.sha, "Colour palette: " + (p || "default"), cur.repo);
+      lsSet("ar-palette-pending", { palette: p, at: Date.now() });
+      msg.innerHTML = 'Saved. Visitors see it after the next update (within 2 hours). To publish now, press <b>Run an update on GitHub</b> below.';
+      toast("Colour palette saved");
+    } catch (e) { msg.textContent = "Could not save: " + e.message; }
+  };
   renderMe($("#adMe", el));
   const n = (x) => x.toLocaleString();
   $("#adData", el).innerHTML = `Papers in your areas: ${n(Object.values(S.stats).reduce((t, v) => t + (v.total || 0), 0))} (${S.months[0]} – ${S.months.at(-1)}) · journal months: ${S.pubMonths.length} (${S.pubMonths[0] || "—"} – ${S.pubMonths.at(-1) || "—"}) · data updated ${esc(ago(S.index.updated))}`;
@@ -1983,6 +2000,22 @@ function renderSettings(q, el) {
   $("#syncSet", el).onclick = () => syncNow();
   $("#rs", el).onclick = () => $("#importFile").click();
 }
+/* colour palettes: the owner picks one in Admin; it is saved to the private repo and the next update
+   copies it to data/look.json, which every visitor reads. Until then the owner's device shows it at once. */
+const PALETTES = [["", "Cream and electric blue", "#f7f3ec", "#4361ff"], ["paper", "Paper and ink", "#f5f6f8", "#1f3a8a"], ["lagoon", "Lagoon teal", "#eff6f5", "#0b6c65"], ["plum", "Plum and rose", "#f9f3f6", "#8b3a7e"], ["saffron", "Saffron", "#fbf4e8", "#a14a07"], ["forest", "Forest", "#f1f5ef", "#286f41"], ["violet", "Cosmic violet", "#f5f3fc", "#6a3fd4"], ["graphite", "Graphite", "#f3f3f4", "#27272a"]];
+function applyPalette(p) {
+  if (!PALETTES.some((x) => x[0] === p)) p = "";
+  if (p) document.documentElement.dataset.palette = p; else delete document.documentElement.dataset.palette;
+  lsSet("ar-palette", p);
+}
+async function loadPalette() {
+  let pub = "";
+  try { const r = await fetch("data/look.json?t=" + Date.now(), { cache: "no-store" }); if (r.ok) pub = (await r.json()).palette || ""; } catch { return; }
+  const pend = lsGet("ar-palette-pending", null);
+  if (pend && pend.palette !== pub && Date.now() - pend.at < 6 * 3600e3) return applyPalette(pend.palette); // just saved: waiting for the next update
+  if (pend) lsSet("ar-palette-pending", null);
+  applyPalette(pub);
+}
 function applyTheme() {
   const t = lsGet("ar-theme", "system");
   if (t === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
@@ -1990,6 +2023,7 @@ function applyTheme() {
 
 /* ---------------------------------------------------------------- boot */
 applyTheme();
+loadPalette();
 updateLibCount();
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   navigator.serviceWorker.register("sw.js").then((r) => r.update()).catch(() => {});

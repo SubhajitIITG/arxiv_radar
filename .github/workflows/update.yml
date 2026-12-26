@@ -89,6 +89,8 @@ jobs:
           python scripts/jobs.py || echo "jobs update failed (kept previous list)"
           # move everything personal out of the public data (into private_repo/private when available)
           python scripts/privatize.py
+          # colour palette chosen in Admin (saved privately) -> public setting every visitor reads
+          python scripts/look.py || echo "palette update failed (kept the current one)"
 
       - name: Commit data
         run: |

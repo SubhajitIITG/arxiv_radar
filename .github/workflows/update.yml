@@ -63,6 +63,7 @@ jobs:
           RECLASSIFY: ${{ github.event.inputs.reclassify }}
           CITE_ALL: ${{ github.event.inputs.cite_all }}
           PEOPLE: ${{ github.event.inputs.people }}
+          PROBLEMS_FILE: ${{ runner.temp }}/problems.txt
         run: |
           ARGS=()
           [[ -n "$START" ]] && ARGS+=(--start "$START")
@@ -86,7 +87,7 @@ jobs:
             python scripts/people.py || echo "people update failed (kept previous list)"
           fi
           # owner-only Jobs page (INSPIRE + AcademicJobsOnline), written to the private repo
-          python scripts/jobs.py || echo "jobs update failed (kept previous list)"
+          python scripts/jobs.py || { echo "jobs update failed (kept previous list)"; grep -qs "Jobs source" "$PROBLEMS_FILE" || echo "Jobs update crashed (see the Fetch step log)" >> "$PROBLEMS_FILE"; }
           # move everything personal out of the public data (into private_repo/private when available)
           python scripts/privatize.py
           # colour palette chosen in Admin (saved privately) -> public setting every visitor reads
@@ -126,3 +127,22 @@ jobs:
               sleep $((i * 15))
             done
           fi
+
+      # Alarm: a red run (GitHub emails the owner) whenever private data could not be updated.
+      # The public arXiv data above is already committed, so this never blocks the site.
+      - name: Alarm if jobs or private data were not updated
+        if: always()
+        env:
+          PROBLEMS_FILE: ${{ runner.temp }}/problems.txt
+        run: |
+          msg=""
+          if [[ -z "$LIBRARY_TOKEN" ]]; then
+            msg="The LIBRARY_TOKEN secret is missing or empty, so Jobs, For you, Cited you and the palette were NOT updated. Add a working key under Settings > Secrets and variables > Actions."
+          fi
+          [[ -s "$PROBLEMS_FILE" ]] && msg="$msg $(tr '\n' ' ' < "$PROBLEMS_FILE")"
+          if [[ -n "$msg" ]]; then
+            echo "::error title=Private data not updated::$msg"
+            echo "### Private data not updated" >> "$GITHUB_STEP_SUMMARY"; echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Private data updated normally."

@@ -98,6 +98,14 @@ fun JobsScreen(app: AppState, nav: NavHostController) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("INSPIRE · AcademicJobsOnline", "Jobs", if (jobs.updated.isNotEmpty()) "updated ${jobs.updated}" else "")
         Segmented(listOf(Triple("mine", "My field", open.count { it.mine }), Triple("all", "All", open.size), Triple("saved", "Saved", savedList.size), Triple("applied", "Applied", appliedList.size)), view) { view = it }
+        if (!loading && jobs.updated.isNotEmpty() && (jobs.ageHours > 12 || jobs.failed.isNotEmpty())) {
+            val h = jobs.ageHours
+            val msg = buildString {
+                if (h > 12) append("This job list has not been refreshed for ${if (h > 48) "${h / 24} days" else "$h hours"} (normally every 2 hours). The automatic update is probably missing its key: on GitHub open arxiv_radar → Settings → Secrets and variables → Actions and check LIBRARY_TOKEN.")
+                if (jobs.failed.isNotEmpty()) { if (isNotEmpty()) append("\n\n"); append("Not reachable at the last update (previous ads shown): " + jobs.failed.joinToString("; ")) }
+            }
+            Text("⚠ $msg", color = androidx.compose.ui.graphics.Color(0xFFC2410C), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        }
         Spacer(Modifier.height(8.dp))
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
         if (view == "saved" || view == "applied") {

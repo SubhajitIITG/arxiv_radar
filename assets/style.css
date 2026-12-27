@@ -1016,3 +1016,7 @@ html.app-mode a, html.app-mode button, html.app-mode .nb-item { -webkit-user-sel
 html.app-mode .nb-path { font-size: 14px; }
 @media (max-width: 600px) { .nb-deck-head { padding-right: 6.6rem; } }
 @media (max-width: 600px) { .nb-deck-head .nb-hide-l { flex: 1 1 100%; justify-content: flex-start; margin: 0; } }
+
+/* Jobs: out-of-date warning */
+.jobs-warn { border: 1px solid #c2410c; background: color-mix(in srgb, #c2410c 10%, transparent); border-radius: 14px; padding: .7rem 1rem; margin: 0 0 1rem; }
+.jobs-warn p { margin: .2rem 0; font-size: .92rem; }

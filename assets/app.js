@@ -650,6 +650,15 @@ function route() {
   VIEWS[t](q, $("#v-" + t));
 }
 window.addEventListener("hashchange", route);
+/* warning on the Jobs page when the list is out of date or a source failed */
+function jobsWarn(J) {
+  const t = Date.parse(String(J?.updated || "").replace(" UTC", "Z").replace(" ", "T"));
+  const hrs = isNaN(t) ? 1e9 : (Date.now() - t) / 36e5;
+  const msgs = [];
+  if (hrs > 12) msgs.push(`This job list has not been refreshed for ${hrs > 48 ? Math.floor(hrs / 24) + " days" : Math.round(hrs) + " hours"} (it normally updates every 2 hours). The automatic update is probably missing its key: open the arxiv_radar repository on GitHub, then Settings → Secrets and variables → Actions, and check LIBRARY_TOKEN.`);
+  if (J?.failed?.length) msgs.push(`At the last update these sources could not be reached, so their previous ads are shown: ${esc(J.failed.join("; "))}.`);
+  return msgs.length ? `<div class="jobs-warn" role="alert">${msgs.map((m) => `<p>⚠ ${m}</p>`).join("")}</div>` : "";
+}
 
 /* Notebook inside the Android app without a working owner key: explain it in the app's terms. */
 function appKeyProblem(t) {
@@ -1274,7 +1283,7 @@ async function renderJobs(q, el) {
   const tracked = Object.entries(JTRACK).filter(([, t]) => t.status || t.note);
   const head = `<header class="head"><div class="kicker">Owner only · INSPIRE-HEP + AcademicJobsOnline</div><h1 class="h-page">Jobs</h1>
       <p class="lede">Open postdoc positions in hep-ph / hep-th from INSPIRE, and AcademicJobsOnline ads in your disciplines. Jobs in your areas (Flavor, EFT, Collider, Neutrino, DM) are highlighted. Updated with every data update · last ${esc(ago(JOBS.updated))}.</p></header>
-    <div class="toolbar"><div class="seg" id="jView">${[["mine", "In my areas", open.filter(inMine).length], ["all", "All jobs", open.length], ["saved", "★ Saved", tracked.filter(([, t]) => !["applied", "interview", "offer", "rejected"].includes(t.status)).length], ["applied", "Applied", tracked.filter(([, t]) => ["applied", "interview", "offer", "rejected"].includes(t.status)).length]]
+    ${jobsWarn(JOBS)}<div class="toolbar"><div class="seg" id="jView">${[["mine", "In my areas", open.filter(inMine).length], ["all", "All jobs", open.length], ["saved", "★ Saved", tracked.filter(([, t]) => !["applied", "interview", "offer", "rejected"].includes(t.status)).length], ["applied", "Applied", tracked.filter(([, t]) => ["applied", "interview", "offer", "rejected"].includes(t.status)).length]]
       .map(([k, l, n]) => `<button data-v="${k}" class="${view === k ? "on" : ""}">${l}<span class="c">${n}</span></button>`).join("")}</div></div>`;
   if (view === "saved" || view === "applied") {
     // Saved (wishlist): earliest deadline first. Applied (and Interview / Offer / Rejected): newest application first.

@@ -338,6 +338,7 @@ def main():
     old = {j["id"]: j for j in json.loads(f.read_text()).get("jobs", [])} if f.exists() else {}
     today = dt.date.today()
     fresh = {}
+    failed = []
     for fetch in (inspire_jobs, ajo_jobs):
         try:
             for j in fetch():
@@ -346,6 +347,7 @@ def main():
         except Exception as e:  # noqa: BLE001 - keep the previous list for this source
             U.log(f"  ! {fetch.__name__} failed: {e}")
             src = "INSPIRE" if fetch is inspire_jobs else "AJO"
+            failed.append(f"{src}: {e}"[:200])
             fresh.update({k: v for k, v in old.items() if v["source"] == src})
     # AJO ads leave the feed after a while: keep them until the deadline (or end date) has passed
     for k, j in old.items():
@@ -368,9 +370,15 @@ def main():
     jobs = sorted(fresh.values(), key=lambda j: (j.get("deadline") or "9999", j["title"]))
     add_letters(jobs, pdir)
     f.write_text(json.dumps({"updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-                             "jobs": jobs}, ensure_ascii=False, separators=(",", ":")))
+                             "failed": failed, "jobs": jobs}, ensure_ascii=False, separators=(",", ":")))
     hl = sum(1 for j in jobs if set(j["areas"]) & {"flavor", "eft", "collider", "neutrino", "cosmo"})
     U.log(f"jobs: {len(jobs)} jobs ({hl} in your areas) -> {f}")
+    if failed:  # the workflow turns this into a failed run, so GitHub emails the owner
+        import os
+        if os.environ.get("PROBLEMS_FILE"):
+            with open(os.environ["PROBLEMS_FILE"], "a") as pf:
+                pf.write("Jobs source not reachable (previous ads kept): " + "; ".join(failed) + "\n")
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

@@ -45,6 +45,12 @@ class Jobs(ctx: Context, private val owner: Owner) {
     private val prefs = ctx.getSharedPreferences("jobs", Context.MODE_PRIVATE)
     var list: List<Job> = emptyList(); private set
     var updated = ""; private set
+    var failed: List<String> = emptyList(); private set
+    /** Hours since the list was refreshed (large when unknown). */
+    val ageHours: Long get() = runCatching {
+        val t = java.time.LocalDateTime.parse(updated.removeSuffix(" UTC").replace(' ', 'T'))
+        java.time.Duration.between(t, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC)).toHours()
+    }.getOrDefault(100000L)
     var track: JSONObject = JSONObject(); private set
     private var sha: String? = null
 
@@ -52,6 +58,7 @@ class Jobs(ctx: Context, private val owner: Owner) {
         val t = owner.get("jobs.json") ?: return false
         withContext(Dispatchers.Default) {
             val o = JSONObject(t); updated = o.optString("updated")
+            failed = o.optJSONArray("failed")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
             val a = o.optJSONArray("jobs") ?: JSONArray()
             list = List(a.length()) { Job.from(a.getJSONObject(it)) }
         }

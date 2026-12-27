@@ -25,6 +25,8 @@ class Owner(ctx: Context) {
         get() = prefs.getString("login", "") ?: ""
         private set(v) = prefs.edit().putString("login", v).apply()
     val isAdmin get() = token.isNotEmpty()
+    /** GitHub answered 401 to the saved key (fine-grained keys expire). */
+    @Volatile var rejected = false
 
     private fun conn(url: String, tok: String, raw: Boolean) = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 15000; readTimeout = 60000
@@ -39,6 +41,7 @@ class Owner(ctx: Context) {
         if (tok.isEmpty()) return@withContext null
         runCatching {
             val c = conn("https://api.github.com/repos/$PRIV/contents/private/$path", tok, raw = true)
+            if (c.responseCode == 401 && tok == token) rejected = true
             if (c.responseCode == 200) c.inputStream.bufferedReader().use { it.readText() } else null
         }.getOrNull()
     }
@@ -53,7 +56,7 @@ class Owner(ctx: Context) {
         }.getOrElse { return@withContext "No connection to GitHub." }
         if (!who.equals(OWNER, ignoreCase = true)) return@withContext "This key belongs to $who, not the owner."
         if (get("profile.json", t) == null) return@withContext "The key cannot read the private repo (it needs Contents access to arxiv_radar_library)."
-        token = t; login = who
+        token = t; login = who; rejected = false
         null
     }
 

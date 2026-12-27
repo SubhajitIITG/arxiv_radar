@@ -62,7 +62,14 @@ fun JobsScreen(app: AppState, nav: NavHostController) {
     var view by rememberSaveable { mutableStateOf("mine") }
     var area by rememberSaveable { mutableStateOf("") }
     var noteFor by remember { mutableStateOf<Pair<Job?, String>?>(null) }
-    LaunchedEffect(Unit) { if (app.jobs.load()) app.jobsTick++; loading = false }
+    var keyRefused by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        var ok = app.jobs.load()
+        if (!ok && app.healOwnerKey()) ok = app.jobs.load()
+        if (ok) app.jobsTick++
+        keyRefused = !ok && app.repo.owner.rejected
+        loading = false
+    }
     val tick = app.jobsTick
     val jobs = app.jobs
     val open = remember(tick) { jobs.list.filter { (it.daysLeft ?: 0) >= 0 } }
@@ -95,7 +102,7 @@ fun JobsScreen(app: AppState, nav: NavHostController) {
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
         if (view == "saved" || view == "applied") {
             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                if (tracked.isEmpty() && !loading) item { Empty(if (view == "applied") "Mark jobs as Applied and they are listed here, newest first." else "Save jobs you are interested in: your wishlist, by deadline.") }
+                if (tracked.isEmpty() && !loading) item { Empty(if (keyRefused) "GitHub no longer accepts the owner key saved in this app (keys expire). Your applications are safe. Open Settings, tap Log out under Owner login, then log in with a new key." else if (view == "applied") "Mark jobs as Applied and they are listed here, newest first." else "Save jobs you are interested in: your wishlist, by deadline.") }
                 items(tracked, key = { it }) { id ->
                     val j = jobs.list.firstOrNull { it.id == id }
                     if (j != null) JobCard(j, jobs.status(id), jobs.note(id), { edit(j, id, status = it) }, { noteFor = j to id }, { openUrl(ctx, it) })
@@ -119,7 +126,7 @@ fun JobsScreen(app: AppState, nav: NavHostController) {
                     }
                 }
                 item { SectionTitle(if (view == "mine") "In your field" else "All open jobs", "${list.size} · by deadline") }
-                if (list.isEmpty() && !loading) item { Empty("No jobs here.") }
+                if (list.isEmpty() && !loading) item { Empty(if (keyRefused) "GitHub no longer accepts the owner key saved in this app (keys expire). Your jobs and applications are safe. Open Settings, tap Log out under Owner login, then log in with a new key." else "No jobs here.") }
                 items(list, key = { it.id }) { j -> JobCard(j, jobs.status(j.id), jobs.note(j.id), { edit(j, j.id, status = it) }, { noteFor = j to j.id }, { openUrl(ctx, it) }) }
             }
         }

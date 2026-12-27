@@ -60,6 +60,13 @@ class AppState(ctx: Context) {
         val err = repo.owner.logIn(key) ?: run { isAdmin = true; repo.clearPrivate(); refresh(fresh = true, quiet = true); return null }
         return err
     }
+    /** The owner key was refused by GitHub (keys expire). If the Library sync key works, use it instead. */
+    suspend fun healOwnerKey(): Boolean {
+        if (!repo.owner.rejected) return false
+        val alt = library.syncToken.trim()
+        if (alt.isEmpty() || alt == repo.owner.token) return false
+        return repo.owner.logIn(alt) == null // stores the key when GitHub accepts it as the owner's
+    }
     fun ownerLogOut() { repo.owner.logOut(); isAdmin = false; repo.clearPrivate(); scope.launch { refresh(fresh = false, quiet = true) } }
     private val scope = kotlinx.coroutines.MainScope()
     private var syncJob: kotlinx.coroutines.Job? = null
@@ -80,6 +87,7 @@ class AppState(ctx: Context) {
         if (refreshing) return
         refreshing = !quiet
         val changed = runCatching { repo.refresh(fresh) }.getOrDefault(false)
+        if (isAdmin && healOwnerKey()) { repo.clearPrivate(); runCatching { repo.refresh(true) } }
         lastCheck = System.currentTimeMillis()
         refreshing = false
         settings.lastSeenUpdate = repo.updated

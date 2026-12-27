@@ -140,6 +140,10 @@ jobs:
             msg="The LIBRARY_TOKEN secret is missing or empty, so Jobs, For you, Cited you and the palette were NOT updated. Add a working key under Settings > Secrets and variables > Actions."
           fi
           [[ -s "$PROBLEMS_FILE" ]] && msg="$msg $(tr '\n' ' ' < "$PROBLEMS_FILE")"
+          if [[ -f private_repo/private/jobs.json ]]; then
+            stale=$(python3 -c "import json,datetime as d;j=json.load(open('private_repo/private/jobs.json'));n=d.datetime.utcnow();print(' '.join(f'{k} not fetched since {v.get(\"ok\",\"never\")}.' for k,v in j.get('sources',{}).items() if not v.get('ok') or (n-d.datetime.strptime(v['ok'],'%Y-%m-%d %H:%M UTC')).total_seconds()>86400))" 2>/dev/null)
+            [[ -n "$stale" ]] && msg="$msg Job site not answering for over a day: $stale"
+          fi
           if [[ -n "$msg" ]]; then
             echo "::error title=Private data not updated::$msg"
             echo "### Private data not updated" >> "$GITHUB_STEP_SUMMARY"; echo "$msg" >> "$GITHUB_STEP_SUMMARY"

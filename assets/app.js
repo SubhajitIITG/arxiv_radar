@@ -1516,6 +1516,7 @@ async function renderAdmin(q, el) {
     <div class="palettes" id="adPal">${PALETTES.map(([id, name, paper, acc]) => `<label class="pal"><input type="radio" name="adPal" value="${id}"><span class="sw" style="background:linear-gradient(135deg, ${paper} 0 50%, ${acc} 50% 100%)"></span>${esc(name)}</label>`).join("")}</div>
     <div class="toolbar" style="margin-top:.7rem"><button class="btn accent" id="adPalSave">Save for all visitors</button><span class="muted small" id="adPalMsg">Click a palette to try it here. Each one has a matching dark version.</span></div>
     <div class="sec"><h2>Updates</h2></div><div id="adRuns" class="muted small">Loading…</div>
+    <div id="adJobSrc" class="small" style="margin-top:.6rem">Checking job sites…</div>
     <div class="toolbar"><a class="btn" href="https://github.com/SubhajitIITG/arxiv_radar/actions/workflows/update.yml" target="_blank" rel="noopener">Run an update on GitHub ↗</a>
       <span class="muted small">There you can also tick Reclassify (after editing your profile), Cite all or People.</span></div>
     <div class="sec"><h2>Data</h2></div><div id="adData" class="muted small"></div>
@@ -1542,6 +1543,17 @@ async function renderAdmin(q, el) {
   const n = (x) => x.toLocaleString();
   $("#adData", el).innerHTML = `Papers in your areas: ${n(Object.values(S.stats).reduce((t, v) => t + (v.total || 0), 0))} (${S.months[0]} – ${S.months.at(-1)}) · journal months: ${S.pubMonths.length} (${S.pubMonths[0] || "—"} – ${S.pubMonths.at(-1) || "—"}) · data updated ${esc(ago(S.index.updated))}`;
   renderStorage($("#adStore", el));
+  privGet("jobs.json").then((J) => {
+    const names = { INSPIRE: "INSPIRE jobs", AJO: "AcademicJobsOnline" };
+    const hrs = (s) => { const t = Date.parse(String(s || "").replace(" UTC", "Z").replace(" ", "T")); return isNaN(t) ? 1e9 : (Date.now() - t) / 36e5; };
+    const rows = ["INSPIRE", "AJO"].map((k) => {
+      const s = J.sources?.[k];
+      const last = s?.ok || J.updated;
+      const bad = !s?.ok || hrs(last) > 12 || s?.error;
+      return `<div>${bad ? "⚠" : "✓"} <b>${names[k]}</b>: last fetched ${esc(ago(last))}${s?.count != null ? ` (${s.count} ads)` : ""}${s?.error ? ` · <span style="color:#c2410c">last try failed: ${esc(s.error)}</span>` : ""}</div>`;
+    });
+    $("#adJobSrc", el).innerHTML = `<div class="muted">Job sites (fetched with every update):</div>` + rows.join("");
+  }).catch(() => { $("#adJobSrc", el).textContent = "Job list not readable (check the key)."; });
   fetch("https://api.github.com/repos/SubhajitIITG/arxiv_radar/actions/workflows/update.yml/runs?per_page=6").then((r) => r.json()).then((d) => {
     $("#adRuns", el).innerHTML = (d.workflow_runs || []).map((r) => `<div>${r.conclusion === "success" ? "✓" : r.status !== "completed" ? "…" : "✗"} <a href="${r.html_url}" target="_blank" rel="noopener">${esc(r.created_at.replace("T", " ").slice(0, 16))} UTC</a> · ${esc(r.event)} · ${esc(r.conclusion || r.status)}</div>`).join("") || "No runs.";
   }).catch(() => { $("#adRuns", el).textContent = "Could not reach GitHub."; });

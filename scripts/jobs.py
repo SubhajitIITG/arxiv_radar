@@ -335,19 +335,25 @@ def main():
         U.log("jobs: no private directory, skipped")
         return
     f = pdir / "jobs.json"
-    old = {j["id"]: j for j in json.loads(f.read_text()).get("jobs", [])} if f.exists() else {}
+    prev = json.loads(f.read_text()) if f.exists() else {}
+    old = {j["id"]: j for j in prev.get("jobs", [])}
+    now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    sources = prev.get("sources", {})
     today = dt.date.today()
     fresh = {}
     failed = []
     for fetch in (inspire_jobs, ajo_jobs):
+        src = "INSPIRE" if fetch is inspire_jobs else "AJO"
         try:
-            for j in fetch():
+            got = list(fetch())
+            sources[src] = {"ok": now, "count": len(got), "tried": now}
+            for j in got:
                 j["first_seen"] = old.get(j["id"], {}).get("first_seen") or today.isoformat()
                 fresh[j["id"]] = j
         except Exception as e:  # noqa: BLE001 - keep the previous list for this source
             U.log(f"  ! {fetch.__name__} failed: {e}")
-            src = "INSPIRE" if fetch is inspire_jobs else "AJO"
             failed.append(f"{src}: {e}"[:200])
+            sources[src] = {**sources.get(src, {}), "tried": now, "error": str(e)[:200]}
             fresh.update({k: v for k, v in old.items() if v["source"] == src})
     # AJO ads leave the feed after a while: keep them until the deadline (or end date) has passed
     for k, j in old.items():
@@ -370,7 +376,7 @@ def main():
     jobs = sorted(fresh.values(), key=lambda j: (j.get("deadline") or "9999", j["title"]))
     add_letters(jobs, pdir)
     f.write_text(json.dumps({"updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-                             "failed": failed, "jobs": jobs}, ensure_ascii=False, separators=(",", ":")))
+                             "failed": failed, "sources": sources, "jobs": jobs}, ensure_ascii=False, separators=(",", ":")))
     hl = sum(1 for j in jobs if set(j["areas"]) & {"flavor", "eft", "collider", "neutrino", "cosmo"})
     U.log(f"jobs: {len(jobs)} jobs ({hl} in your areas) -> {f}")
     if failed:  # the workflow turns this into a failed run, so GitHub emails the owner

@@ -48,7 +48,7 @@ const saveAI = () => lsSet("ar-ai", AI);
 const OWNER = "SubhajitIITG", PRIV_REPO = "SubhajitIITG/arxiv_radar_library";
 let ADMIN = lsGet("ar-admin", null); // { token, login }
 if (ADMIN) try { sessionStorage.removeItem("ar-key-rejected"); } catch {}
-const ADMIN_TABS = new Set(["foryou", "library", "admin", "jobs", "notebook"]);
+const ADMIN_TABS = new Set(["foryou", "library", "admin", "jobs", "conferences", "notebook"]);
 const ghHeaders = (tok) => ({ Authorization: `Bearer ${tok}`, "X-GitHub-Api-Version": "2022-11-28" });
 async function privGet(path, tok = ADMIN?.token) {
   const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/${path}`, { cache: "no-store", headers: { ...ghHeaders(tok), Accept: "application/vnd.github.raw+json" } });
@@ -635,7 +635,7 @@ function go(tab, q) {
   const h = "#" + tab + (qs ? "?" + qs : "");
   if (location.hash === h) route(); else location.hash = h;
 }
-const VIEWS = { today: renderToday, foryou: renderForYou, people: renderPeople, topic: renderTopic, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings, admin: renderAdmin, jobs: renderJobs, about: renderAbout, notebook: (q, el) => renderNotebook(q, el) };
+const VIEWS = { today: renderToday, foryou: renderForYou, people: renderPeople, topic: renderTopic, published: renderPublished, library: renderLibrary, trends: renderTrends, search: renderSearch, settings: renderSettings, admin: renderAdmin, jobs: renderJobs, conferences: renderConferences, about: renderAbout, notebook: (q, el) => renderNotebook(q, el) };
 let lastTab = null;
 function route() {
   const { tab, q } = parseHash();
@@ -1376,6 +1376,155 @@ async function renderJobs(q, el) {
   });
 }
 
+/* ---------------------------------------------------------------- CONFERENCES (owner only) */
+let CONFS = null, CTRACK = null, CSHA = null, cSaveT = null;
+const CSTATUS = { interested: "Interested", abstract: "Abstract sent", talk: "Talk accepted", registered: "Registered", attended: "Attended" };
+async function loadConfTrack() {
+  const r = await fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/conf_track.json`, { cache: "no-store", headers: ghHeaders(ADMIN.token) });
+  if (r.status === 404) { CTRACK = {}; CSHA = null; return; }
+  const d = await r.json(); CSHA = d.sha;
+  CTRACK = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(d.content.replace(/\n/g, "")), (c) => c.charCodeAt(0))));
+}
+function saveConfTrack() { // debounced write to the private repo
+  clearTimeout(cSaveT);
+  cSaveT = setTimeout(async () => {
+    const put = () => fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/conf_track.json`, { method: "PUT", headers: { ...ghHeaders(ADMIN.token), "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Conferences: update plans", ...(CSHA ? { sha: CSHA } : {}), content: btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(CTRACK, null, 1)))) }) });
+    let r = await put();
+    if (r.status === 409 || r.status === 422) { const mine = CTRACK; await loadConfTrack(); CTRACK = { ...CTRACK, ...mine }; r = await put(); }
+    if (r.ok) { CSHA = (await r.json()).content.sha; toast("Saved"); } else toast(r.status === 403 ? "This key cannot write to the private repo" : "Could not save (" + r.status + ")");
+  }, 800);
+}
+const confMine = (c) => c.areas.some((a) => JMAIN.includes(a)) || (c.why || []).length;
+function confDates(c) {
+  const o = c.opening, e = c.closing || o; if (!o) return "dates not given";
+  const a = new Date(o + "T12:00"), b = new Date(e + "T12:00"), M = (d) => d.toLocaleDateString("en-GB", { month: "short" });
+  if (o === e) return fmtD(o);
+  if (a.getFullYear() !== b.getFullYear()) return `${fmtD(o)} – ${fmtD(e)}`;
+  return a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${M(a)} ${a.getFullYear()}` : `${a.getDate()} ${M(a)} – ${b.getDate()} ${M(b)} ${a.getFullYear()}`;
+}
+function confWhen(c) {
+  const s = daysLeft(c.opening), e = daysLeft(c.closing || c.opening);
+  if (s === null) return "";
+  if (s <= 0 && e >= 0) return `<span class="dl soon">on now</span>`;
+  if (e < 0) return `<span class="dl past">over</span>`;
+  return `<span class="dl ${s <= 30 ? "soon" : ""}">${s === 1 ? "tomorrow" : s < 60 ? `in ${s} days` : `in ${Math.round(s / 30.4)} months`}</span>`;
+}
+/* deadlines read from the conference website: open first, "not stated" next, passed last (tagged) */
+function confDl(c) {
+  const D = c.deadlines || {}, today = new Date().toISOString().slice(0, 10), tags = [];
+  const left = (d) => { const n = daysLeft(d); return n === 0 ? "today" : n === 1 ? "1 day left" : `${n} days left`; };
+  if (D.abstract) tags.push(D.abstract >= today && D.abstract_state !== "closed" ? `<span class="cdl ${daysLeft(D.abstract) <= 14 ? "soon" : "ok"}">Abstracts due ${esc(fmtD(D.abstract))} · ${left(D.abstract)}</span>` : `<span class="cdl past">Abstract deadline passed${D.abstract < today ? ` (${esc(fmtD(D.abstract))})` : ""}</span>`);
+  else if (D.abstract_state === "closed") tags.push(`<span class="cdl past">Abstract submission closed</span>`);
+  else if (D.abstract_state === "open") tags.push(`<span class="cdl ok">Call for abstracts open</span>`);
+  else if (D.abstract_state === "soon") tags.push(`<span class="cdl ok">Call for abstracts opens soon</span>`);
+  if (D.registration) tags.push(D.registration >= today ? `<span class="cdl ${daysLeft(D.registration) <= 14 ? "soon" : "ok"}">Registration until ${esc(fmtD(D.registration))} · ${left(D.registration)}</span>` : `<span class="cdl past">Registration closed (${esc(fmtD(D.registration))})</span>`);
+  const abOpen = (D.abstract && D.abstract >= today && D.abstract_state !== "closed") || D.abstract_state === "open" || D.abstract_state === "soon";
+  const regOpen = D.registration && D.registration >= today;
+  const known = D.abstract || D.registration || D.abstract_state;
+  const state = abOpen || regOpen ? "open" : known ? "passed" : "unknown";
+  if (!known) tags.push(`<span class="cdl unk">Deadline not stated · check the website</span>`);
+  const next = [abOpen && D.abstract, regOpen && D.registration].filter(Boolean).sort()[0] || "";
+  return { state, tags: tags.join(""), next, from: D.from || "" };
+}
+function confCard(c) {
+  const t = CTRACK[c.id] || {}, hl = c.areas.some((a) => JMAIN.includes(a)) || (c.why || []).length;
+  const main = c.areas.find((a) => JMAIN.includes(a)) || c.areas[0];
+  const where = [c.city, c.country].filter(Boolean).join(", ");
+  return `<article class="job conf ${hl ? "hl" : ""}" style="${hl ? `--jc:${ac(main)}` : ""}" data-conf="${esc(c.id)}">
+    <div class="job-top"><span class="conf-d">${esc(confDates(c))}</span>${confWhen(c)}${c.core ? `<span class="pill">Core HEP</span>` : ""}
+      ${t.status ? `<span class="pill st st-c-${t.status}">${CSTATUS[t.status]}</span>` : ""}</div>
+    <h3 class="job-t">${esc(c.title)}${c.acronym && !c.title.includes(c.acronym) ? ` <span class="muted">(${esc(c.acronym)})</span>` : ""}</h3>
+    <div class="job-m">${esc(where || "Location not given")}${c.series?.length ? ` · series: ${esc(c.series.join(", "))}` : ""}</div>
+    <div class="conf-dl" title="${esc(confDl(c).from ? "Read from the " + confDl(c).from : "")}">${confDl(c).tags}</div>
+    <div class="job-tags">${c.areas.map((a) => `<span class="area"><span class="dot" style="--c:${ac(a)}"></span>${esc(AREA_NAME[a] || a)}</span>`).join("")}${(c.tags || []).map((x) => `<span class="t">${esc(x)}</span>`).join("")}${(c.why || []).length ? `<span class="match" title="${esc(c.why.join("; "))}">for you</span>` : ""}</div>
+    ${c.subtitle ? `<p class="job-s"><i>${esc(c.subtitle)}</i></p>` : ""}${c.summary ? `<p class="job-s">${esc(c.summary)}</p>` : ""}
+    <div class="job-f muted small">${esc((c.categories || []).join(" · "))}${c.contact ? ` · contact: ${esc(c.contact)}` : ""}</div>
+    <div class="job-a">
+      ${c.url ? `<a class="btn accent" href="${esc(c.url)}" target="_blank" rel="noopener">Conference website ↗</a>` : ""}
+      <a class="btn" href="${esc(c.inspire)}" target="_blank" rel="noopener">INSPIRE ↗</a>
+      <span class="grow"></span>
+      <div class="seg jst">${Object.entries(CSTATUS).map(([k, v]) => `<button data-cs="${k}" class="${t.status === k ? "on" : ""}">${v}</button>`).join("")}</div>
+    </div>
+    <textarea class="input job-note" data-cn placeholder="Notes (abstract deadline, fee, visa, travel grant…)" rows="${t.note ? 3 : 1}">${esc(t.note || "")}</textarea>
+  </article>`;
+}
+async function renderConferences(q, el) {
+  if (!CONFS || q.reload) {
+    el.innerHTML = `<div class="loading">Loading conferences…</div>`;
+    try { [CONFS] = await Promise.all([privGet("conferences.json"), loadConfTrack()]); } catch { el.innerHTML = `<div class="empty">The conference list is not ready yet. It is built with the next data update (every few hours).</div>`; return; }
+  }
+  const view = ["all", "mine", "plans"].includes(q.v) ? q.v : "mine";
+  const area = AREAS.includes(q.a) ? q.a : "", ctry = q.c || "", mon = q.m || "", text = (q.q || "").toLowerCase(), sort = q.o || "date", hidePast = q.h === "1";
+  const nav = (o) => go("conferences", { v: view, a: area, c: ctry, m: mon, q: q.q || "", o: sort === "date" ? "" : sort, h: hidePast ? "1" : "", ...o });
+  const all = CONFS.conferences, open = all.filter((c) => (daysLeft(c.closing || c.opening) ?? 0) >= 0);
+  const tracked = Object.entries(CTRACK).filter(([, t]) => t.status || t.note);
+  const countries = [...new Set(open.map((c) => c.country).filter(Boolean))].sort();
+  const months = [...new Set(open.map((c) => (c.opening || "").slice(0, 7)).filter(Boolean))].sort();
+  const mName = (m) => new Date(m + "-15T12:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const head = `<header class="head"><div class="kicker">Owner only · INSPIRE-HEP conferences</div><h1 class="h-page">Conferences</h1>
+      <p class="lede">Upcoming HEP meetings listed on INSPIRE: phenomenology, theory, experiment and lattice, plus cosmology and astroparticle meetings in your areas. Conferences in your areas (Flavor, EFT, Collider, Neutrino, DM) are highlighted. Updated with every data update · last ${esc(ago(CONFS.updated))}.</p></header>
+    ${jobsWarn(CONFS).replace(/job list/g, "conference list").replace(/previous ads/g, "previous conferences")}<div class="toolbar"><div class="seg" id="cView">${[["mine", "In my areas", open.filter(confMine).length], ["all", "All upcoming", open.length], ["plans", "★ My conferences", tracked.length]]
+      .map(([k, l, n]) => `<button data-v="${k}" class="${view === k ? "on" : ""}">${l}<span class="c">${n}</span></button>`).join("")}</div></div>`;
+  if (view === "plans") {
+    const rows = tracked.map(([id, t]) => [id, t, all.find((x) => x.id === id)]).sort((a, b) => ((a[2]?.opening || a[1].snap?.opening || "9999").localeCompare(b[2]?.opening || b[1].snap?.opening || "9999")));
+    el.innerHTML = head + (rows.length ? `<p class="feedhead">${rows.length} conferences · by date</p>` : "") + (rows.map(([id, t, c]) => c ? confCard(c) :
+      `<article class="job conf" data-conf="${esc(id)}"><div class="job-top"><span class="conf-d">${t.snap?.opening ? esc(fmtD(t.snap.opening)) : ""}</span><span class="dl past">no longer listed</span>${t.status ? `<span class="pill st st-c-${t.status}">${CSTATUS[t.status]}</span>` : ""}</div>
+        <h3 class="job-t">${esc(t.snap?.title || id)}</h3><div class="job-m">${esc(t.snap?.where || "")}</div>
+        <div class="job-a">${t.snap?.url ? `<a class="btn" href="${esc(t.snap.url)}" target="_blank" rel="noopener">Open ↗</a>` : ""}<span class="grow"></span><div class="seg jst">${Object.entries(CSTATUS).map(([k, v]) => `<button data-cs="${k}" class="${t.status === k ? "on" : ""}">${v}</button>`).join("")}</div></div>
+        <textarea class="input job-note" data-cn rows="${t.note ? 3 : 1}" placeholder="Notes">${esc(t.note || "")}</textarea></article>`).join("")
+      || `<div class="empty">Mark conferences as Interested, Abstract sent, Talk accepted, Registered or Attended: they are listed here by date, with your notes.</div>`);
+  } else {
+    const list = (view === "mine" ? open.filter(confMine) : open).filter((c) => (!area || c.areas.includes(area)) && (!ctry || c.country === ctry) && (!mon || (c.opening || "").startsWith(mon)) &&
+      (!text || [c.title, c.subtitle, c.acronym, c.city, c.country, c.summary, (c.series || []).join(" "), (c.tags || []).join(" "), (c.keywords || []).join(" ")].join(" ").toLowerCase().includes(text)));
+    // still open first, then "deadline not stated", then deadlines passed (tagged); within a group by the chosen order
+    const G = { open: 0, unknown: 1, passed: 2 }, GN = ["Deadlines still open", "Deadline not stated on the website", "Deadlines passed"];
+    const shown = hidePast ? list.filter((c) => confDl(c).state !== "passed") : list;
+    const within = sort === "match" ? (a, b) => (b.match || 0) - (a.match || 0) || a.opening.localeCompare(b.opening) : sort === "new" ? (a, b) => (b.first_seen || "").localeCompare(a.first_seen || "") || a.opening.localeCompare(b.opening)
+      : sort === "deadline" ? (a, b) => (confDl(a).next || "9999").localeCompare(confDl(b).next || "9999") || a.opening.localeCompare(b.opening) : (a, b) => (a.opening || "9999").localeCompare(b.opening || "9999");
+    shown.sort((a, b) => G[confDl(a).state] - G[confDl(b).state] || within(a, b));
+    let lastG = -1, lastM = "";
+    const body = shown.map((c) => {
+      const g = G[confDl(c).state], m = (c.opening || "").slice(0, 7);
+      let h = "";
+      if (g !== lastG) { h += `<h2 class="conf-group g${g}">${GN[g]} <span class="c">${shown.filter((x) => G[confDl(x).state] === g).length}</span></h2>`; lastM = ""; }
+      if (sort === "date" && m !== lastM) h += `<h3 class="conf-month">${esc(mName(m))}</h3>`;
+      lastG = g; lastM = m; return h + confCard(c);
+    }).join("");
+    const nPast = list.length - list.filter((c) => confDl(c).state !== "passed").length;
+    el.innerHTML = head + `
+      <div class="chips">${AREAS.map((k) => `<span class="chip ${area === k ? "on" : ""}" data-ca="${k}"><span class="dot" style="--c:${ac(k)}"></span>${AREA_NAME[k]}</span>`).join("")}</div>
+      <div class="toolbar"><input class="input" id="cQ" type="search" placeholder="Search title, place, series, topic…" value="${esc(q.q || "")}" style="flex:1;min-width:12rem">
+        <select class="input" id="cCtry"><option value="">All countries</option>${countries.map((x) => `<option ${x === ctry ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
+        <select class="input" id="cMon"><option value="">Any month</option>${months.map((x) => `<option value="${x}" ${x === mon ? "selected" : ""}>${esc(mName(x))}</option>`).join("")}</select>
+        <select class="input" id="cSort"><option value="date">Conference date</option><option value="deadline">Next deadline first</option><option value="match">Best match for you</option><option value="new">Newly listed</option></select>
+        <label class="small"><input type="checkbox" id="cHide" ${hidePast ? "checked" : ""}> hide passed deadlines${nPast ? ` (${nPast})` : ""}</label></div>
+      <p class="feedhead">${shown.length} conferences · deadlines are read from each conference website, so check the website before relying on them</p>
+      <div id="cList">${body || `<div class="empty">No conferences match.</div>`}</div>`;
+    $("#cSort", el).value = sort;
+    $$("[data-ca]", el).forEach((c) => (c.onclick = () => nav({ a: area === c.dataset.ca ? "" : c.dataset.ca })));
+    $("#cCtry", el).onchange = (e) => nav({ c: e.target.value });
+    $("#cMon", el).onchange = (e) => nav({ m: e.target.value });
+    $("#cSort", el).onchange = (e) => nav({ o: e.target.value });
+    $("#cHide", el).onchange = (e) => nav({ h: e.target.checked ? "1" : "" });
+    let tq; $("#cQ", el).oninput = (e) => { clearTimeout(tq); tq = setTimeout(() => nav({ q: e.target.value.trim() }), 400); };
+    if (q.q) { const i = $("#cQ", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+  }
+  $$("#cView [data-v]", el).forEach((b) => (b.onclick = () => nav({ v: b.dataset.v })));
+  $$(".conf", el).forEach((card) => {
+    const id = card.dataset.conf, c = all.find((x) => x.id === id);
+    const rec = () => (CTRACK[id] = CTRACK[id] || {});
+    const snap = () => { if (c) rec().snap = { title: c.title, where: [c.city, c.country].filter(Boolean).join(", "), opening: c.opening, closing: c.closing, url: c.url || c.inspire }; };
+    $$("[data-cs]", card).forEach((b) => (b.onclick = () => {
+      const t = rec(); t.status = t.status === b.dataset.cs ? "" : b.dataset.cs; t.updated = new Date().toISOString().slice(0, 10);
+      snap(); saveConfTrack(); renderConferences(q, el);
+    }));
+    const n = $("[data-cn]", card);
+    if (n) { let tn; n.oninput = () => { clearTimeout(tn); tn = setTimeout(() => { rec().note = n.value; rec().updated = new Date().toISOString().slice(0, 10); snap(); saveConfTrack(); }, 600); };
+      n.onfocus = () => (n.rows = Math.max(n.rows, 3)); }
+  });
+}
+
 /* ---------------------------------------------------------------- ADMIN */
 // editable lists of the owner profile (saved to private/me.json)
 const ME_FIELDS = {
@@ -1499,7 +1648,7 @@ async function renderAdmin(q, el) {
   const head = `<header class="head"><div class="kicker">Owner only</div><h1 class="h-page">Admin</h1></header>`;
   if (!ADMIN) {
     const syncTok = lsGet("ar-sync-token", "");
-    el.innerHTML = head + `<p class="lede">For you, Cited you, Library, Jobs, Notebook and your People watchlist are private. Log in with your GitHub key to open them.</p>
+    el.innerHTML = head + `<p class="lede">For you, Cited you, Library, Jobs, Conferences, Notebook and your People watchlist are private. Log in with your GitHub key to open them.</p>
       <div class="panel" style="max-width:34rem">
         <label class="field">GitHub key (fine-grained token with access to your private repo)<input class="input" id="adKey" type="password" autocomplete="off" placeholder="github_pat_…"></label>
         <div class="toolbar" style="margin-top:.6rem"><button class="btn accent" id="adGo">Log in</button>${syncTok ? `<button class="btn" id="adSync">Use my Library sync key</button>` : ""}</div>
@@ -1517,6 +1666,7 @@ async function renderAdmin(q, el) {
     <div class="toolbar" style="margin-top:.7rem"><button class="btn accent" id="adPalSave">Save for all visitors</button><span class="muted small" id="adPalMsg">Click a palette to try it here. Each one has a matching dark version.</span></div>
     <div class="sec"><h2>Updates</h2></div><div id="adRuns" class="muted small">Loading…</div>
     <div id="adJobSrc" class="small" style="margin-top:.6rem">Checking job sites…</div>
+    <div id="adConfSrc" class="small" style="margin-top:.6rem">Checking the conference site…</div>
     <div class="toolbar"><a class="btn" href="https://github.com/SubhajitIITG/arxiv_radar/actions/workflows/update.yml" target="_blank" rel="noopener">Run an update on GitHub ↗</a>
       <span class="muted small">There you can also tick Reclassify (after editing your profile), Cite all or People.</span></div>
     <div class="sec"><h2>Data</h2></div><div id="adData" class="muted small"></div>
@@ -1554,6 +1704,11 @@ async function renderAdmin(q, el) {
     });
     $("#adJobSrc", el).innerHTML = `<div class="muted">Job sites (fetched with every update):</div>` + rows.join("");
   }).catch(() => { $("#adJobSrc", el).textContent = "Job list not readable (check the key)."; });
+  privGet("conferences.json").then((C) => {
+    const s = C.sources?.INSPIRE, last = s?.ok || C.updated, t = Date.parse(String(last || "").replace(" UTC", "Z").replace(" ", "T"));
+    const bad = !s?.ok || isNaN(t) || (Date.now() - t) / 36e5 > 12 || s?.error;
+    $("#adConfSrc", el).innerHTML = `<div class="muted">Conference site (fetched with every update):</div><div>${bad ? "⚠" : "✓"} <b>INSPIRE conferences</b>: last fetched ${esc(ago(last))}${s?.count != null ? ` (${s.count} upcoming)` : ""}${s?.error ? ` · <span style="color:#c2410c">last try failed: ${esc(s.error)}</span>` : ""}</div>`;
+  }).catch(() => { $("#adConfSrc", el).textContent = "Conference list not ready yet (it is built with the next update)."; });
   fetch("https://api.github.com/repos/SubhajitIITG/arxiv_radar/actions/workflows/update.yml/runs?per_page=6").then((r) => r.json()).then((d) => {
     $("#adRuns", el).innerHTML = (d.workflow_runs || []).map((r) => `<div>${r.conclusion === "success" ? "✓" : r.status !== "completed" ? "…" : "✗"} <a href="${r.html_url}" target="_blank" rel="noopener">${esc(r.created_at.replace("T", " ").slice(0, 16))} UTC</a> · ${esc(r.event)} · ${esc(r.conclusion || r.status)}</div>`).join("") || "No runs.";
   }).catch(() => { $("#adRuns", el).textContent = "Could not reach GitHub."; });

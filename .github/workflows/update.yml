@@ -88,6 +88,8 @@ jobs:
           fi
           # owner-only Jobs page (INSPIRE + AcademicJobsOnline), written to the private repo
           python scripts/jobs.py || { echo "jobs update failed (kept previous list)"; grep -qs "Jobs source" "$PROBLEMS_FILE" || echo "Jobs update crashed (see the Fetch step log)" >> "$PROBLEMS_FILE"; }
+          # owner-only Conferences page (upcoming INSPIRE conferences), written to the private repo
+          python scripts/conferences.py || { echo "conferences update failed (kept previous list)"; grep -qs "Conference source" "$PROBLEMS_FILE" || echo "Conferences update crashed (see the Fetch step log)" >> "$PROBLEMS_FILE"; }
           # move everything personal out of the public data (into private_repo/private when available)
           python scripts/privatize.py
           # colour palette chosen in Admin (saved privately) -> public setting every visitor reads
@@ -137,12 +139,16 @@ jobs:
         run: |
           msg=""
           if [[ -z "$LIBRARY_TOKEN" ]]; then
-            msg="The LIBRARY_TOKEN secret is missing or empty, so Jobs, For you, Cited you and the palette were NOT updated. Add a working key under Settings > Secrets and variables > Actions."
+            msg="The LIBRARY_TOKEN secret is missing or empty, so Jobs, Conferences, For you, Cited you and the palette were NOT updated. Add a working key under Settings > Secrets and variables > Actions."
           fi
           [[ -s "$PROBLEMS_FILE" ]] && msg="$msg $(tr '\n' ' ' < "$PROBLEMS_FILE")"
           if [[ -f private_repo/private/jobs.json ]]; then
             stale=$(python3 -c "import json,datetime as d;j=json.load(open('private_repo/private/jobs.json'));n=d.datetime.utcnow();print(' '.join(f'{k} not fetched since {v.get(\"ok\",\"never\")}.' for k,v in j.get('sources',{}).items() if not v.get('ok') or (n-d.datetime.strptime(v['ok'],'%Y-%m-%d %H:%M UTC')).total_seconds()>86400))" 2>/dev/null)
             [[ -n "$stale" ]] && msg="$msg Job site not answering for over a day: $stale"
+          fi
+          if [[ -f private_repo/private/conferences.json ]]; then
+            cstale=$(python3 -c "import json,datetime as d;j=json.load(open('private_repo/private/conferences.json'));n=d.datetime.utcnow();print(' '.join(f'{k} conferences not fetched since {v.get(\"ok\",\"never\")}.' for k,v in j.get('sources',{}).items() if not v.get('ok') or (n-d.datetime.strptime(v['ok'],'%Y-%m-%d %H:%M UTC')).total_seconds()>86400))" 2>/dev/null)
+            [[ -n "$cstale" ]] && msg="$msg Conference site not answering for over a day: $cstale"
           fi
           if [[ -n "$msg" ]]; then
             echo "::error title=Private data not updated::$msg"

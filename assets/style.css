@@ -444,6 +444,20 @@ html:not(.is-admin) [data-admin], html:not(.is-admin) .act[data-act="save"], htm
 .job .st-interview, .job .st-offer { color: #fff; background: var(--good); border-color: var(--good); }
 .job .st-rejected { color: var(--ink-3); text-decoration: line-through; }
 .job .dl { color: var(--ink-2); }
+.conf .conf-d { font-weight: 600; color: var(--ink); }
+.job .st-c-interested { color: var(--accent); border-color: var(--accent); }
+.job .st-c-abstract, .job .st-c-registered { color: #fff; background: var(--accent); border-color: var(--accent); }
+.job .st-c-talk, .job .st-c-attended { color: #fff; background: var(--good); border-color: var(--good); }
+.conf-dl { display: flex; flex-wrap: wrap; gap: .4rem; margin: .45rem 0 .2rem; }
+.cdl { font: 600 .78rem var(--sans); padding: .2rem .55rem; border-radius: 999px; border: 1px solid var(--rule); }
+.cdl.ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, transparent); background: color-mix(in srgb, var(--good) 8%, transparent); }
+.cdl.soon { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); background: color-mix(in srgb, var(--bad) 8%, transparent); }
+.cdl.past { color: var(--ink-3); text-decoration: line-through; text-decoration-thickness: 1px; }
+.cdl.unk { color: var(--ink-2); font-weight: 500; }
+.conf-group { font: 600 1rem var(--sans); margin: 1.8rem 0 .2rem; padding-bottom: .4rem; border-bottom: 1px solid var(--rule); }
+.conf-group .c { color: var(--ink-3); font-weight: 500; margin-left: .3rem; }
+.conf-group.g2 { color: var(--ink-3); }
+.conf-month { font: 400 1.15rem var(--serif); margin: 1.1rem 0 .6rem; color: var(--ink-2); }
 .job .dl.soon { color: var(--bad); font-weight: 600; }
 .job .dl.past { color: var(--ink-3); }
 .job-t { font: 600 1.08rem/1.3 var(--serif); margin: .45rem 0 .15rem; }

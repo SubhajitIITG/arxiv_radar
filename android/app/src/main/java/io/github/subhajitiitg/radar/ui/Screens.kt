@@ -320,6 +320,16 @@ fun ExploreScreen(app: AppState, nav: NavHostController) {
                     }
                 }
             }
+            if (app.isAdmin) item {
+                androidx.compose.material3.Card(onClick = { nav.navigate("conferences") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Conferences", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                        Text("Upcoming HEP conferences from INSPIRE · open deadlines first · your plans", color = Muted, fontSize = 13.sp)
+                    }
+                }
+            }
             item { SectionTitle("Journals", "recently published") }
             item {
                 FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

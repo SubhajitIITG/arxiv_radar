@@ -55,6 +55,8 @@ class AppState(ctx: Context) {
     var isAdmin by mutableStateOf(repo.owner.isAdmin)   // owner logged in: private sections visible
     val jobs = io.github.subhajitiitg.radar.data.Jobs(ctx.applicationContext, repo.owner)
     var jobsTick by mutableIntStateOf(0)
+    val confs = io.github.subhajitiitg.radar.data.Conferences(repo.owner)
+    var confsTick by mutableIntStateOf(0)
 
     suspend fun ownerLogIn(key: String): String? {
         val err = repo.owner.logIn(key) ?: run { isAdmin = true; repo.clearPrivate(); refresh(fresh = true, quiet = true); return null }
@@ -167,6 +169,7 @@ fun RadarApp(app: AppState, startRoute: String? = null) {
             composable("people") { PeopleScreen(app, nav) }
             composable("notebook") { if (app.isAdmin) NotebookScreen(app) else OwnerOnly(nav) }
             composable("jobs") { if (app.isAdmin) JobsScreen(app, nav) else OwnerOnly(nav) }
+            composable("conferences") { if (app.isAdmin) ConferencesScreen(app, nav) else OwnerOnly(nav) }
             composable("paper") { app.open?.let { PaperScreen(app, nav, it) } }
             composable("topic/{tag}") { TopicScreen(app, nav, it.arguments?.getString("tag") ?: "") }
             composable("journal/{j}") { JournalScreen(app, nav, it.arguments?.getString("j") ?: "PRD") }

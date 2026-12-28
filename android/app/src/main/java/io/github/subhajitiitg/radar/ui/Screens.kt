@@ -588,6 +588,14 @@ private fun OwnerSettings(app: AppState) {
                 }
                 Switch(checked = alerts, onCheckedChange = { alerts = it; app.jobs.alerts = it })
             }
+            var cAlerts by remember { mutableStateOf(app.confs.alerts) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Conference alerts", fontWeight = FontWeight.Medium)
+                    Text("Reminders before deadlines (conferences marked Interested: abstract and registration, 7, 3 and 1 day before; marked Abstract sent or Talk accepted: registration) and new conferences matching your research. Conferences \"for you\" you have not marked: 3 days before", color = Muted, fontSize = 13.sp)
+                }
+                Switch(checked = cAlerts, onCheckedChange = { cAlerts = it; app.confs.alerts = it })
+            }
             androidx.compose.material3.OutlinedButton(onClick = { app.ownerLogOut() }) { Text("Log out") }
         } else {
             Text("For you, Cited you, Library and People are private. Enter your GitHub key (the same fine-grained token as Library sync).", color = Muted, fontSize = 14.sp)

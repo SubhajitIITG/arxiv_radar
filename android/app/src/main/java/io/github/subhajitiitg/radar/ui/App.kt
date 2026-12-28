@@ -55,7 +55,7 @@ class AppState(ctx: Context) {
     var isAdmin by mutableStateOf(repo.owner.isAdmin)   // owner logged in: private sections visible
     val jobs = io.github.subhajitiitg.radar.data.Jobs(ctx.applicationContext, repo.owner)
     var jobsTick by mutableIntStateOf(0)
-    val confs = io.github.subhajitiitg.radar.data.Conferences(repo.owner)
+    val confs = io.github.subhajitiitg.radar.data.Conferences(ctx.applicationContext, repo.owner)
     var confsTick by mutableIntStateOf(0)
 
     suspend fun ownerLogIn(key: String): String? {

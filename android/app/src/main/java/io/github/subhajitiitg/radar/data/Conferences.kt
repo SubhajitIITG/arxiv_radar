@@ -1,5 +1,6 @@
 package io.github.subhajitiitg.radar.data
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -51,7 +52,8 @@ data class Conference(
 val CONF_STATUS = linkedMapOf("interested" to "Interested", "abstract" to "Abstract sent", "talk" to "Talk accepted", "registered" to "Registered", "attended" to "Attended")
 
 /** Conference list + your plans (private/conferences.json, private/conf_track.json; shared with the website). */
-class Conferences(private val owner: Owner) {
+class Conferences(ctx: Context, private val owner: Owner) {
+    private val prefs = ctx.getSharedPreferences("conferences", Context.MODE_PRIVATE)
     var list: List<Conference> = emptyList(); private set
     var updated = ""; private set
     var failed: List<String> = emptyList(); private set
@@ -93,5 +95,51 @@ class Conferences(private val owner: Owner) {
             return "Could not save"
         }
         return res.second
+    }
+
+    // ---- alerts (background check) ----
+    var alerts: Boolean
+        get() = prefs.getBoolean("alerts", true)
+        set(v) = prefs.edit().putBoolean("alerts", v).apply()
+
+    /** One reminder: what is due, for which conference, in how many days. */
+    data class Due(val conf: Conference, val what: String, val days: Long)
+
+    /**
+     * Deadline reminders, each sent once:
+     *  - abstract deadline: conferences you marked Interested, 7, 3 and 1 day before;
+     *  - registration deadline: marked Interested, Abstract sent or Talk accepted (not yet Registered), 7, 3 and 1 day before;
+     *  - conferences matching your research ("for you") that you have not marked: 3 days before either deadline.
+     */
+    fun dueReminders(): List<Due> {
+        val sent = prefs.getStringSet("reminded", emptySet())!!.toMutableSet()
+        val out = mutableListOf<Due>()
+        fun step(d: Long, marked: Boolean) = when {
+            d < 0 -> null
+            marked && d <= 1 -> "1"; marked && d <= 3 -> "3"; marked && d <= 7 -> "7"
+            !marked && d <= 3 -> "3"
+            else -> null
+        }
+        for (c in list) {
+            if (c.isOver) continue
+            val st = status(c.id)
+            val forYou = st.isEmpty() && c.why.isNotEmpty()
+            if (c.abstractOpen && c.abstractDl.isNotEmpty() && (st == "interested" || forYou)) {
+                c.daysTo(c.abstractDl)?.let { d -> step(d, st == "interested")?.let { k -> val key = "${c.id}:a:$k"; if (key !in sent) { sent += key; out += Due(c, "Abstract deadline", d) } } }
+            }
+            if (c.registrationOpen && (st in setOf("interested", "abstract", "talk") || forYou)) {
+                c.daysTo(c.registrationDl)?.let { d -> step(d, !forYou)?.let { k -> val key = "${c.id}:r:$k"; if (key !in sent) { sent += key; out += Due(c, "Registration closes", d) } } }
+            }
+        }
+        prefs.edit().putStringSet("reminded", sent).apply()
+        return out.sortedBy { it.days }
+    }
+
+    /** Conferences matching your research ("for you") with a deadline still open, not seen before (the first check only remembers them). */
+    fun newForYou(): List<Conference> {
+        val seen = prefs.getStringSet("seen", null)
+        prefs.edit().putStringSet("seen", (seen ?: emptySet()) + list.map { it.id }).apply()
+        if (seen == null) return emptyList()
+        return list.filter { it.id !in seen && it.why.isNotEmpty() && it.state != "passed" && !it.isOver }
     }
 }

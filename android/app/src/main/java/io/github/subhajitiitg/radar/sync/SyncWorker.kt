@@ -32,6 +32,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         val before = settings.lastSeenUpdate
         repo.refresh(fresh = true)
         jobAlerts(repo)
+        confAlerts(repo)
         if (repo.updated.isEmpty() || repo.updated == before) return Result.success()
         settings.lastSeenUpdate = repo.updated
         if (!settings.notify || before.isEmpty()) return Result.success()
@@ -63,9 +64,28 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             channel = JOB_CHANNEL, id = 3, open = "jobs")
     }
 
+    /** Owner only: conference deadline reminders, and new conferences matching your research. */
+    private suspend fun confAlerts(repo: Repo) {
+        if (!repo.owner.isAdmin) return
+        val confs = io.github.subhajitiitg.radar.data.Conferences(applicationContext, repo.owner)
+        if (!confs.alerts || !confs.load()) return
+        fun inD(d: Long) = if (d == 0L) "today" else if (d == 1L) "tomorrow" else "in $d days"
+        val due = confs.dueReminders()
+        if (due.isNotEmpty()) notify(applicationContext,
+            if (due.size == 1) "${due[0].what} ${inD(due[0].days)}: ${due[0].conf.acronym.ifEmpty { due[0].conf.title }}" else "${due.size} conference deadlines coming up",
+            due.take(5).joinToString("\n") { "• ${it.what} ${inD(it.days)} · ${it.conf.title}" },
+            channel = CONF_CHANNEL, id = 4, open = "conferences")
+        val fresh = confs.newForYou()
+        if (fresh.isNotEmpty()) notify(applicationContext,
+            "${fresh.size} new conference${if (fresh.size > 1) "s" else ""} for your research",
+            fresh.take(4).joinToString("\n") { c -> "• ${c.title}${c.where.takeIf { it.isNotEmpty() }?.let { ", $it" } ?: ""}${c.nextDeadline.takeIf { it.isNotEmpty() }?.let { " · deadline $it" } ?: ""}" },
+            channel = CONF_CHANNEL, id = 5, open = "conferences")
+    }
+
     companion object {
         private const val CHANNEL = "new_papers"
         private const val JOB_CHANNEL = "jobs"
+        private const val CONF_CHANNEL = "conferences"
 
         fun schedule(ctx: Context) {
             val req = PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS)
@@ -78,7 +98,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
             val nm = ctx.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(channel, if (channel == JOB_CHANNEL) "Jobs" else "New papers", NotificationManager.IMPORTANCE_DEFAULT))
+            nm.createNotificationChannel(NotificationChannel(channel, when (channel) { JOB_CHANNEL -> "Jobs"; CONF_CHANNEL -> "Conference deadlines"; else -> "New papers" }, NotificationManager.IMPORTANCE_DEFAULT))
             val intent = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
             if (open != null) intent.putExtra("open", open)
             val pi = PendingIntent.getActivity(ctx, id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

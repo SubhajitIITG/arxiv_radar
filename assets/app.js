@@ -147,7 +147,7 @@ const jTag = (p) => { const j = jInfo(p); if (!j) return "";
   return j.url ? `<a class="jtag" href="${esc(j.url)}" target="_blank" rel="noopener" title="${esc(j.ref)} · open the article">${esc(j.label)} ↗</a>` : `<span class="jtag" title="${esc(j.ref)}">${esc(j.label)}</span>`; };
 const jShort = (ref) => (/Phys\.?\s*Rev\.?\s*Lett/.test(ref) ? "PRL" : /Phys\.?\s*Rev\.?\s*D\b/.test(ref) ? "PRD" : /JHEP|High\s*Energy\s*Phys/.test(ref) ? "JHEP" : /Eur\.?\s*Phys\.?\s*J\.?\s*C/.test(ref) ? "EPJC" : /Phys\.?\s*Lett\.?\s*B/.test(ref) ? "PLB" : /Nucl\.?\s*Phys\.?\s*B/.test(ref) ? "NPB" : "");
 const HEP = new Set(["hep-ph", "hep-ex", "hep-lat"]);
-const kindOf = (p) => (p.pub ? "published" : p.replaced ? "replaced" : !p.primary || HEP.has(p.primary) ? "preprint" : "cross");
+const kindOf = (p) => (p.pub ? "published" : p.replaced ? "replaced" : p.remote || !p.primary || HEP.has(p.primary) ? "preprint" : "cross");
 const KIND_LABEL = { preprint: "Preprint", cross: "Cross-list", published: "Published", replaced: "Replacement" };
 const KIND_PLURAL = { preprint: "preprints", cross: "cross-lists", published: "published papers", replaced: "replacements" };
 const REPL = {};
@@ -1920,6 +1920,52 @@ function renderTrends(q, el) {
 }
 
 /* ---------------------------------------------------------------- SEARCH */
+/* ---------------------------------------------------------------- SEARCH: papers outside the archive (via INSPIRE) */
+// Flavor Radar stores only papers in your areas. Anything else on arXiv (any category, any year) is fetched live
+// from INSPIRE, which mirrors every arXiv paper and, unlike arXiv's own API, can be read from a web page.
+const ARXIV_ID_RX = /\b(\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?\/\d{7})(?:v\d+)?\b/gi;
+function inspireToPaper(m) {
+  const ax = (m.arxiv_eprints || [])[0] || {}, pi = (m.publication_info || []).find((x) => x.journal_title) || {};
+  const abs = (m.abstracts || []).find((x) => /arxiv/i.test(x.source || "")) || (m.abstracts || [])[0] || {};
+  const name = (n) => (n.includes(",") ? n.split(",").slice(1).join(",").trim() + " " + n.split(",")[0].trim() : n);
+  const jref = pi.journal_title ? `${pi.journal_title} ${pi.journal_volume || ""} (${pi.year || ""}) ${pi.artid || pi.page_start || ""}`.replace(/\s+/g, " ").trim() : "";
+  const id = ax.value || `inspire:${m.control_number}`;
+  return { id, arxiv: ax.value || "", title: m.titles?.[0]?.title || "(no title)", abstract: abs.value || "", authors: (m.authors || []).map((a) => name(a.full_name || "")), allAu: (m.authors || []).map((a) => a.full_name).join("; "),
+    date: (m.preprint_date || m.earliest_date || "").slice(0, 10), primary: (ax.categories || [])[0] || "", cats: ax.categories || [], journal: jref, jref, doi: m.dois?.[0]?.value || "",
+    comment: (m.comments || [])[0]?.value || "", topics: ["other"], tags: [], subtopics: [], cites: m.citation_count ?? null, inspire: m.control_number, remote: true };
+}
+async function inspireSearch(q, size = 25, sort = "mostrelevant") {
+  const fields = "titles,abstracts,authors.full_name,arxiv_eprints,preprint_date,earliest_date,dois,publication_info,citation_count,control_number,comments";
+  const r = await fetch(`https://inspirehep.net/api/literature?sort=${sort}&size=${size}&fields=${fields}&q=${encodeURIComponent(q)}`);
+  if (!r.ok) throw new Error("INSPIRE " + r.status);
+  return (await r.json()).hits.hits.map((h) => inspireToPaper(h.metadata));
+}
+function remoteSearchBox(el, f, foundIds) {
+  const box = $("#sRemote", el); if (!box || !f.q) return;
+  const ids = [...new Set([...f.q.matchAll(ARXIV_ID_RX)].map((x) => x[1]))];
+  const missing = ids.filter((i) => !foundIds.has(i));
+  const show = (ps, label) => {
+    ps = ps.filter((p) => !foundIds.has(p.id));
+    ps.forEach((p) => { if (!S.byId.has(p.id)) S.byId.set(p.id, p); });
+    box.innerHTML = `<h2 class="remote-h">${label} <span class="muted small">${ps.length ? `${ps.length} paper${ps.length === 1 ? "" : "s"} · fetched live from INSPIRE (all of arXiv)` : ""}</span></h2>` +
+      (ps.map((p) => paperHTML(p)).join("") || `<div class="empty">Nothing found on INSPIRE either. A paper announced today can take a few hours to appear there: <a href="https://arxiv.org/abs/${esc(missing[0] || "")}" target="_blank" rel="noopener">open it on arXiv ↗</a></div>`);
+    typeset(box);
+    if (ids.length && !foundIds.size) $("#sCount", el).textContent = ps.length ? "Not in Flavor Radar's archive (outside your areas): shown below from INSPIRE" : "Not found";
+  };
+  const run = async (q, label) => {
+    box.innerHTML = `<div class="loading">Searching all of arXiv via INSPIRE…</div>`;
+    try { show(await inspireSearch(q), label); } catch { box.innerHTML = `<div class="empty">Could not reach INSPIRE. Check your connection and try again.</div>`; }
+  };
+  if (ids.length) {
+    if (missing.length && !foundIds.size) { const l = $("#sList", el); if (l) l.innerHTML = ""; const c = $("#sChart", el); if (c) c.innerHTML = ""; $("#sCount", el).textContent = "Not in Flavor Radar's archive (outside your areas): fetching it from INSPIRE…"; }
+    if (missing.length) run(missing.map((i) => "arxiv:" + i).join(" or "), "Not in Flavor Radar's archive");
+    else box.innerHTML = "";
+    return;
+  }
+  box.innerHTML = `<div class="remote-ask"><span class="muted small">Flavor Radar keeps papers in your areas only.</span> <button class="btn" id="sRemoteGo">Search all of arXiv for “${esc(f.q)}”</button></div>`;
+  $("#sRemoteGo", el).onclick = () => run(f.q, "From all of arXiv");
+}
+
 async function renderSearch(q, el) {
   const last = S.months.at(-1);
   const f = { from: S.months.includes(q.from) ? q.from : (q.q || q.tag || q.sub ? S.months[0] : S.months[Math.max(0, S.months.length - 13)]) || last, to: S.months.includes(q.to) ? q.to : last,
@@ -1941,7 +1987,7 @@ async function renderSearch(q, el) {
     <div class="toolbar" style="margin-top:0"><span class="muted small">Quick:</span>
       <button class="link" data-qr="1">this month</button><button class="link" data-qr="13">last year</button><button class="link" data-qr="60">last 5 years</button><button class="link" data-qr="0">all since ${esc(S.months[0].slice(0, 4))}</button></div>
     <div class="toolbar"><span class="muted small" id="sCount">Searching…</span><span class="grow"></span><button class="btn" id="sBib">BibTeX</button><button class="btn" id="sLink">Copy link</button></div>
-    <div id="sChart"></div><div id="sList"></div><div class="pager" id="sPager"></div>`;
+    <div id="sChart"></div><div id="sList"></div><div class="pager" id="sPager"></div><div id="sRemote"></div>`;
   $("#sFrom", el).value = f.from; $("#sTo", el).value = f.to; $("#sSort", el).value = f.sort;
   $("#sFrom", el).onchange = (e) => push({ from: e.target.value });
   $("#sTo", el).onchange = (e) => push({ to: e.target.value });
@@ -1982,6 +2028,7 @@ async function renderSearch(q, el) {
     $$("[data-pg]", el).forEach((x) => (x.onclick = () => go("search", { ...f, areas: f.areas.join(","), mine: f.mine ? "1" : "", full: f.full ? "1" : "", page: x.dataset.pg })));
     $("#sBib", el).onclick = () => download(`search-${lo}_${hi}.bib`, res.slice(0, 2000).map(localBib).join("\n\n"));
     $("#sLink", el).onclick = () => copy(location.href, "Link copied");
+    remoteSearchBox(el, f, new Set(res.map((p) => p.id)));
     return;
   }
   const all = [...await getRange(f.from, f.to), ...(f.full ? (await Promise.all(monthsBetween(f.from, f.to).map(getOther))).flat() : [])];
@@ -2002,6 +2049,7 @@ async function renderSearch(q, el) {
   $$("[data-pg]", el).forEach((x) => (x.onclick = () => go("search", { ...f, areas: f.areas.join(","), mine: f.mine ? "1" : "", full: f.full ? "1" : "", page: x.dataset.pg })));
   $("#sBib", el).onclick = () => download(`search-${a}_${b}.bib`, res.map(localBib).join("\n\n"));
   $("#sLink", el).onclick = () => copy(location.href, "Link copied");
+  remoteSearchBox(el, f, new Set(res.map((p) => p.id)));
 }
 
 /* ---------------------------------------------------------------- SYNC */

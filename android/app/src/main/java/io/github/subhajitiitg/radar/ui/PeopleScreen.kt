@@ -174,7 +174,7 @@ private fun AreaToggle(area: String, index: Int, onClick: () -> Unit) {
     ) {
         if (on) {
             Box(Modifier.size(18.dp).clip(CircleShape).background(areaColor(area)), contentAlignment = Alignment.Center) {
-                Text("${index + 1}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("${index + 1}", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         } else Dot(areaColor(area), 7)
         Spacer(Modifier.width(6.dp))

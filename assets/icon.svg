@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1a2236"/><circle cx="32" cy="32" r="22" fill="none" stroke="#e7ecf5" stroke-width="1.6" opacity=".3"/><circle cx="32" cy="32" r="13" fill="none" stroke="#e7ecf5" stroke-width="1.2" opacity=".18"/><path d="M32 32c6-2 12.6-7.4 16.4-14.4" fill="none" stroke="#8ea2ff" stroke-width="3.4" stroke-linecap="round"/><path d="M32 32c-2.4 6.2-1.7 13 2 18.8" fill="none" stroke="#34d3bd" stroke-width="3.4" stroke-linecap="round"/><path d="M32 32c-6.3-.7-12.6-4.3-16.6-9.6" fill="none" stroke="#fb923c" stroke-width="3.4" stroke-linecap="round"/><circle cx="32" cy="32" r="4.4" fill="#ffffff"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#121212"/>
+<circle cx="32" cy="32" r="22" fill="none" stroke="#ffffff" stroke-opacity=".16" stroke-width="1.6"/>
+<circle cx="32" cy="32" r="12.5" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="1.3"/>
+<path d="M32 32c-6.3-.7-12.6-4.3-16.6-9.6" fill="none" stroke="#ffffff" stroke-opacity=".42" stroke-width="3.6" stroke-linecap="round"/>
+<path d="M32 32c-2.4 6.2-1.7 13 2 18.8" fill="none" stroke="#ffffff" stroke-opacity=".82" stroke-width="3.6" stroke-linecap="round"/>
+<path d="M32 32c6-2 12.6-7.4 16.4-14.4" fill="none" stroke="#36e07a" stroke-width="4.6" stroke-linecap="round"/>
+<circle cx="32" cy="32" r="4.6" fill="#ffffff"/>
+</svg>

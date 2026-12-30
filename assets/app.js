@@ -2262,7 +2262,7 @@ function renderSettings(q, el) {
 }
 /* colour palettes: the owner picks one in Admin; it is saved to the private repo and the next update
    copies it to data/look.json, which every visitor reads. Until then the owner's device shows it at once. */
-const PALETTES = [["", "Cream and electric blue", "#f7f3ec", "#4361ff"], ["paper", "Paper and ink", "#f5f6f8", "#1f3a8a"], ["lagoon", "Lagoon teal", "#eff6f5", "#0b6c65"], ["plum", "Plum and rose", "#f9f3f6", "#8b3a7e"], ["saffron", "Saffron", "#fbf4e8", "#a14a07"], ["forest", "Forest", "#f1f5ef", "#286f41"], ["violet", "Cosmic violet", "#f5f3fc", "#6a3fd4"], ["graphite", "Graphite", "#f3f3f4", "#27272a"]];
+const PALETTES = [["night", "Night (dark, green)", "#121212", "#36e07a"], ["", "Cream and electric blue", "#f7f3ec", "#4361ff"], ["paper", "Paper and ink", "#f5f6f8", "#1f3a8a"], ["lagoon", "Lagoon teal", "#eff6f5", "#0b6c65"], ["plum", "Plum and rose", "#f9f3f6", "#8b3a7e"], ["saffron", "Saffron", "#fbf4e8", "#a14a07"], ["forest", "Forest", "#f1f5ef", "#286f41"], ["violet", "Cosmic violet", "#f5f3fc", "#6a3fd4"], ["graphite", "Graphite", "#f3f3f4", "#27272a"]];
 function applyPalette(p) {
   if (!PALETTES.some((x) => x[0] === p)) p = "";
   if (document.documentElement.classList.contains("app-mode")) { delete document.documentElement.dataset.palette; return; } // inside the Android app: always the app's own colours

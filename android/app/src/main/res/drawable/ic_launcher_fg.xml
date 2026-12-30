@@ -1,0 +1,12 @@
+<!-- Flavor Radar mark: three tracks from one vertex, yours in green (same as assets/icon.svg) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="32" android:pivotY="32" android:scaleX="1.32" android:scaleY="1.32" android:translateX="22" android:translateY="22">
+        <path android:pathData="M32,32m-22,0a22,22 0,1 1,44 0a22,22 0,1 1,-44 0" android:strokeColor="#FFFFFFFF" android:strokeAlpha="0.16" android:strokeWidth="1.6" android:fillColor="#00000000"/>
+        <path android:pathData="M32,32m-12.5,0a12.5,12.5 0,1 1,25 0a12.5,12.5 0,1 1,-25 0" android:strokeColor="#FFFFFFFF" android:strokeAlpha="0.08" android:strokeWidth="1.3" android:fillColor="#00000000"/>
+        <path android:pathData="M32,32c-6.3,-0.7 -12.6,-4.3 -16.6,-9.6" android:strokeColor="#FFFFFFFF" android:strokeAlpha="0.42" android:strokeWidth="3.6" android:strokeLineCap="round" android:fillColor="#00000000"/>
+        <path android:pathData="M32,32c-2.4,6.2 -1.7,13 2,18.8" android:strokeColor="#FFFFFFFF" android:strokeAlpha="0.82" android:strokeWidth="3.6" android:strokeLineCap="round" android:fillColor="#00000000"/>
+        <path android:pathData="M32,32c6,-2 12.6,-7.4 16.4,-14.4" android:strokeColor="#FF36E07A" android:strokeWidth="4.6" android:strokeLineCap="round" android:fillColor="#00000000"/>
+        <path android:pathData="M32,32m-4.6,0a4.6,4.6 0,1 1,9.2 0a4.6,4.6 0,1 1,-9.2 0" android:fillColor="#FFFFFFFF"/>
+    </group>
+</vector>

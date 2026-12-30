@@ -56,8 +56,8 @@ import io.github.subhajitiitg.radar.data.Conference
 import io.github.subhajitiitg.radar.data.Job
 import kotlinx.coroutines.launch
 
-private val Good = Color(0xFF1D8A5A)
-private val Bad = Color(0xFFC2414B)
+private val Good = Color(0xFF7FF0A8)
+private val Bad = Color(0xFFFF6B6B)
 private val GROUP_NAME = mapOf("open" to "Deadlines still open", "unknown" to "Deadline not stated on the website", "passed" to "Deadlines passed")
 private val GROUP_ORDER = mapOf("open" to 0, "unknown" to 1, "passed" to 2)
 
@@ -106,7 +106,7 @@ fun ConferencesScreen(app: AppState, nav: NavHostController) {
                 if (h > 12) append("This conference list has not been refreshed for ${if (h > 48) "${h / 24} days" else "$h hours"}. The automatic update is probably missing its key: on GitHub open arxiv_radar → Settings → Secrets and variables → Actions and check LIBRARY_TOKEN.")
                 if (confs.failed.isNotEmpty()) { if (isNotEmpty()) append("\n\n"); append("Not reachable at the last update (previous list shown): " + confs.failed.joinToString("; ")) }
             }
-            Text("⚠ $msg", color = Color(0xFFC2410C), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            Text("⚠ $msg", color = Color(0xFFFF8A4C), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
         Spacer(Modifier.height(8.dp))
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
@@ -218,7 +218,7 @@ private fun ConfCard(c: Conference, status: String, note: String, onStatus: (Str
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(dateRange(c), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 if (s != null) Text(if (s <= 0) "on now" else if (s == 1L) "tomorrow" else if (s < 60) "in $s days" else "in ${Math.round(s / 30.4)} months", fontSize = 12.sp, color = Muted)
-                if (status.isNotEmpty()) Pill(CONF_STATUS[status] ?: status, Color.White, MaterialTheme.colorScheme.primary, bold = true)
+                if (status.isNotEmpty()) Pill(CONF_STATUS[status] ?: status, MaterialTheme.colorScheme.onPrimary, MaterialTheme.colorScheme.primary, bold = true)
             }
             Text(c.title + if (c.acronym.isNotEmpty() && !c.title.contains(c.acronym)) " (${c.acronym})" else "", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, fontFamily = Serif)
             Text(c.where.ifEmpty { "Location not given" }, color = Muted, fontSize = 13.sp)

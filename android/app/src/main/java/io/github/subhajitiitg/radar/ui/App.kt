@@ -48,7 +48,8 @@ class AppState(ctx: Context) {
     val ai = io.github.subhajitiitg.radar.data.Ai(ctx.applicationContext)
     var tick by mutableIntStateOf(0)            // bumps whenever new data arrived
     var refreshing by mutableStateOf(false)
-    var open: Paper? by mutableStateOf(null)     // paper shown on the detail screen
+    var open: Paper? by mutableStateOf(null)     // paper shown on the detail screen (most recent)
+    val opened = java.util.concurrent.ConcurrentHashMap<String, Paper>() // every paper opened, by key, so Back shows the right one
     var message: String? by mutableStateOf(null)
     var lastCheck = 0L
     var syncStatus by mutableStateOf("")
@@ -59,7 +60,7 @@ class AppState(ctx: Context) {
     var confsTick by mutableIntStateOf(0)
 
     suspend fun ownerLogIn(key: String): String? {
-        val err = repo.owner.logIn(key) ?: run { isAdmin = true; repo.clearPrivate(); refresh(fresh = true, quiet = true); return null }
+        val err = repo.owner.logIn(key) ?: run { isAdmin = true; repo.clearPrivate(); refresh(fresh = true, quiet = true, force = true); return null }
         return err
     }
     /** The owner key was refused by GitHub (keys expire). If the Library sync key works, use it instead. */
@@ -69,7 +70,7 @@ class AppState(ctx: Context) {
         if (alt.isEmpty() || alt == repo.owner.token) return false
         return repo.owner.logIn(alt) == null // stores the key when GitHub accepts it as the owner's
     }
-    fun ownerLogOut() { repo.owner.logOut(); isAdmin = false; repo.clearPrivate(); scope.launch { refresh(fresh = false, quiet = true) } }
+    fun ownerLogOut() { repo.owner.logOut(); isAdmin = false; repo.clearPrivate(); scope.launch { refresh(fresh = false, quiet = true, force = true) } }
     private val scope = kotlinx.coroutines.MainScope()
     private var syncJob: kotlinx.coroutines.Job? = null
 
@@ -83,18 +84,30 @@ class AppState(ctx: Context) {
         }
     }
 
-    suspend fun syncLibrary(): String { val m = library.sync(); syncStatus = m; return m }
+    private var lastLibSync = 0L
+    /** Pulls and pushes the Library; opening Library or returning to the app within a minute of a sync does not sync again. */
+    suspend fun syncLibrary(force: Boolean = false): String {
+        if (!force && System.currentTimeMillis() - lastLibSync < 60_000) return syncStatus
+        lastLibSync = System.currentTimeMillis()
+        val m = library.sync(); syncStatus = m; return m
+    }
 
-    suspend fun refresh(fresh: Boolean, quiet: Boolean = false) {
-        if (refreshing) return
+    private var inFlight = false
+
+    /** Checks for new data. Screens reload ([tick]) only when the data changed, on the first load, or when [force]d. */
+    suspend fun refresh(fresh: Boolean, quiet: Boolean = false, force: Boolean = false) {
+        if (inFlight) return
+        inFlight = true
         refreshing = !quiet
-        val changed = runCatching { repo.refresh(fresh) }.getOrDefault(false)
-        if (isAdmin && healOwnerKey()) { repo.clearPrivate(); runCatching { repo.refresh(true) } }
+        val first = !repo.loaded
+        val changed = try {
+            val c = runCatching { repo.refresh(fresh) }.getOrDefault(false)
+            if (isAdmin && healOwnerKey()) { repo.clearPrivate(); runCatching { repo.refresh(true) }; true } else c
+        } finally { inFlight = false; refreshing = false }
         lastCheck = System.currentTimeMillis()
-        refreshing = false
         settings.lastSeenUpdate = repo.updated
-        tick++
-        if (library.syncEnabled) syncStatus = library.sync()
+        if (changed || first || force) tick++
+        if (library.syncEnabled) syncLibrary()
         if (changed) message = "New papers loaded"
         else if (!quiet && fresh) message = "Up to date · data updated ${repo.updated}"
     }
@@ -122,7 +135,7 @@ private fun OwnerOnly(nav: NavHostController) {
     }
 }
 
-fun NavHostController.openPaper(app: AppState, p: Paper) { app.open = p; navigate("paper") }
+fun NavHostController.openPaper(app: AppState, p: Paper) { app.open = p; app.opened[p.key] = p; navigate("paper/" + Uri.encode(p.key)) }
 fun NavHostController.openTopic(tag: String) = navigate("topic/" + Uri.encode(tag))
 
 @Composable
@@ -170,7 +183,7 @@ fun RadarApp(app: AppState, startRoute: String? = null) {
             composable("notebook") { if (app.isAdmin) NotebookScreen(app) else OwnerOnly(nav) }
             composable("jobs") { if (app.isAdmin) JobsScreen(app, nav) else OwnerOnly(nav) }
             composable("conferences") { if (app.isAdmin) ConferencesScreen(app, nav) else OwnerOnly(nav) }
-            composable("paper") { app.open?.let { PaperScreen(app, nav, it) } }
+            composable("paper/{key}") { e -> (app.opened[e.arguments?.getString("key") ?: ""] ?: app.open)?.let { PaperScreen(app, nav, it) } }
             composable("topic/{tag}") { TopicScreen(app, nav, it.arguments?.getString("tag") ?: "") }
             composable("journal/{j}") { JournalScreen(app, nav, it.arguments?.getString("j") ?: "PRD") }
             composable("search/{q}") { SearchScreen(app, nav, it.arguments?.getString("q") ?: "") }

@@ -3,6 +3,8 @@
 package io.github.subhajitiitg.radar.ui
 
 import io.github.subhajitiitg.radar.data.SearchNorm
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -132,6 +134,7 @@ fun TodayScreen(app: AppState, nav: NavHostController) {
     var kind by rememberSaveable { mutableStateOf("") }
     var all by remember { mutableStateOf<List<Paper>>(emptyList()) }
     var others by remember { mutableStateOf<List<Paper>>(emptyList()) }
+    var othersFor by remember { mutableStateOf("") } // the day (and data version) the Full arXiv extras belong to
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(day, app.tick) {
         if (day.isEmpty()) { loading = !app.repo.loaded; return@LaunchedEffect }
@@ -140,21 +143,24 @@ fun TodayScreen(app: AppState, nav: NavHostController) {
         val prevDay = days.getOrNull(i - 1) ?: ""
         all = ms.flatMap { app.repo.month(it) }.filter { it.listingDay == day } +
             ms.distinct().flatMap { app.repo.published(it) }.filter { it.date > prevDay && it.date <= day }
-        others = emptyList()
         loading = false
     }
     // the rest of hep-ph/ex/lat ("Full arXiv") is loaded only when that tab is opened
     LaunchedEffect(day, tab, app.tick) {
-        if (tab == "full" && day.isNotEmpty() && others.isEmpty())
+        val key = "$day#${app.tick}"
+        if (tab == "full" && day.isNotEmpty() && othersFor != key) {
             others = listOf(prevMonth(day.take(7)), day.take(7)).flatMap { m -> app.repo.other(m).filter { it.listingDay == day } + app.repo.replaced(m).filter { approxListing(it.date) == day } }
+            othersFor = key
+        }
     }
     val th = app.repo.threshold
-    val inTab = when (tab) { "foryou" -> all.filter { it.isMatch(th) }; "all" -> all; "full" -> all + others; else -> all.filter { tab in it.topics } }
-    val shown = inTab.filter { kind.isEmpty() || it.kind.name == kind }.let { l ->
+    val extra = if (othersFor.startsWith("$day#")) others else emptyList()
+    val inTab = remember(all, extra, tab, th) { when (tab) { "foryou" -> all.filter { it.isMatch(th) }; "all" -> all; "full" -> all + extra; else -> all.filter { tab in it.topics } } }
+    val shown = remember(inTab, kind, tab) { inTab.filter { kind.isEmpty() || it.kind.name == kind }.let { l ->
         if (tab == "full") l.sortedWith(io.github.subhajitiitg.radar.data.ARXIV_ORDER)
         else l.sortedWith(compareBy<Paper> { if (tab == "all") io.github.subhajitiitg.radar.data.areaPriority(it.area) else 0 }.thenByDescending { it.match }.thenByDescending { it.scoreOf(tab) })
-    }
-    val kc = Kind.entries.associateWith { k -> inTab.count { it.kind == k } }
+    } }
+    val kc = remember(inTab) { Kind.entries.associateWith { k -> inTab.count { it.kind == k } } }
 
     val np = all.count { it.kind == Kind.PREPRINT }; val nc = all.count { it.kind == Kind.CROSS }; val nj = all.count { it.kind == Kind.PUBLISHED }
     Column {
@@ -251,7 +257,7 @@ fun ForYouScreen(app: AppState, nav: NavHostController) {
     var papers by remember { mutableStateOf<List<Paper>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(range, app.tick) {
-        val latest = app.repo.latestDay.ifEmpty { return@LaunchedEffect }
+        val latest = app.repo.latestDay.ifEmpty { if (app.lastCheck > 0) loading = false; return@LaunchedEffect } // offline first launch: no endless spinner
         loading = true
         papers = app.repo.range(since(range, latest), latest, withPublished = true).filter { it.isMatch(app.repo.threshold) }.sortedByDescending { it.match }
         loading = false
@@ -357,14 +363,15 @@ fun TopicScreen(app: AppState, nav: NavHostController, tag: String) {
     var papers by remember { mutableStateOf<List<Paper>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(range, app.tick) {
-        val latest = app.repo.latestDay.ifEmpty { return@LaunchedEffect }
+        val latest = app.repo.latestDay.ifEmpty { if (app.lastCheck > 0) loading = false; return@LaunchedEffect } // offline first launch: no endless spinner
         loading = true
         val from = maxOf(since(range, latest), "2000-01-01")
         val ys = (from.take(4).toInt()..latest.take(4).toInt()).map { it.toString() }
-        papers = ys.flatMap { app.repo.year(it) }.filter { it.date >= from && app.repo.hasTopic(it, tag) }
+        val loaded = ys.map { app.repo.year(it) }
+        papers = withContext(Dispatchers.Default) { loaded.flatten().filter { it.date >= from && app.repo.hasTopic(it, tag) } }
         loading = false
     }
-    val list = if (sort == "cites") papers.sortedByDescending { it.cites } else papers.sortedByDescending { it.date }
+    val list = remember(papers, sort) { if (sort == "cites") papers.sortedByDescending { it.cites } else papers.sortedByDescending { it.date } }
     Column {
         Bar(tag, nav, back = true)
         ChipsLine(LONG_RANGES, range) { range = it }
@@ -409,19 +416,20 @@ fun SearchScreen(app: AppState, nav: NavHostController, q: String) {
     var papers by remember { mutableStateOf<List<Paper>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(scope, q, app.tick) {
-        val latest = app.repo.latestDay.ifEmpty { return@LaunchedEffect }
+        val latest = app.repo.latestDay.ifEmpty { if (app.lastCheck > 0) loading = false; return@LaunchedEffect } // offline first launch: no endless spinner
         loading = true
         val from = maxOf(since(scope, latest), "2000-01-01")
         val raw = q.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
         val words = SearchNorm.words(q) // same rules as the web: R(D*), R(D^{(*)}) and $R_{D^*}$ match alike
+        val rawNorm = raw.map { SearchNorm.norm(it) }
         val ys = (from.take(4).toInt()..latest.take(4).toInt()).map { it.toString() }
-        fun nameHit(w: String, names: List<String>) = names.any { n -> n.lowercase().split(Regex("[\\s,.;'-]+")).contains(w) }
-        papers = ys.flatMap { app.repo.year(it) }.filter { p ->
-            p.date >= from && run {
-                val t = SearchNorm.norm(p.title + " " + p.key + " " + p.tags.joinToString(" "))
-                SearchNorm.hit(t, words) || raw.all { w -> t.contains(SearchNorm.norm(w)) || nameHit(w, p.authors) }
-            }
-        }.sortedByDescending { it.date }
+        val rows = ys.map { app.repo.yearForSearch(it) }
+        papers = withContext(Dispatchers.Default) {
+            fun nameHit(w: String, names: List<String>) = names.any { n -> n.lowercase().split(NAME_SPLIT).contains(w) }
+            rows.flatten().filter { (p, t) ->
+                p.date >= from && (SearchNorm.hit(t, words) || raw.indices.all { i -> t.contains(rawNorm[i]) || nameHit(raw[i], p.authors) })
+            }.map { it.first }.sortedByDescending { it.date }
+        }
         loading = false
     }
     Column {
@@ -488,14 +496,23 @@ fun SettingsScreen(app: AppState, nav: NavHostController) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             AiSettings(app)
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Notifications", fontWeight = FontWeight.SemiBold)
-                    Text("Tell me when new papers match my research", color = Muted, fontSize = 14.sp)
+            if (app.isAdmin) {
+                val allowed = android.os.Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                var granted by remember { mutableStateOf(allowed) }
+                val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted = it }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Notifications", fontWeight = FontWeight.SemiBold)
+                        Text(if (notify && !granted) "Android is blocking notifications for this app. Tap the switch to allow them, or allow them in the phone's settings."
+                             else "Tell me when new papers match my research (each paper once)", color = Muted, fontSize = 14.sp)
+                    }
+                    Switch(checked = notify && granted, onCheckedChange = {
+                        notify = it; app.settings.notify = it
+                        if (it && !granted && android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    })
                 }
-                Switch(checked = notify, onCheckedChange = { notify = it; app.settings.notify = it })
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             Text("More on the website", fontWeight = FontWeight.SemiBold)
             Text("Trends, monthly AI insights and the Ask Radar chat are on the website.", color = Muted, fontSize = 14.sp)
             AssistChip(onClick = { openUrl(ctx, "https://subhajitiitg.github.io/arxiv_radar/") }, label = { Text("Open Flavor Radar website") })
@@ -531,9 +548,9 @@ private fun LibrarySettings(app: AppState) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AssistChip(onClick = {
             app.library.syncRepo = repo; app.library.syncToken = token; status = "Syncing…"
-            scope.launch { status = app.syncLibrary() }
+            scope.launch { status = app.syncLibrary(force = true) }
         }, label = { Text("Save & sync") })
-        if (app.library.syncEnabled) AssistChip(onClick = { status = "Syncing…"; scope.launch { status = app.syncLibrary() } }, label = { Text("Sync now") })
+        if (app.library.syncEnabled) AssistChip(onClick = { status = "Syncing…"; scope.launch { status = app.syncLibrary(force = true) } }, label = { Text("Sync now") })
         AssistChip(onClick = { shareText(ctx, "flavor-radar-library.json", app.library.exportJson()) }, label = { Text("Backup") })
         AssistChip(onClick = { restore.launch(arrayOf("application/json", "text/plain", "*/*")) }, label = { Text("Restore") })
     }
@@ -615,3 +632,6 @@ private fun OwnerSettings(app: AppState) {
         }
     }
 }
+
+
+private val NAME_SPLIT = Regex("[\\s,.;'-]+")

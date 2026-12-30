@@ -23,6 +23,8 @@ class Repo(private val ctx: Context) {
         const val MAIN = "https://subhajitiitg.github.io/arxiv_radar/data/"
         const val ARCH = "https://subhajitiitg.github.io/arxiv_radar_archive/data/"
         const val SITE = "https://subhajitiitg.github.io/arxiv_radar/"
+        /** Files checked this recently are read from the device without asking the network again. */
+        const val REUSE = 30 * 60_000L
     }
 
     private val dir = File(ctx.filesDir, "cache").apply { mkdirs() }
@@ -73,27 +75,50 @@ class Repo(private val ctx: Context) {
 
     val allMonths: List<String> get() = (mainMonths + archMonths).distinct().sorted()
 
-    /** Network first (bypassing HTTP caches when [fresh]); falls back to the on-device copy. */
-    private suspend fun text(url: String, fresh: Boolean): String? = withContext(Dispatchers.IO) {
-        val f = File(dir, url.substringAfter("github.io/").replace('/', '_'))
+    /** Copies checked before this moment (app start, or the last data update) are always asked about again. */
+    @Volatile private var validSince = Long.MAX_VALUE
+    private fun cacheFile(url: String) = File(dir, url.substringAfter("github.io/").replace('/', '_'))
+
+    /** The on-device copy when it was checked less than [reuseMs] ago; otherwise the network, asking with the
+     *  stored ETag so an unchanged file costs a tiny "304 Not Modified"; the on-device copy when offline. */
+    private suspend fun text(url: String, fresh: Boolean, reuseMs: Long = 0, anyAge: Boolean = false): String? = withContext(Dispatchers.IO) {
+        val f = cacheFile(url)
+        val tag = File(f.path + ".etag")
+        if (!fresh && reuseMs > 0 && f.exists() && System.currentTimeMillis() - f.lastModified() < reuseMs &&
+            (anyAge || f.lastModified() >= validSince)) return@withContext f.readText()
         try {
             val c = URL(url).openConnection() as HttpURLConnection
-            c.connectTimeout = 15000; c.readTimeout = 30000
+            c.connectTimeout = 10000; c.readTimeout = 30000
             if (fresh) c.setRequestProperty("Cache-Control", "no-cache")
+            if (f.exists() && tag.exists()) c.setRequestProperty("If-None-Match", tag.readText())
             c.setRequestProperty("User-Agent", "FlavorRadar-Android")
-            if (c.responseCode == 200) {
-                val body = c.inputStream.bufferedReader().use { it.readText() }
-                f.writeText(body)
-                return@withContext body
+            when (c.responseCode) {
+                200 -> {
+                    val body = c.inputStream.bufferedReader().use { it.readText() }
+                    // write to a temporary file and rename, so a crash mid-write never leaves a broken copy
+                    val tmp = File.createTempFile("dl", ".tmp", dir)
+                    tmp.writeText(body)
+                    if (!tmp.renameTo(f)) { f.writeText(body); tmp.delete() }
+                    c.getHeaderField("ETag")?.let { tag.writeText(it) } ?: tag.delete()
+                    return@withContext body
+                }
+                304 -> if (f.exists()) { f.setLastModified(System.currentTimeMillis()); return@withContext f.readText() }
             }
         } catch (_: Exception) { /* offline */ }
         if (f.exists()) f.readText() else null
     }
 
+    /** Parses a downloaded JSON array; a broken on-device copy is deleted (and fetched again next time) instead of crashing. */
+    private suspend fun <T> parseArray(url: String, t: String, item: (JSONArray, Int) -> T): List<T> = withContext(Dispatchers.Default) {
+        runCatching { val arr = JSONArray(t); List(arr.length()) { item(arr, it) } }.getOrElse {
+            cacheFile(url).delete(); File(cacheFile(url).path + ".etag").delete(); emptyList()
+        }
+    }
+
     /** Load the month index, stats and citations. Returns true when the data changed. */
     suspend fun refresh(fresh: Boolean = true): Boolean {
         val idxText = text(MAIN + "index.json", fresh) ?: return false
-        val idx = JSONObject(idxText)
+        val idx = runCatching { JSONObject(idxText) }.getOrElse { cacheFile(MAIN + "index.json").delete(); return false }
         val before = updated
         updated = idx.optString("updated")
         latestDay = idx.optString("latest_day")
@@ -109,9 +134,8 @@ class Repo(private val ctx: Context) {
             for (i in 0 until a.length()) a.getJSONObject(i).let { sh[it.optString("label")] = it.optString("short"); ct[it.optString("short")] = it.optString("cat") }
             subtopicShort = sh; subtopicCat = ct
         }
-        // days with papers: from stats.json (keys of "days" per month)
-        text(MAIN + "stats.json", fresh)?.let { st ->
-            val o = JSONObject(st)
+        // days with papers: from stats.json (keys of "days" per month); 1 MB, so only read again when the data changed
+        if (before != updated || days.isEmpty()) text(MAIN + "stats.json", fresh)?.let { st -> runCatching { JSONObject(st) }.getOrNull() }?.let { o ->
             val d = ArrayList<String>()
             // arXiv listing days (as on arxiv.org/list/<cat>/new); older stats only have submission days
             for (m in mainMonths) {
@@ -121,8 +145,7 @@ class Repo(private val ctx: Context) {
             }
             days = d.distinct().sorted()
         }
-        text(ARCH + "index.json", fresh)?.let { a ->
-            val o = JSONObject(a)
+        text(ARCH + "index.json", fresh)?.let { a -> runCatching { JSONObject(a) }.getOrNull() }?.let { o ->
             archMonths = o.optJSONArray("months")?.let { arr -> List(arr.length()) { arr.getJSONObject(it).optString("month") } }?.toSet() ?: emptySet()
             archYears = o.optJSONArray("years")?.let { arr -> List(arr.length()) { arr.optString(it) }.toSet() } ?: emptySet()
             archPub = o.optJSONArray("published")?.let { arr -> List(arr.length()) { arr.getJSONObject(it).optString("month") } }?.toSet() ?: emptySet()
@@ -139,27 +162,41 @@ class Repo(private val ctx: Context) {
                     o.optBoolean("self"))
             }
         }
-        if (before != updated) { months.clear(); pubs.clear(); others.clear(); repl.clear(); years.keys.filter { it >= latestDay.take(4) }.forEach { years.remove(it) } }
+        if (before != updated) { validSince = System.currentTimeMillis(); months.clear(); pubs.clear(); others.clear(); repl.clear(); years.keys.filter { it >= latestDay.take(4) }.forEach { years.remove(it) } }
         loaded = true
         return before.isNotEmpty() && before != updated
     }
 
     suspend fun month(m: String): List<Paper> = months[m] ?: run {
         val url = if (m !in mainMonths && m in archMonths) "${ARCH}papers/$m.json" else "${MAIN}papers/$m.json"
-        val t = text(url, false) ?: return emptyList()
-        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { Paper.fromJson(arr.getJSONObject(it)) } }.let { withOv(it) }.also { months[m] = it }
+        val t = text(url, false, REUSE) ?: return emptyList()
+        parseArray(url, t) { a, i -> Paper.fromJson(a.getJSONObject(i)) }.let { withOv(it) }.also { months[m] = it }
     }
 
     suspend fun published(m: String): List<Paper> = pubs[m] ?: run {
         if (m !in pubMonths) return emptyList()
-        val t = text(if (m !in mainPub && m in archPub) "${ARCH}published/$m.json" else "${MAIN}published/$m.json", false) ?: return emptyList()
-        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { Paper.fromJson(arr.getJSONObject(it)) } }.let { withOv(it) }.also { pubs[m] = it }
+        val url = if (m !in mainPub && m in archPub) "${ARCH}published/$m.json" else "${MAIN}published/$m.json"
+        val t = text(url, false, REUSE) ?: return emptyList()
+        parseArray(url, t) { a, i -> Paper.fromJson(a.getJSONObject(i)) }.let { withOv(it) }.also { pubs[m] = it }
     }
 
     suspend fun year(y: String): List<Paper> = years[y] ?: run {
         val url = if (y !in mainYears && y in archYears) "${ARCH}index/$y.json" else "${MAIN}index/$y.json"
-        val t = text(url, false) ?: return emptyList()
-        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { Paper.fromIndexRow(arr.getJSONArray(it)) } }.let { withOv(it) }.also { years[y] = it }
+        // a finished year changes only through citation counts: reuse its copy for a day
+        val past = y < latestDay.take(4)
+        val t = text(url, false, if (past) 24 * 3600_000L else REUSE, anyAge = past) ?: return emptyList()
+        parseArray(url, t) { a, i -> Paper.fromIndexRow(a.getJSONArray(i)) }.let { withOv(it) }.also { years[y] = it }
+    }
+
+    private val yearText = ConcurrentHashMap<String, Pair<List<Paper>, List<String>>>()
+
+    /** A year's papers with their search text already normalised (computed once per loaded year, off the main thread). */
+    suspend fun yearForSearch(y: String): List<Pair<Paper, String>> {
+        val ps = year(y)
+        yearText[y]?.takeIf { it.first === ps }?.let { return ps.zip(it.second) }
+        val n = withContext(Dispatchers.Default) { ps.map { SearchNorm.norm(it.title + " " + it.key + " " + it.tags.joinToString(" ")) } }
+        yearText[y] = ps to n
+        return ps.zip(n)
     }
 
     /** Papers (and journal publications) between two dates. Long ranges use the compact yearly index. */
@@ -181,14 +218,17 @@ class Repo(private val ctx: Context) {
 
     /** New versions of earlier papers (arXiv "Replacements"), by the month of the new version. */
     suspend fun replaced(m: String): List<Paper> = repl[m] ?: run {
-        val t = text("${MAIN}replaced/$m.json", false) ?: return emptyList()
-        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { i -> arr.getJSONObject(i).let { o -> Paper.fromJson(o).copy(replaced = true, date = o.optString("updated")) } } }.also { repl[m] = it }
+        val url = "${MAIN}replaced/$m.json"
+        val t = text(url, false, REUSE) ?: return emptyList()
+        parseArray(url, t) { a, i -> a.getJSONObject(i).let { o -> Paper.fromJson(o).copy(replaced = true, date = o.optString("updated")) } }.also { repl[m] = it }
     }
 
     /** Papers outside the research areas ("Full arXiv"): main repo from 2026-06, archive before. */
     suspend fun other(m: String): List<Paper> = others[m] ?: run {
-        val t = text("${MAIN}other/$m.json", false) ?: text("${ARCH}other/$m.json", false) ?: return emptyList()
-        withContext(Dispatchers.Default) { val arr = JSONArray(t); List(arr.length()) { Paper.fromJson(arr.getJSONObject(it)) } }.let { withOv(it) }.also { others[m] = it }
+        val main = text("${MAIN}other/$m.json", false, REUSE)
+        val url = if (main != null) "${MAIN}other/$m.json" else "${ARCH}other/$m.json"
+        val t = main ?: text(url, false, REUSE) ?: return emptyList()
+        parseArray(url, t) { a, i -> Paper.fromJson(a.getJSONObject(i)) }.let { withOv(it) }.also { others[m] = it }
     }
 
     /** Researcher directory (data/people.json, rebuilt weekly). */
@@ -206,11 +246,11 @@ class Repo(private val ctx: Context) {
         }.getOrNull()
     }?.also { lifeCache[bai] = it }
 
-    fun clearPrivate() { overlay.clear(); peopleCache = null; months.clear(); pubs.clear(); others.clear(); years.clear() }
+    fun clearPrivate() { overlay.clear(); peopleCache = null; months.clear(); pubs.clear(); others.clear(); years.clear(); yearText.clear() }
 
     suspend fun people(fresh: Boolean = false): People? = peopleCache?.takeIf { !fresh } ?: run {
-        val t = text(MAIN + "people.json", fresh) ?: return null
-        withContext(Dispatchers.Default) { People.fromJson(JSONObject(t)) }.also { peopleCache = it }
+        val t = text(MAIN + "people.json", fresh, REUSE) ?: return null
+        withContext(Dispatchers.Default) { runCatching { People.fromJson(JSONObject(t)) }.getOrNull() }?.also { peopleCache = it }
     }
 
     /** Full record for a paper key (loads its month when only the index row is known). */

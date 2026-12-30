@@ -359,6 +359,14 @@ def missing_listed(known):
     return sorted(k for k in known if k not in have)
 
 
+def parse_ids(arg):
+    """arXiv ids from a comma/space separated list or from a file of ids (prefix and version dropped)."""
+    text = arg
+    if not re.search(r"\d{4}\.\d{4,5}", arg[:40]) or (len(arg) < 255 and pathlib.Path(arg).is_file()):
+        text = pathlib.Path(arg).read_text()
+    return re.findall(r"(?<![\d.])(\d{4}\.\d{4,5})(?:v\d+)?", text)
+
+
 def fetch_ids(ids):
     """Papers by arXiv id (id_list queries of up to 100 ids)."""
     out = []
@@ -713,7 +721,7 @@ def main():
             merge(fetch_ids(miss))
         apply_listings(known)
     if a.ids:  # backfill: papers by id
-        ids = [x.strip() for x in re.split(r"[\s,]+", pathlib.Path(a.ids).read_text() if pathlib.Path(a.ids).exists() else a.ids) if x.strip()]
+        ids = parse_ids(a.ids)
         got = fetch_ids(ids)
         log(f"  backfill: {len(got)} of {len(ids)} papers fetched by id")
         merge(got)

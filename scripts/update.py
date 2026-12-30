@@ -67,8 +67,9 @@ ET_ZONE = None
 
 def listing_date(ts=None, date=None):
     """arXiv announcement ("listing") day of a submission: the deadline is 14:00 US Eastern on weekdays;
-    papers before it appear in the next weekday's list (Friday's in Monday's). Without a timestamp the
-    submission day is assumed to be before the deadline. US holidays are ignored."""
+    papers before it appear in the next weekday's list (Friday's in Monday's). On an arXiv holiday there
+    is no deadline, so that day's papers wait for the next one (the listing dated the holiday itself still
+    exists). Without a timestamp the submission day is assumed to be before the deadline."""
     global ET_ZONE
     if ts:
         if ET_ZONE is None:
@@ -78,27 +79,32 @@ def listing_date(ts=None, date=None):
         d, before = t.date(), t.hour < 14
     else:
         d, before = dt.date.fromisoformat(date), True
-    if not (d.weekday() < 5 and before):  # after the deadline or at the weekend: next weekday's deadline
+    no_deadline = lambda x: x.weekday() >= 5 or x.isoformat() in ARXIV_HOLIDAYS or _thanksgiving(x)
+    if not before or no_deadline(d):  # after the deadline, at the weekend or on a holiday: next deadline
         d += dt.timedelta(days=1)
-        while d.weekday() >= 5:
+        while no_deadline(d):
             d += dt.timedelta(days=1)
-    d += dt.timedelta(days=1)  # announced in the next weekday's list
-    while d.weekday() >= 5 or d.isoformat() in NO_LISTING or _thanksgiving_friday(d):
+    d += dt.timedelta(days=1)  # announced that evening, in the list dated the next weekday
+    while d.weekday() >= 5:
         d += dt.timedelta(days=1)
     return d.isoformat()
 
 
-# arXiv listing days that do not exist (holidays: no announcement the evening before). Thanksgiving is
-# computed; add other skipped days here when arXiv publishes its holiday schedule.
-NO_LISTING = {"2025-12-26", "2026-01-02", "2026-12-25", "2027-01-01"}
+# arXiv holidays (no submission deadline, no announcement that evening), from
+# https://info.arxiv.org/help/availability.html . Thanksgiving is computed; add each new year's list here.
+ARXIV_HOLIDAYS = {
+    "2025-12-25", "2026-01-01", "2026-01-19", "2026-06-19", "2026-07-03", "2026-09-07", "2026-10-12", "2026-11-11", "2026-12-25",
+    "2027-01-01", "2027-01-18", "2027-02-15", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-10-11", "2027-11-11",
+    "2027-12-24", "2027-12-31",
+}
 
 
-def _thanksgiving_friday(d):
-    """US Thanksgiving is the 4th Thursday of November; arXiv skips the listing dated the day after."""
-    if d.month != 11 or d.weekday() != 4:
+def _thanksgiving(d):
+    """US Thanksgiving (4th Thursday of November) is always an arXiv holiday."""
+    if d.month != 11 or d.weekday() != 3:
         return False
     first_thu = 1 + (3 - dt.date(d.year, 11, 1).weekday()) % 7
-    return d.day == first_thu + 21 + 1
+    return d.day == first_thu + 21
 
 
 def parse_entry(e):
@@ -291,6 +297,72 @@ def reclassify_all():
         if other or month_file(m, OTHER).exists():
             save_month(m, other, OTHER)
         log(f"  reclassified {m}: {len(keep)} relevant, {len(other)} other")
+
+
+# ------------------------------------------------------------- exact listing days
+# arXiv's "recent" pages show the last five listings under their own date headings, and the "new" page
+# the latest one (it is updated first). Those dates are used as they are; listing_date() is only the fallback for papers that have left the recent pages.
+LISTED_CACHE = DATA / "cache" / "listed.json"
+_H3 = re.compile(r"<h3>\s*\w{3},\s*(\d{1,2})\s+(\w{3})\s+(\d{4})")
+_ABS = re.compile(r'href\s*=\s*"/abs/([^"]+)"')
+
+
+def parse_recent(html):
+    """{arXiv id: 'YYYY-MM-DD'} from an arxiv.org/list/<cat>/recent page."""
+    out, day = {}, None
+    for m in re.finditer(_H3.pattern + "|" + _ABS.pattern, html):
+        if m.group(1):
+            day = dt.datetime.strptime(f"{m.group(1)} {m.group(2)} {m.group(3)}", "%d %b %Y").date().isoformat()
+        elif day:
+            aid = re.sub(r"v\d+$", "", m.group(4))
+            out[aid] = min(out.get(aid, day), day)
+    return out
+
+
+def parse_new(html):
+    """{arXiv id: 'YYYY-MM-DD'} for the new submissions and cross-lists on an arxiv.org/list/<cat>/new page."""
+    m = re.search(r"new listings for \w+,\s*(\d{1,2})\s+(\w+)\s+(\d{4})", html)
+    if not m:
+        return {}
+    day = dt.datetime.strptime(" ".join(m.groups()), "%d %B %Y").date().isoformat()
+    body = html[m.end():].split("Replacement submissions")[0]
+    return {re.sub(r"v\d+$", "", a): day for a in _ABS.findall(body)}
+
+
+def exact_listings():
+    """Merge today's recent pages into the cache of exact listing days (kept for 120 days)."""
+    known = json.loads(LISTED_CACHE.read_text()) if LISTED_CACHE.exists() else {}
+    for cat, page, parse in [(c, p, f) for c in ARCHIVES for p, f in (("recent?skip=0&show=2000", parse_recent), ("new?skip=0&show=2000", parse_new))]:
+        try:
+            req = urllib.request.Request(f"https://arxiv.org/list/{cat}/{page}", headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                got = parse(r.read().decode("utf-8", "replace"))
+            log(f"  arXiv {cat} {page.split('?')[0]} listings: {len(got)} papers on {len(set(got.values()))} days")
+            for aid, d in got.items():
+                known[aid] = min(known.get(aid, d), d)
+        except Exception as e:  # noqa: BLE001 - fall back to the computed day
+            log(f"  ! could not read arXiv {cat} recent listings: {e}")
+        time.sleep(3)
+    cut = (dt.date.today() - dt.timedelta(days=120)).isoformat()
+    known = {k: v for k, v in known.items() if v >= cut}
+    LISTED_CACHE.parent.mkdir(parents=True, exist_ok=True)
+    LISTED_CACHE.write_text(json.dumps(dict(sorted(known.items())), separators=(",", ":")))
+    return known
+
+
+def apply_listings(known):
+    """Set p['listed'] to arXiv's own listing day wherever it is known."""
+    months = sorted({v[:7] for v in known.values()} | {f"20{k[:2]}-{k[2:4]}" for k in known if re.match(r"\d{4}\.", k)})
+    prev = {(dt.date.fromisoformat(m + "-01") - dt.timedelta(days=1)).strftime("%Y-%m") for m in months}
+    for m in sorted(set(months) | prev):
+        for store in (PAPERS, OTHER):
+            ps = load_month(m, store)
+            hit = [p for p in ps.values() if p["id"] in known and p.get("listed") != known[p["id"]]]
+            for p in hit:
+                p["listed"] = known[p["id"]]
+            if hit:
+                save_month(m, ps, store)
+                log(f"  {m}{' (other)' if store is OTHER else ''}: {len(hit)} listing days corrected from arXiv")
 
 
 # ------------------------------------------------------------- INSPIRE
@@ -612,6 +684,7 @@ def main():
         log(f"  {len(new)} papers fetched")
         merge(new)
         update_replaced(start, end)
+        apply_listings(exact_listings())
 
     if not a.no_published and (not a.no_fetch or a.pub_start):
         pe = a.pub_end or a.end or dt.datetime.now(dt.timezone.utc).date()

@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-30 02:49 UTC",
+ "updated": "2026-12-30 05:46 UTC",
  "latest_day": "2026-12-29",
  "months": [
   {
@@ -16,11 +16,11 @@
   },
   {
    "month": "2016-04",
-   "total": 399
+   "total": 398
   },
   {
    "month": "2016-05",
-   "total": 429
+   "total": 428
   },
   {
    "month": "2016-06",
@@ -28,11 +28,11 @@
   },
   {
    "month": "2016-07",
-   "total": 431
+   "total": 430
   },
   {
    "month": "2016-08",
-   "total": 336
+   "total": 331
   },
   {
    "month": "2016-09",
@@ -44,7 +44,7 @@
   },
   {
    "month": "2016-11",
-   "total": 502
+   "total": 501
   },
   {
    "month": "2016-12",
@@ -52,23 +52,23 @@
   },
   {
    "month": "2017-01",
-   "total": 345
+   "total": 344
   },
   {
    "month": "2017-02",
-   "total": 328
+   "total": 327
   },
   {
    "month": "2017-03",
-   "total": 431
+   "total": 427
   },
   {
    "month": "2017-04",
-   "total": 385
+   "total": 383
   },
   {
    "month": "2017-05",
-   "total": 440
+   "total": 439
   },
   {
    "month": "2017-06",
@@ -76,15 +76,15 @@
   },
   {
    "month": "2017-07",
-   "total": 366
+   "total": 364
   },
   {
    "month": "2017-08",
-   "total": 398
+   "total": 396
   },
   {
    "month": "2017-09",
-   "total": 437
+   "total": 435
   },
   {
    "month": "2017-10",
@@ -92,23 +92,23 @@
   },
   {
    "month": "2017-11",
-   "total": 510
+   "total": 509
   },
   {
    "month": "2017-12",
-   "total": 511
+   "total": 509
   },
   {
    "month": "2018-01",
-   "total": 386
+   "total": 384
   },
   {
    "month": "2018-02",
-   "total": 301
+   "total": 298
   },
   {
    "month": "2018-03",
-   "total": 409
+   "total": 406
   },
   {
    "month": "2018-04",
@@ -116,7 +116,7 @@
   },
   {
    "month": "2018-05",
-   "total": 467
+   "total": 466
   },
   {
    "month": "2018-06",
@@ -128,19 +128,19 @@
   },
   {
    "month": "2018-08",
-   "total": 419
+   "total": 418
   },
   {
    "month": "2018-09",
-   "total": 392
+   "total": 391
   },
   {
    "month": "2018-10",
-   "total": 446
+   "total": 443
   },
   {
    "month": "2018-11",
-   "total": 549
+   "total": 543
   },
   {
    "month": "2018-12",
@@ -148,11 +148,11 @@
   },
   {
    "month": "2019-01",
-   "total": 416
+   "total": 414
   },
   {
    "month": "2019-02",
-   "total": 366
+   "total": 365
   },
   {
    "month": "2019-03",
@@ -160,7 +160,7 @@
   },
   {
    "month": "2019-04",
-   "total": 396
+   "total": 394
   },
   {
    "month": "2019-05",
@@ -168,7 +168,7 @@
   },
   {
    "month": "2019-06",
-   "total": 433
+   "total": 431
   },
   {
    "month": "2019-07",
@@ -180,23 +180,23 @@
   },
   {
    "month": "2019-09",
-   "total": 470
+   "total": 469
   },
   {
    "month": "2019-10",
-   "total": 515
+   "total": 512
   },
   {
    "month": "2019-11",
-   "total": 457
+   "total": 455
   },
   {
    "month": "2019-12",
-   "total": 511
+   "total": 508
   },
   {
    "month": "2020-01",
-   "total": 322
+   "total": 320
   },
   {
    "month": "2020-02",
@@ -204,23 +204,23 @@
   },
   {
    "month": "2020-03",
-   "total": 409
+   "total": 407
   },
   {
    "month": "2020-04",
-   "total": 417
+   "total": 416
   },
   {
    "month": "2020-05",
-   "total": 435
+   "total": 434
   },
   {
    "month": "2020-06",
-   "total": 472
+   "total": 471
   },
   {
    "month": "2020-07",
-   "total": 499
+   "total": 497
   },
   {
    "month": "2020-08",
@@ -228,19 +228,19 @@
   },
   {
    "month": "2020-09",
-   "total": 415
+   "total": 411
   },
   {
    "month": "2020-10",
-   "total": 424
+   "total": 423
   },
   {
    "month": "2020-11",
-   "total": 462
+   "total": 460
   },
   {
    "month": "2020-12",
-   "total": 560
+   "total": 554
   },
   {
    "month": "2021-01",
@@ -248,35 +248,35 @@
   },
   {
    "month": "2021-02",
-   "total": 398
+   "total": 395
   },
   {
    "month": "2021-03",
-   "total": 461
+   "total": 460
   },
   {
    "month": "2021-04",
-   "total": 463
+   "total": 460
   },
   {
    "month": "2021-05",
-   "total": 485
+   "total": 484
   },
   {
    "month": "2021-06",
-   "total": 435
+   "total": 433
   },
   {
    "month": "2021-07",
-   "total": 548
+   "total": 547
   },
   {
    "month": "2021-08",
-   "total": 413
+   "total": 412
   },
   {
    "month": "2021-09",
-   "total": 468
+   "total": 466
   },
   {
    "month": "2021-10",
@@ -284,11 +284,11 @@
   },
   {
    "month": "2021-11",
-   "total": 541
+   "total": 540
   },
   {
    "month": "2021-12",
-   "total": 620
+   "total": 619
   },
   {
    "month": "2022-01",
@@ -296,19 +296,19 @@
   },
   {
    "month": "2022-02",
-   "total": 413
+   "total": 410
   },
   {
    "month": "2022-03",
-   "total": 687
+   "total": 685
   },
   {
    "month": "2022-04",
-   "total": 482
+   "total": 481
   },
   {
    "month": "2022-05",
-   "total": 517
+   "total": 515
   },
   {
    "month": "2022-06",
@@ -324,11 +324,11 @@
   },
   {
    "month": "2022-09",
-   "total": 467
+   "total": 465
   },
   {
    "month": "2022-10",
-   "total": 492
+   "total": 491
   },
   {
    "month": "2022-11",
@@ -336,7 +336,7 @@
   },
   {
    "month": "2022-12",
-   "total": 562
+   "total": 561
   },
   {
    "month": "2023-01",
@@ -344,7 +344,7 @@
   },
   {
    "month": "2023-02",
-   "total": 384
+   "total": 383
   },
   {
    "month": "2023-03",
@@ -352,11 +352,11 @@
   },
   {
    "month": "2023-04",
-   "total": 390
+   "total": 387
   },
   {
    "month": "2023-05",
-   "total": 523
+   "total": 522
   },
   {
    "month": "2023-06",
@@ -364,31 +364,31 @@
   },
   {
    "month": "2023-07",
-   "total": 540
+   "total": 537
   },
   {
    "month": "2023-08",
-   "total": 461
+   "total": 456
   },
   {
    "month": "2023-09",
-   "total": 511
+   "total": 507
   },
   {
    "month": "2023-10",
-   "total": 479
+   "total": 476
   },
   {
    "month": "2023-11",
-   "total": 558
+   "total": 556
   },
   {
    "month": "2023-12",
-   "total": 604
+   "total": 598
   },
   {
    "month": "2024-01",
-   "total": 450
+   "total": 449
   },
   {
    "month": "2024-02",
@@ -396,11 +396,11 @@
   },
   {
    "month": "2024-03",
-   "total": 471
+   "total": 469
   },
   {
    "month": "2024-04",
-   "total": 483
+   "total": 479
   },
   {
    "month": "2024-05",
@@ -408,7 +408,7 @@
   },
   {
    "month": "2024-06",
-   "total": 479
+   "total": 475
   },
   {
    "month": "2024-07",
@@ -416,11 +416,11 @@
   },
   {
    "month": "2024-08",
-   "total": 459
+   "total": 457
   },
   {
    "month": "2024-09",
-   "total": 537
+   "total": 534
   },
   {
    "month": "2024-10",
@@ -428,63 +428,63 @@
   },
   {
    "month": "2024-11",
-   "total": 526
+   "total": 525
   },
   {
    "month": "2024-12",
-   "total": 667
+   "total": 664
   },
   {
    "month": "2025-01",
-   "total": 478
+   "total": 477
   },
   {
    "month": "2025-02",
-   "total": 486
+   "total": 484
   },
   {
    "month": "2025-03",
-   "total": 608
+   "total": 605
   },
   {
    "month": "2025-04",
-   "total": 527
+   "total": 525
   },
   {
    "month": "2025-05",
-   "total": 530
+   "total": 529
   },
   {
    "month": "2025-06",
-   "total": 510
+   "total": 509
   },
   {
    "month": "2025-07",
-   "total": 620
+   "total": 618
   },
   {
    "month": "2025-08",
-   "total": 473
+   "total": 468
   },
   {
    "month": "2025-09",
-   "total": 569
+   "total": 565
   },
   {
    "month": "2025-10",
-   "total": 607
+   "total": 606
   },
   {
    "month": "2025-11",
-   "total": 595
+   "total": 590
   },
   {
    "month": "2025-12",
-   "total": 691
+   "total": 689
   },
   {
    "month": "2026-01",
-   "total": 528
+   "total": 526
   },
   {
    "month": "2026-02",
@@ -496,39 +496,39 @@
   },
   {
    "month": "2026-04",
-   "total": 638
+   "total": 636
   },
   {
    "month": "2026-05",
-   "total": 588
+   "total": 587
   },
   {
    "month": "2026-06",
-   "total": 679
+   "total": 678
   },
   {
    "month": "2026-07",
-   "total": 694
+   "total": 693
   },
   {
    "month": "2026-08",
-   "total": 579
+   "total": 576
   },
   {
    "month": "2026-09",
-   "total": 854
+   "total": 852
   },
   {
    "month": "2026-10",
-   "total": 804
+   "total": 801
   },
   {
    "month": "2026-11",
-   "total": 800
+   "total": 797
   },
   {
    "month": "2026-12",
-   "total": 890
+   "total": 889
   }
  ],
  "categories": {
@@ -603,6 +603,16 @@
   "2026"
  ],
  "other_years": [
+  "2016",
+  "2017",
+  "2018",
+  "2019",
+  "2020",
+  "2021",
+  "2022",
+  "2023",
+  "2024",
+  "2025",
   "2026"
  ],
  "replaced": [
@@ -1071,5 +1081,47 @@
    "cat": "cosmo",
    "short": "AD/cogenesis"
   }
- ]
+ ],
+ "profile": {
+  "clusters": [
+   "SMEFT / LEFT & Wilson coefficients",
+   "Rare decays, meson mixing & LFV",
+   "Top-quark SMEFT & top FCNC",
+   "EDMs & CP-violating operators",
+   "Dark-matter EFT (DSMEFT)",
+   "Invisible & light dark states in meson decays",
+   "Anomalous dimensions, matching & multiloop EFT",
+   "|V_cb|, |V_ub| & semileptonic b decays",
+   "B_c & Λ_b decays, form factors, LCSR",
+   "B-physics measurements (LHCb, Belle II)",
+   "Global fits & precision constraints",
+   "Future colliders (FCC-ee, muon collider, ILC, MUonE)",
+   "Thermal EFT & electroweak baryogenesis",
+   "Neutrino EFT, νSMEFT & right-handed neutrinos",
+   "Cosmology of EFT couplings (N_eff, BBN)",
+   "ALPs & light mediators in flavor"
+  ],
+  "threshold": 3.5,
+  "watch": [
+   "Subhajit Kala",
+   "Soumitra Nandi",
+   "Lipika Kolay",
+   "Aritra Biswas",
+   "Ipsita Ray",
+   "Shantanu Sahoo",
+   "Utsab Dey",
+   "Lopamudra Mukherjee",
+   "Sunando Kumar Patra",
+   "Sonakshi Saha",
+   "Ria Sain",
+   "Abhik Sarkar",
+   "Amir Subba",
+   "Paolo Gambino",
+   "Bernat Capdevila",
+   "Anirban Kundu",
+   "Debajyoti Choudhury",
+   "Jason Aebischer",
+   "Thomas G. Becher"
+  ]
+ }
 }

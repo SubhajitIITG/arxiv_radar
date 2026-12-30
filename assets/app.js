@@ -160,13 +160,16 @@ const fmtMonth = (m) => new Date(m + "-15").toLocaleDateString("en-GB", { month:
 const fmtMon = (m) => new Date(m + "-15").toLocaleDateString("en-GB", { month: "short" });
 // arXiv lists a paper the evening after the 14:00 ET cutoff following its submission:
 // Mon–Thu submissions appear in the next day's listing, Fri–Sun submissions in Monday's or Tuesday's.
-const NO_LISTING = new Set(["2025-12-26", "2026-01-02", "2026-12-25", "2027-01-01"]);
-const isThanksFri = (d) => { const x = new Date(d + "T12:00Z"); if (x.getUTCMonth() !== 10 || x.getUTCDay() !== 5) return false;
-  const first = 1 + ((4 - new Date(Date.UTC(x.getUTCFullYear(), 10, 1)).getUTCDay() + 7) % 7); return x.getUTCDate() === first + 22; };
+// arXiv holidays have no submission deadline (same list as scripts/update.py, from info.arxiv.org/help/availability.html)
+const ARXIV_HOLIDAYS = new Set(["2025-12-25", "2026-01-01", "2026-01-19", "2026-06-19", "2026-07-03", "2026-09-07", "2026-10-12", "2026-11-11", "2026-12-25",
+  "2027-01-01", "2027-01-18", "2027-02-15", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-10-11", "2027-11-11", "2027-12-24", "2027-12-31"]);
+const isThanksThu = (d) => { const x = new Date(d + "T12:00Z"); if (x.getUTCMonth() !== 10 || x.getUTCDay() !== 4) return false;
+  const first = 1 + ((4 - new Date(Date.UTC(x.getUTCFullYear(), 10, 1)).getUTCDay() + 7) % 7); return x.getUTCDate() === first + 21; };
 const wkday = (d) => new Date(d + "T12:00Z").getUTCDay();
+const noDeadline = (d) => wkday(d) === 0 || wkday(d) === 6 || ARXIV_HOLIDAYS.has(d) || isThanksThu(d);
 function approxListing(d) { // submission day -> arXiv listing day (assumes before the 14:00 ET deadline)
-  if (wkday(d) === 0 || wkday(d) === 6) { do d = addDays(d, 1); while (wkday(d) === 0 || wkday(d) === 6); }
-  do d = addDays(d, 1); while (wkday(d) === 0 || wkday(d) === 6 || NO_LISTING.has(d) || isThanksFri(d));
+  while (noDeadline(d)) d = addDays(d, 1);
+  do d = addDays(d, 1); while (wkday(d) === 0 || wkday(d) === 6);
   return d;
 }
 const listedOf = (p) => p.listed || approxListing(p.date);
@@ -2002,11 +2005,17 @@ async function renderSearch(q, el) {
   if (f.q) { const i = $("#sQ", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 
   const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const textHit = (t, w) => t.toLowerCase().includes(w);
+  // notation-aware matching: R(D^{(*)}), R(D*), $R_{D^*}$ and R_D* are the same query
+  const normTeX = (t) => t.toLowerCase().replace(/\\(mathrm|text|rm|bar|overline)\b/g, "").replace(/\(\*\)/g, "*").replace(/[$\\{}^_()\s]+/g, (m) => (/\s/.test(m) ? " " : ""));
+  const texRx = {};
+  const texWord = (w) => /[^a-z0-9.\-]/.test(w) && (texRx[w] = texRx[w] || new RegExp(`(^|[^a-z0-9])${normTeX(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  const normCache = new WeakMap();
+  const textHit = (t, w, p) => { if (t.toLowerCase().includes(w)) return true; const rx = texWord(w); if (!rx) return false;
+    let n = p && normCache.get(p); if (n == null) { n = normTeX(t); if (p) normCache.set(p, n); } return rx.test(n); };
   const nameRx = {};
   const nameHit = (names, w) => (nameRx[w] = nameRx[w] || new RegExp(`(^|[\\s,.;'-])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[\\s,.;'-])`, "i")).test(names || "");
   const [lo, hi] = f.from <= f.to ? [f.from, f.to] : [f.to, f.from];
-  const longRange = monthsBetween(lo, hi).length > 6;
+  const longRange = monthsBetween(lo, hi).length > 24; // up to two years: full monthly files, abstracts included
   if (longRange) {
     $("#sCount", el).textContent = "Searching the archive…";
     const years = [...new Set(monthsBetween(lo, hi).map((m) => m.slice(0, 4)))];
@@ -2014,10 +2023,10 @@ async function renderSearch(q, el) {
       .filter((p) => p.date.slice(0, 7) >= lo && p.date.slice(0, 7) <= hi);
     const res = rows.filter((p) => (!f.areas.length || p.topics.some((x) => f.areas.includes(x))) && (!f.tag || (p.tags || []).includes(f.tag)) &&
       (!f.sub || p.subtopics.includes(f.sub)) && (!f.mine || isMatch(p)) &&
-      (!words.length || words.every((w) => textHit(p.title + " " + p.id + " " + (p.tags || []).join(" "), w) || nameHit(p.allAu || p.au, w))));
+      (!words.length || words.every((w) => textHit(p.title + " " + p.id + " " + (p.tags || []).join(" "), w, p) || nameHit(p.allAu || p.au, w))));
     const sorters = { new: (a, b) => b.date.localeCompare(a.date), old: (a, b) => a.date.localeCompare(b.date), cites: (a, b) => (b.cites || 0) - (a.cites || 0), match: (a, b) => (b.match || 0) - (a.match || 0) };
     res.sort(sorters[f.sort] || sorters.new);
-    $("#sCount", el).textContent = `${res.length.toLocaleString()} papers · ${fmtMonth(lo)} – ${fmtMonth(hi)} · long ranges search titles, authors and tags; open a paper for its abstract`;
+    $("#sCount", el).textContent = `${res.length.toLocaleString()} papers · ${fmtMonth(lo)} – ${fmtMonth(hi)} · ranges over two years search titles, authors and tags (two years or less also search abstracts)`;
     const byYear = years.map((y) => [y, res.filter((p) => p.date.startsWith(y)).length]);
     const mx = Math.max(1, ...byYear.map((x) => x[1]));
     $("#sChart", el).innerHTML = years.length > 1 ? `<div class="bars" style="margin:.2rem 0 .6rem">${byYear.map(([y, n]) => `<div class="bar" style="cursor:default"><span class="nm">${y}</span><span class="tr"><span class="fl" style="width:${(100 * n) / mx}%;--c:var(--accent)"></span></span><span class="n">${n}</span></div>`).join("")}</div>` : "";
@@ -2034,7 +2043,7 @@ async function renderSearch(q, el) {
   const all = [...await getRange(f.from, f.to), ...(f.full ? (await Promise.all(monthsBetween(f.from, f.to).map(getOther))).flat() : [])];
   const res = all.filter((p) => (!f.areas.length || p.topics.some((x) => f.areas.includes(x))) && (!f.tag || (p.tags || []).includes(f.tag)) &&
     (!f.sub || p.subtopics.includes(f.sub)) && (!f.mine || isMatch(p)) &&
-    (!words.length || words.every((w) => textHit(p.title + " " + p.abstract + " " + p.id + " " + (p.tags || []).join(" "), w) || nameHit(p.authors.join("; "), w))));
+    (!words.length || words.every((w) => textHit(p.title + " " + p.abstract + " " + p.id + " " + (p.tags || []).join(" "), w, p) || nameHit(p.authors.join("; "), w))));
   const sorters = { new: (a, b) => b.date.localeCompare(a.date), old: (a, b) => a.date.localeCompare(b.date), cites: (a, b) => (b.cites || 0) - (a.cites || 0), match: (a, b) => (b.match || 0) - (a.match || 0) };
   res.sort(sorters[f.sort] || sorters.new);
   const [a, b] = f.from <= f.to ? [f.from, f.to] : [f.to, f.from];

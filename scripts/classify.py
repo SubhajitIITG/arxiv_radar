@@ -35,12 +35,13 @@ CATEGORIES = {
             R(r"semi-?leptonic", 2), R(r"rare (B|K|D|kaon|meson|decays?)", 2),
             R(r"\bkaons?\b|\bK\s*(\\to|→)\s*\\?pi|\\epsilon_?K|\\varepsilon'?/\\varepsilon|\bK_?L\b", 2),
             R(r"\bD[-\s]?mesons?|\bD\^?0[-\s]?\\?bar|charm (decays?|mixing|meson)", 2),
+            R(r"\bD(_s|_\{s\})?\^?\{?[0+\-]?\}?\s*(\\to|\\rightarrow|→|->)\s*\\?(K|π|pi|η|eta|ω|omega|φ|phi|e|μ|mu|\\ell|ℓ|ρ|rho)", 2.5, cs=True),
             R(r"meson[-\s](anti-?meson )?mixing|\\Delta\s*[FB]\s*=\s*[12]|oscillation of B", 2),
             R(r"CP[-\s]violat|CP asymmetr", 1.5),
             R(r"\b(LHCb|Belle\s*II|Belle|BaBar|BESIII|NA62|KOTO)\b", 1.5, cs=True),
             # experimental flavour results: a measurement near a flavour-experiment name
-            R(r"(?-i:LHCb|Belle|BaBar|BESIII|CLEO|NA62|KOTO).{0,250}(decays?|branching (fraction|ratio)|asymmetr|mixing|amplitude analysis|Dalitz|form factors?|lifetime|observation of|measurement)"
-              r"|(decays?|branching (fraction|ratio)|asymmetr|mixing|amplitude analysis|Dalitz|form factors?|lifetime|observation of|measurement).{0,250}(?-i:LHCb|Belle|BaBar|BESIII|CLEO|NA62|KOTO)", 3),
+            R(r"(?-i:LHCb|Belle|BaBar|BESIII|CLEO|NA62|KOTO).{0,250}(branching (fraction|ratio)|asymmetr|mixing|amplitude analysis|Dalitz|form factors?|lifetime|observation of|measurement)"
+              r"|(branching (fraction|ratio)|asymmetr|mixing|amplitude analysis|Dalitz|form factors?|lifetime|observation of|measurement).{0,250}(?-i:LHCb|Belle|BaBar|BESIII|CLEO|NA62|KOTO)", 3),
             R(r"\\Lambda_\{?[cb]|Λ_?[cb]|\bD_\{?s|\\Xi_\{?[cb]|\\Omega_\{?[cb]|\bB_\{?c\b|\bD\^\{?\(?\*|\bD_\{?s[0J]", 2, cs=True),
             R(r"heavy[-\s]quark|bottom quark|\bb[-\s]quark|beauty", 0.5),
             R(r"\bmuon g-?2\b|anomalous magnetic moment of the muon|\(g-2\)_\\?mu|a_\\?mu", 2),
@@ -48,6 +49,7 @@ CATEGORIES = {
             R(r"hadronic (matrix elements?|form factors?)|form factors?", 1),
             R(r"\btau (lepton|decays?)|\\tau\s*(\\to|→)", 1.5),
             R(r"\bflavou?r\b", 0.5),
+            R(r"strong[-\s]CP|QCD axion|\\bar\{?\\theta|θ̄", -1.5),
             # negative evidence: heavy-ion / generic QCD usage of "flavour"
             R(r"heavy[-\s]ion|quark[-\s]gluon plasma|nucleus[-\s]nucleus|\b(pPb|PbPb|AuAu)\b|one-flavou?r|two-flavou?r|flavou?r-dependent quark", -3),
         ],
@@ -151,8 +153,8 @@ PRIORITY = ["flavor", "eft", "collider", "neutrino", "cosmo", "ml"]
 # (label, parent category, pattern)
 SUBTOPICS = [
     # {X} marks a case-sensitive acronym fragment; everything else ignores case.
-    ("b → s ℓℓ / R(K)", "flavor", r"b\s*(\\to|\\rightarrow|→|->)\s*\(?\s*s\s*,?\s*d?\s*\)?\s*(\\mu|μ)\^\{?\+|(\\mu|μ)\^\{?\+\}?\s*(\\mu|μ)\^\{?-|dimuon|b\s*(\\to|\\rightarrow|→|->)\s*s\s*(\\ell|ℓ|\\mu|μ|mu\b|e\^|ll\b|\\ell)|{R_\{?K\b}|{R_\{?K\^}|{R\(K}|B\s*(\\to|\\rightarrow|→|->)\s*K\^?\{?\(?\*?\)?\}?\s*(\\mu|μ|\\ell|ℓ|e\^)|{P_5'}|angular (analysis|observables) of {B}"),
-    ("b → c τν / R(D(*))", "flavor", r"b\s*(\\to|\\rightarrow|→|->)\s*c\s*(\\tau|τ|\\ell|ℓ)|{R\(D}|{R_\{?D}|{R\(J/}|{R_\{?J/}|charged[-\s]current (B )?anomal"),
+    ("b → s ℓℓ / R(K)", "flavor", r"b\s*(\\to|\\rightarrow|→|->)\s*\(?\s*s\s*,?\s*d?\s*\)?\s*(\\mu|μ)\^\{?\+|(\\mu|μ)\^\{?\+\}?\s*(\\mu|μ)\^\{?-|b\s*(\\to|\\rightarrow|→|->)\s*s\s*(\\ell|ℓ|\\mu|μ|mu\b|e\^|ll\b|\\ell)|{R_\{?K\b}|{R_\{?K\^}|{R\(K}|B\s*(\\to|\\rightarrow|→|->)\s*K\^?\{?\(?\*?\)?\}?\s*(\\mu|μ|\\ell|ℓ|e\^)|{P_5'}|angular (analysis|observables) of {B}"),
+    ("b → c τν / R(D(*))", "flavor", r"b\s*(\\to|\\rightarrow|→|->)\s*c\s*(\\tau|τ|\\ell|ℓ)|{R\(D(?!_\{?s[0-9J])}|{R_\{?D(?!_\{?s[0-9J]|[a-rt-z])}|{R\(J/}|{R_\{?J/}|charged[-\s]current (B )?anomal"),
     ("b → sνν̄ / B → Kνν̄", "flavor", r"\\nu\s*\\bar\{?\\nu|νν̄|ν\s*ν̄|nu\s*nubar|{B}\s*(\\to|\\rightarrow|→|->)\s*K\^?\{?\(?\*?\)?\}?\s*(\\nu|ν)|b\s*(\\to|\\rightarrow|→|->)\s*s\s*(\\nu|ν)"),
     ("|V_cb|, |V_ub| & CKM", "flavor", r"V_\{?[cu]b|\|V_|{CKM}|unitarity triangle|Cabibbo angle|{V_\{?ud}"),
     ("B_s / B mixing & CP violation", "flavor", r"({B}|{B_s}|meson)[-\s]mixing|\\Delta M_|\\phi_s|\\sin\s*2\\beta|{B}.{0,40}CP[-\s](violat|asymm)|CP[-\s](violat|asymm).{0,40}{B}\b"),

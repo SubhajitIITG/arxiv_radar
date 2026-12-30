@@ -184,23 +184,27 @@ fun arxivIdCompare(a: String, b: String): Int {
 }
 
 
-/** arXiv listing days that do not exist (holidays); Thanksgiving Friday is computed. Same rule as scripts/update.py. */
-private val NO_LISTING = setOf("2025-12-26", "2026-01-02", "2026-12-25", "2027-01-01")
+/** arXiv holidays: no 14:00 ET submission deadline (info.arxiv.org/help/availability.html). Same list as scripts/update.py. */
+private val ARXIV_HOLIDAYS = setOf(
+    "2025-12-25", "2026-01-01", "2026-01-19", "2026-06-19", "2026-07-03", "2026-09-07", "2026-10-12", "2026-11-11", "2026-12-25",
+    "2027-01-01", "2027-01-18", "2027-02-15", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-10-11", "2027-11-11",
+    "2027-12-24", "2027-12-31",
+)
 
-private fun isListingDay(d: java.time.LocalDate): Boolean {
-    if (d.dayOfWeek.value >= 6 || d.toString() in NO_LISTING) return false
-    if (d.monthValue == 11 && d.dayOfWeek == java.time.DayOfWeek.FRIDAY) {
+private fun noDeadline(d: java.time.LocalDate): Boolean {
+    if (d.dayOfWeek.value >= 6 || d.toString() in ARXIV_HOLIDAYS) return true
+    if (d.monthValue == 11 && d.dayOfWeek == java.time.DayOfWeek.THURSDAY) {  // Thanksgiving: 4th Thursday
         val firstThu = java.time.LocalDate.of(d.year, 11, 1).with(java.time.temporal.TemporalAdjusters.firstInMonth(java.time.DayOfWeek.THURSDAY))
-        if (d == firstThu.plusDays(22)) return false
+        if (d == firstThu.plusDays(21)) return true
     }
-    return true
+    return false
 }
 
-/** Submission day -> arXiv listing day, assuming submission before the 14:00 ET deadline. */
+/** Submission day -> arXiv listing day, assuming submission before the 14:00 ET deadline (fallback when the data has no listing day). */
 fun approxListing(date: String): String {
     var d = runCatching { java.time.LocalDate.parse(date) }.getOrNull() ?: return date
-    if (d.dayOfWeek.value >= 6) { do d = d.plusDays(1) while (d.dayOfWeek.value >= 6) }
-    do d = d.plusDays(1) while (!isListingDay(d))
+    while (noDeadline(d)) d = d.plusDays(1)
+    do d = d.plusDays(1) while (d.dayOfWeek.value >= 6)
     return d.toString()
 }
 

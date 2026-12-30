@@ -66,7 +66,18 @@ private val Light: ColorScheme = lightColorScheme(
     onBackground = Color(0xFF121212), onSurface = Color(0xFF121212), onSurfaceVariant = Color(0xFF4A4A4F),
     outline = Color(0xFFECE7DE), outlineVariant = Color(0xFFECE7DE), secondaryContainer = Color(0xFF121212), onSecondaryContainer = Color.White,
 )
-private val Dark: ColorScheme = darkColorScheme(
+// Night (Dec 2026, same as the website's Night palette): near-black, one green accent (the logo's), flat cards a step lighter
+private val Night: ColorScheme = darkColorScheme(
+    primary = Color(0xFF36E07A), onPrimary = Color.Black, primaryContainer = Color(0xFF15331F), onPrimaryContainer = Color(0xFF7FF0A8),
+    tertiary = Color(0xFF36E07A), onTertiary = Color.Black,
+    background = Color(0xFF121212), surface = Color(0xFF1B1B1B), surfaceVariant = Color(0xFF262626),
+    surfaceContainer = Color(0xFF1B1B1B), surfaceContainerLow = Color(0xFF1B1B1B), surfaceContainerHigh = Color(0xFF242424),
+    surfaceContainerHighest = Color(0xFF2C2C2C),
+    onBackground = Color.White, onSurface = Color.White, onSurfaceVariant = Color(0xFFB3B3B3),
+    outline = Color(0xFF2C2C2C), outlineVariant = Color(0xFF2C2C2C), secondaryContainer = Color(0xFF36E07A), onSecondaryContainer = Color.Black,
+    error = Color(0xFFFF6B6B),
+)
+@Suppress("unused") private val Dark: ColorScheme = darkColorScheme(
     primary = Color(0xFFF3F1EC), onPrimary = Color(0xFF131210), primaryContainer = Color(0xFF232845), onPrimaryContainer = Color(0xFFAAB8FF),
     tertiary = Color(0xFF8A9CFF), onTertiary = Color(0xFF131210),
     background = Color(0xFF131210), surface = Color(0xFF1D1C1A), surfaceVariant = Color(0xFF262421),
@@ -77,18 +88,19 @@ private val Dark: ColorScheme = darkColorScheme(
 val Serif = androidx.compose.ui.text.font.FontFamily.SansSerif  // v3: one sans family, as on the website
 private val Type = androidx.compose.material3.Typography().let { t ->
     t.copy(
-        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.Bold, fontSize = 27.sp, lineHeight = 32.sp, letterSpacing = (-0.5).sp),
-        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
+        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, lineHeight = 34.sp, letterSpacing = (-0.8).sp),
+        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp),
+        titleMedium = t.titleMedium.copy(fontWeight = FontWeight.Bold),
     )
 }
 
 @Composable
 fun RadarTheme(content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, typography = Type, content = content)
+    MaterialTheme(colorScheme = Night, typography = Type, content = content) // Night is dark only, whatever the phone's setting
 
 fun areaColor(area: String): Color = when (area) {
-    "flavor" -> Color(0xFF4F6BE8); "eft" -> Color(0xFF14A08C); "neutrino" -> Color(0xFFD08B1E); "collider" -> Color(0xFFD9651F)
-    "cosmo", "dm", "baryo" -> Color(0xFF8C5CE0); "ml" -> Color(0xFFD6337A); else -> Color(0xFF868B93)
+    "flavor" -> Color(0xFF8EA2FF); "eft" -> Color(0xFF34D3BD); "neutrino" -> Color(0xFFF2B54A); "collider" -> Color(0xFFFB923C)
+    "cosmo", "dm", "baryo" -> Color(0xFFB894FF); "ml" -> Color(0xFFF472B6); else -> Color(0xFF7C7C7C)
 }
 
 val Muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
@@ -143,8 +155,8 @@ fun Pill(text: String, fg: Color, bg: Color, border: Color? = null, bold: Boolea
 @Composable
 fun KindPill(p: Paper) {
     val (fg, bg) = when (p.kind) {
-        Kind.PUBLISHED -> Color(0xFF1D8A5A) to Color(0x1A1D8A5A)
-        Kind.CROSS -> Color(0xFFA15C00) to Color(0x1AD98A06)
+        Kind.PUBLISHED -> Color(0xFF7FF0A8) to Color(0xFF15331F)
+        Kind.CROSS -> Color(0xFFFBBF24) to Color(0x29FBBF24)
         Kind.PREPRINT, Kind.REPLACED -> Muted to MaterialTheme.colorScheme.surfaceVariant
     }
     val label = when (p.kind) {
@@ -183,12 +195,12 @@ fun PaperCard(p: Paper, app: AppState, onOpen: (Paper) -> Unit) {
     val saved = app.library.has(p.key)
     val mine = p.isMatch(app.repo.threshold)
     Card(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(RoundedCornerShape(22.dp)).clickable { onOpen(p) },
-        shape = RoundedCornerShape(22.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(RoundedCornerShape(16.dp)).clickable { onOpen(p) },
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(Modifier.padding(start = 16.dp, end = 6.dp, top = 14.dp, bottom = 14.dp)) {
+        Column(Modifier.padding(start = 18.dp, end = 8.dp, top = 16.dp, bottom = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Dot(areaColor(p.area), 7)
                 Spacer(Modifier.width(7.dp))
@@ -206,7 +218,7 @@ fun PaperCard(p: Paper, app: AppState, onOpen: (Paper) -> Unit) {
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Text(remember(p.title) { tex(p.title) }, Modifier.padding(end = 10.dp), fontFamily = Serif, fontSize = 17.5.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold,
+            Text(remember(p.title) { tex(p.title) }, Modifier.padding(end = 10.dp), fontFamily = Serif, fontSize = 18.sp, lineHeight = 23.5.sp, fontWeight = FontWeight.Bold,
                 maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(6.dp))
             Text(

@@ -55,3 +55,14 @@ jobs:
             --title "Flavor Radar for Android (build ${{ github.run_number }})" \
             --notes "Native Android app (Kotlin + Jetpack Compose). Install: download FlavorRadar.apk on your phone and open it (allow install unknown apps for your browser). New versions install over old ones." \
             --latest
+
+      - name: Publish preview (branch builds, to try before going live)
+        if: github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-preview --yes --cleanup-tag || true
+          gh release create android-preview "$RUNNER_TEMP/FlavorRadar.apk" \
+            --target "${{ github.sha }}" --prerelease --latest=false \
+            --title "Flavor Radar for Android: PREVIEW (${{ github.ref_name }}, build ${{ github.run_number }})" \
+            --notes "Test build to try before it goes live. It installs over the normal app; the next normal release replaces it."

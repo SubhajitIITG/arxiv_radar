@@ -47,6 +47,7 @@ def test_non_jobs():
     assert J.not_a_job("Physics at Ariel University- M.Sc / Direct Ph.D Program (with scholarship)", [])
     assert J.not_a_job("Career Information Session - Chinese Academy of Sciences", ["SENIOR", "POSTDOC"])
     assert J.not_a_job("High energy physics Ph.D. and/or M.Sc. positions", ["PHD", "MASTER", "POSTDOC"])
+    assert J.not_a_job("Fall 2027 International Graduate Admissions – Physics & Astronomy (Direct PhD / Master's)", [])
     assert not J.not_a_job("YMSC POSTDOCTORAL", ["Postdoctoral"])
     assert not J.not_a_job("Postdoctoral Research Assistant in Theoretical Particle Physics", ["POSTDOC"])
 

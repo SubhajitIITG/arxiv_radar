@@ -218,7 +218,7 @@ def ajo_detail(aid):
 
 
 NONJOB = re.compile(r"information session|info session|webinar|career fair|job fair|open day", re.I)
-STUDY = re.compile(r"\bm\.?\s*sc\b.{0,25}ph\.?\s*d|ph\.?\s*d\b.{0,25}\bm\.?\s*sc\b", re.I)
+STUDY = re.compile(r"\bm\.?\s*sc\b.{0,25}ph\.?\s*d|ph\.?\s*d\b.{0,25}\b(m\.?\s*sc\b|master)|\b(graduate )?admissions?\b|direct ph\.?\s*d", re.I)
 
 
 def not_a_job(title, ranks=()):

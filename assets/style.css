@@ -1038,3 +1038,51 @@ html.app-mode .nb-path { font-size: 14px; }
 /* search: papers fetched live from INSPIRE */
 .remote-h { font: 600 1rem var(--sans); margin: 2rem 0 .8rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
 .remote-ask { margin: 1.6rem 0 .5rem; padding-top: 1rem; border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+
+/* ==================================================================== Night palette (Dec 2026)
+   Near-black canvas, one green accent (the logo's), heavy headings, big flat cards that lighten on hover.
+   Dark only: it ignores the light/dark switch. Chosen in Admin like the other palettes. */
+:root { --logo-g: #1aa65a; }
+:root[data-palette="night"] {
+  --paper: #121212; --surface: #1b1b1b; --soft: #262626; --rule: #2c2c2c;
+  --ink: #ffffff; --ink-2: #b3b3b3; --ink-3: #7c7c7c;
+  --accent: #36e07a; --accent-soft: rgba(54, 224, 122, .14); --mark: rgba(54, 224, 122, .30); --logo-g: #36e07a;
+  --good: #36e07a; --bad: #ff6b6b;
+  --a-flavor: #8ea2ff; --a-eft: #34d3bd; --a-neutrino: #f2b54a; --a-collider: #fb923c; --a-cosmo: #b894ff; --a-ml: #f472b6; --a-dm: #b894ff; --a-baryo: #b894ff; --a-other: #7c7c7c;
+  --shadow: none; --shadow-hi: 0 14px 34px -14px rgba(0, 0, 0, .8);
+  --glow-a: rgba(54, 224, 122, .11); --glow-b: rgba(0, 0, 0, 0); --glow-c: rgba(0, 0, 0, 0);
+  --ok-bg: #15331f; --ok-ink: #7ff0a8; --info-bg: #15331f; --info-ink: #7ff0a8; --new-bg: #3d1a28; --new-ink: #ff9cc0; --warn-bg: #3a2d12; --warn-ink: #f4cf7a;
+  --r-card: 16px; color-scheme: dark;
+}
+:root[data-palette="night"] body { background-image: radial-gradient(70rem 26rem at 30% -8rem, var(--glow-a), transparent 70%); }
+/* type: heavy and tight */
+:root[data-palette="night"] .h-date, :root[data-palette="night"] .h-page { font-weight: 800; font-size: clamp(2rem, 4vw, 2.9rem); letter-spacing: -.04em; }
+:root[data-palette="night"] .sec h2, :root[data-palette="night"] .panel h2 { font-weight: 800; font-size: 1.28rem; letter-spacing: -.02em; }
+:root[data-palette="night"] .p h3, :root[data-palette="night"] .p .title, :root[data-palette="night"] .brief h4 { font-weight: 700; font-size: 1.12rem; }
+:root[data-palette="night"] .kicker { color: var(--ink-3); font-weight: 700; }
+/* cards: flat, a step lighter than the canvas, lighter again on hover */
+:root[data-palette="night"] .p { padding: 1.35rem 1.5rem .85rem; margin-bottom: .8rem; transition: background-color .15s; }
+:root[data-palette="night"] .p:hover, :root[data-palette="night"] .panel:hover, :root[data-palette="night"] .person:hover, :root[data-palette="night"] .job:hover { background: #232323; box-shadow: none; border-color: transparent; }
+/* navigation */
+:root[data-palette="night"] .rail .mark, :root[data-palette="night"] .topbar .mark { color: var(--ink); }
+:root[data-palette="night"] .rail a.active { background: var(--soft); box-shadow: none; }
+:root[data-palette="night"] .topbar { background: color-mix(in srgb, #121212 85%, transparent); }
+@media (max-width: 860px) {
+  :root[data-palette="night"] .rail { background: color-mix(in srgb, #121212 92%, transparent); box-shadow: 0 -10px 24px -14px #000; }
+  :root[data-palette="night"] .rail a.active svg { background: var(--accent); color: #000; }
+}
+/* controls: green pills with black text for the main action and for selected chips */
+:root[data-palette="night"] .btn { background: transparent; border-color: #3a3a3a; }
+:root[data-palette="night"] .btn:hover { border-color: var(--ink); }
+:root[data-palette="night"] .btn.accent, :root[data-palette="night"] .btn.primary, :root[data-palette="night"] .ask-fab { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 700; }
+:root[data-palette="night"] .btn.accent:hover, :root[data-palette="night"] .ask-fab:hover { background: #4cf08c; transform: scale(1.03); }
+:root[data-palette="night"] .chip, :root[data-palette="night"] .subchips .chip, :root[data-palette="night"] .tg .chip, :root[data-palette="night"] .p-tags .t.chip { background: var(--soft); border-color: transparent; box-shadow: none; }
+:root[data-palette="night"] .chip.on, :root[data-palette="night"] .subchips .chip.on, :root[data-palette="night"] .tabs-area button.on { background: var(--accent); border-color: var(--accent); color: #000; }
+:root[data-palette="night"] .seg, :root[data-palette="night"] .kindbar { background: #1f1f1f; }
+:root[data-palette="night"] .seg .on, :root[data-palette="night"] .kindbar .on { background: #3a3a3a; box-shadow: none; }
+:root[data-palette="night"] .input { background: #242424; border-color: transparent; }
+:root[data-palette="night"] .input:focus { border-color: var(--ink); box-shadow: none; }
+:root[data-palette="night"] .badge { background: var(--accent); color: #000; }
+:root[data-palette="night"] .toast { background: var(--accent); color: #000; font-weight: 700; }
+:root[data-palette="night"] .kind-cross { color: #fbbf24; }
+@media (prefers-reduced-motion: reduce) { :root[data-palette="night"] .btn.accent:hover, :root[data-palette="night"] .ask-fab:hover { transform: none; } }

@@ -83,11 +83,22 @@ def inspire_jobs():
                 "summary": summary(body),
             }
             job["_body"] = body
+            job["_refl"] = m.get("reference_letters") or {}
             out.append(enrich(job, body))
         if len(hits) < 100:
             break
         page += 1
         time.sleep(1)
+    # the search results leave out where letters go (reference_letters) and the links (urls): read each record
+    for job in out:
+        try:
+            m = json.loads(U.http_get(f"{INSPIRE_JOBS}/{job['id'][8:]}", tries=2))["metadata"]
+            job["_refl"] = m.get("reference_letters") or {}
+            urls = [u["value"] for u in m.get("urls", []) if u.get("value")]
+            job["apply"] = job["apply"] or (urls[0] if urls else "")
+        except Exception as e:  # noqa: BLE001 - letters then come from the ad text
+            U.log(f"  ! INSPIRE job {job['id']}: {e}")
+        time.sleep(0.3)
     U.log(f"  INSPIRE: {len(out)} open postdoc jobs (hep-ph, hep-th)")
     return out
 
@@ -142,22 +153,46 @@ def ajo_listing(page):
     return out
 
 
-def _field(t, label, stop):
-    m = re.search(re.escape(label) + r"\s*(.*?)\s*(?:" + stop + r")", t, re.S)
+_PFX = r"(?:Position |Fellowship |Job )?"
+_STOP = (_PFX + r"(?:ID|Title|Type|Location|Description):|Subject Areas?:|Starting Date:|Salary Range:|Appl Deadline:|"
+         r"Application Materials Required:|Application Deadline:")
+
+
+def _field(t, label):
+    m = re.search(label + r"\s*(.*?)\s*(?:" + _STOP + r"|$)", t, re.S)
     return re.sub(r"\s+", " ", m.group(1)).strip(" |") if m else ""
 
 
-def ajo_detail(aid):
-    """Title, type, place, subjects, deadline and text of one AJO ad page."""
-    raw = ajo_get(f"https://academicjobsonline.org/ajo/jobs/{aid}")
+# AJO prints most country names in full but some as ISO codes, and "Korea, The Republic of" with a comma
+COUNTRY = {"US": "United States of America", "USA": "United States of America", "United States": "United States of America",
+           "CH": "Switzerland", "SE": "Sweden", "CN": "China", "DE": "Germany", "FR": "France", "GB": "United Kingdom", "UK": "United Kingdom",
+           "IT": "Italy", "ES": "Spain", "JP": "Japan", "KR": "South Korea", "CA": "Canada", "NL": "Netherlands", "IL": "Israel", "IN": "India",
+           "AU": "Australia", "BR": "Brazil", "DK": "Denmark", "PL": "Poland", "AT": "Austria", "BE": "Belgium", "TW": "Taiwan", "HK": "Hong Kong",
+           "PT": "Portugal", "FI": "Finland", "NO": "Norway", "CZ": "Czech Republic", "MX": "Mexico", "SG": "Singapore"}
+
+
+def norm_location(loc):
+    """'City, State, Country' with the country spelled out; drops anything AJO printed after the location."""
+    loc = re.sub(r"\[\s*\|?\s*map\s*\|?\s*\]", "", loc or "").split("|")[0].strip(" ,")
+    loc = re.sub(r",?\s*Korea,\s*The Republic of$", ", South Korea", loc)
+    parts = [p.strip() for p in loc.split(",") if p.strip()]
+    if not parts:
+        return ""
+    last = re.sub(r"\s*\(.*?\)$", "", parts[-1])
+    parts[-1] = COUNTRY.get(last, last)
+    return ", ".join(parts)
+
+
+def parse_ajo(raw):
+    """Title, type, place, subjects, deadline and text of one AJO ad page (Position... and Fellowship... ads)."""
+    raw = re.sub(r"<(script|style)\b.*?</\1\s*>", " ", raw, flags=re.S | re.I)
     t = html.unescape(re.sub(r"<[^>]+>", " | ", raw))
-    t = re.sub(r"[ \t\r\f\v]+", " ", t)
-    stop = r"Position Title:|Position Type:|Position Location:|Subject Areas:|Appl Deadline:|Position Description:|Application Materials Required:|Apply\b"
-    title = _field(t, "Position Title:", stop)
-    ptype = _field(t, "Position Type:", stop)
-    loc = re.sub(r"\[\s*\|?\s*map\s*\|?\s*\]", "", _field(t, "Position Location:", stop)).strip(" |")
-    subj = [x.strip(" |") for x in re.split(r"\s*[,/]\s*\|?", _field(t, "Subject Areas:", stop).replace("|", " ")) if x.strip(" |")]
-    dl_txt = _field(t, "Appl Deadline:", stop)
+    t = re.sub(r"[ \t\r\f\v\xa0]+", " ", t)
+    title = _field(t, _PFX + r"Title:")
+    ptype = _field(t, _PFX + r"Type:")
+    loc = norm_location(_field(t, _PFX + r"Location:"))
+    subj = [x.strip(" |") for x in re.split(r"\s*[,/]\s*\|?", _field(t, r"Subject Areas?:").replace("|", " ")) if x.strip(" |")]
+    dl_txt = _field(t, r"Appl Deadline:")
     dates = re.findall(r"(20\d\d)/(\d\d)/(\d\d)", dl_txt)
     posted = re.search(r"posted\s*\|?\s*(20\d\d)/(\d\d)/(\d\d)", dl_txt)
     until = re.search(r"listed until\s*\|?\s*(20\d\d)/(\d\d)/(\d\d)", dl_txt)
@@ -166,16 +201,57 @@ def ajo_detail(aid):
     deadline = "" if (posted and first and (first == posted.groups())) else iso(first)
     if until and first and first == until.groups():
         deadline = ""
-    head = t.split("Position Description", 1)
-    body = re.sub(r"\s*\|\s*", " ", head[-1] if len(head) > 1 else t)
-    body = re.sub(r"\s+", " ", body).strip()[:6000]
+    m = re.search(_PFX + r"Description:[\s|]*(?:Apply[\s|]*)?(?:" + _PFX + r"Description\b)?", t)
+    body = t[m.end():] if m else ""
+    body = re.sub(r"\s+", " ", re.sub(r"\s*\|\s*", " ", body)).strip()[:6000]
     outside = "not accepting applications for this job through" in t
     ext = re.search(r"Please apply at\s*\|?\s*(https?://\S+)", t)
-    m = re.search(r"Application Materials Required:(.{0,700})", re.sub(r"\s*\|\s*", " ", t))
+    mm = re.search(r"Application Materials Required:(.{0,700})", re.sub(r"\s*\|\s*", " ", t))
     return {"title": title, "type": ptype, "location": loc, "subjects": subj[:30], "deadline": deadline,
             "posted": iso(posted.groups()) if posted else "", "ends": iso(until.groups()) if until else "",
-            "text": body, "materials": m.group(0) if m else "", "outside": outside,
-            "apply": ext.group(1).rstrip(".,)|") if ext else "", "fetched": dt.date.today().isoformat()}
+            "text": body, "materials": mm.group(0) if mm else "", "outside": outside,
+            "apply": ext.group(1).rstrip(".,)|") if ext else "", "fetched": dt.date.today().isoformat(), "v": 2}
+
+
+def ajo_detail(aid):
+    return parse_ajo(ajo_get(f"https://academicjobsonline.org/ajo/jobs/{aid}"))
+
+
+NONJOB = re.compile(r"information session|info session|webinar|career fair|job fair|open day", re.I)
+STUDY = re.compile(r"\bm\.?\s*sc\b.{0,25}ph\.?\s*d|ph\.?\s*d\b.{0,25}\bm\.?\s*sc\b", re.I)
+
+
+def not_a_job(title, ranks=()):
+    """Events and degree programmes that INSPIRE or AJO list among the jobs."""
+    if NONJOB.search(title):
+        return True
+    return bool((STUDENT_TITLE.search(title) or STUDY.search(title)) and not re.search(r"post-?doc|fellow", title, re.I))
+
+
+_GENERIC = {"university", "universit", "institute", "physics", "main", "theoretical", "department", "school", "national", "laboratory", "college", "sciences", "science", "center", "centre"}
+
+
+def _inst_words(s):
+    return {w for w in re.findall(r"[a-z]{4,}", (s or "").lower()) if w not in _GENERIC}
+
+
+def merge_duplicates(fresh):
+    """The same ad on INSPIRE and on AcademicJobsOnline: keep the INSPIRE card with both links."""
+    norm = lambda t: " ".join(re.findall(r"[a-z0-9]+", (t or "").lower()))  # noqa: E731
+    for j in [x for x in fresh.values() if x["source"] == "INSPIRE"]:
+        refl = " ".join(u.get("value", "") for u in (j.get("_refl") or {}).get("urls", []))
+        m = re.search(r"academicjobsonline\.org/ajo/jobs/(\d+)", j.get("apply", "") + " " + j.get("summary", "") + " " + refl)
+        dups = [f"ajo:{m.group(1)}"] if m and f"ajo:{m.group(1)}" in fresh else []
+        dups += [k for k, a in fresh.items() if a["source"] == "AJO" and k not in dups and norm(a["title"]) == norm(j["title"])
+                 and _inst_words(a.get("institution")) & _inst_words(j.get("institution"))
+                 and (a.get("deadline") or "") == (j.get("deadline") or "")]
+        for k in dups:
+            a = fresh.pop(k)
+            j["ajo"] = a["url"]
+            j["also"] = sorted(set(j.get("also", [])) | {k})
+            j["fields"] = sorted(set(j["fields"]) | set(a["fields"]))
+            if not j.get("deadline"):
+                j["deadline"] = a.get("deadline", "")
 
 
 def ajo_jobs():
@@ -195,7 +271,7 @@ def ajo_jobs():
     out = []
     for aid, (inst, title, pages) in seen.items():
         c = cache.get(aid)
-        if not c or (today - dt.date.fromisoformat(c.get("fetched", "2000-01-01"))).days >= AJO_REFRESH_DAYS:
+        if not c or c.get("v") != 2 or (today - dt.date.fromisoformat(c.get("fetched", "2000-01-01"))).days >= AJO_REFRESH_DAYS:
             try:
                 cache[aid] = c = ajo_detail(aid)
                 fetched += 1
@@ -216,7 +292,7 @@ def ajo_jobs():
         }
         job["_body"] = body
         enrich(job, body)
-        if STUDENT.search(c["type"] or "") or STUDENT_TITLE.search(job["title"]):
+        if STUDENT.search(c["type"] or "") or not_a_job(job["title"]):
             continue  # PhD studentships, master's and internships: not for you
         if pages <= BROAD and not (set(job["areas"]) & {"flavor", "eft", "collider", "neutrino", "cosmo"} or job["why"]
                                    or any(HEP_SUBJECT.search(x) for x in c["subjects"])):
@@ -236,7 +312,8 @@ _EMAIL = r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
 
 def _count(t):
     m = re.search(_NUM + r"\s+(?:\w+\s+){0,2}(?:reference|recommendation|referee)\s*letters?", t, re.I) or \
-        re.search(r"(?:reference|recommendation)\s*letters?\s*\(?(?:from\s+)?" + _NUM, t, re.I)
+        re.search(r"(?:reference|recommendation)\s*letters?\s*\(?(?:from\s+)?" + _NUM, t, re.I) or \
+        re.search(r"(?<!\w)" + _NUM + r"\s+(?:confidential\s+)?(?:referees|references|recommenders)\b", t, re.I)
     if not m:
         return ""
     w = m.group(1).lower()
@@ -249,7 +326,8 @@ def letters_from_text(t):
     low = t.lower()
     if "interfolio" in low:
         return {"via": "interfolio", "detail": "via Interfolio", "n": n}
-    if re.search(r"letters?.{0,40}(may|will)\s+be\s+(requested|solicited|asked for)|(names?|contact (details|information)) (and (e-?mail|contact)[^.]{0,30})?of\s+(two|three|four|2|3|4)?\s*(referees|references|recommenders)|"
+    direct = re.search(r"(referees?|recommenders?)\s+(to\s+)?(send|e-?mail|submit)\b[^.]{0,80}letters?[^.]{0,40}(directly|to\s+" + _EMAIL + r")", t, re.I)
+    if not direct and re.search(r"letters?.{0,40}(may|will)\s+be\s+(requested|solicited|asked for)|(names?|contact (details|information)|e-?mail contacts?) (and (e-?mail|contact)[^.]{0,30})?of\s+(up to\s+)?(two|three|four|2|3|4)?\s*(referees|references|recommenders)|"
                  r"(referees|references) will be contacted|we will contact (the |your )?referees", t, re.I):
         return {"via": "request", "detail": "give referee names; letters requested later", "n": n}
     for m in re.finditer(r"(letters?|referees?|recommendation)", t, re.I):
@@ -258,7 +336,7 @@ def letters_from_text(t):
         if e and re.search(r"enquir|inquir|questions?", t[max(0, e.start() + max(0, m.start() - 250) - 80): e.start() + max(0, m.start() - 250)], re.I):
             continue  # an address for questions, not for letters
         if e and re.search(r"(send|sent|e-?mail|directly|submit|arrange)", win, re.I):
-            return {"via": "email", "detail": "by e-mail to " + e.group(0).rstrip("."), "n": n}
+            return {"via": "email", "detail": "by e-mail to " + e.group(0).rstrip(".") + _subject(t), "n": n}
     if re.search(r"(referees?|recommenders?|reference writers?)\s+(will|would)\s+(be\s+)?(contacted|asked|invited|receive|get)|"
                  r"(automatically|an?\s+e-?mail)\s+.{0,60}(referees?|recommenders?)|letters?.{0,80}(upload|submit).{0,60}(portal|online|system|website|platform)|"
                  r"(portal|online system|application system).{0,120}(referee|reference|recommendation)", t, re.I):
@@ -266,6 +344,33 @@ def letters_from_text(t):
     if n or re.search(r"(reference|recommendation)\s*letters?", t, re.I):
         return {"via": "check", "detail": "letters required: see the ad for how", "n": n}
     return {"via": "check", "detail": "not stated in the ad", "n": ""}
+
+
+def _subject(t):
+    """The subject line referees must use (an ad may also give a different one for the application itself)."""
+    ms = list(re.finditer(r"subject(?:\s+line)?\s*:\s*[\"'“]?([\w.\-]*[_\d][\w.\-]*)", t, re.I))
+    ref = [m for m in ms if re.search(r"referee|recommend|letter", t[max(0, m.start() - 120): m.start()], re.I)]
+    m = (ref or [None])[-1] or next((m for m in ms if re.search(r"exact|following|use the", t[max(0, m.start() - 40): m.start()], re.I)), None)
+    return f"; referees send them themselves, subject line: {m.group(1)}" if m else ""
+
+
+def letters_for_inspire(refl, body):
+    """INSPIRE's reference_letters field (an address or a link) first, then the ad text."""
+    d = letters_from_text(body or "")
+    refl = refl or {}
+    emails = [e for e in refl.get("emails", []) if e]
+    urls = [u.get("value", "") for u in refl.get("urls", []) if u.get("value")]
+    if emails:
+        return {"via": "email", "detail": "by e-mail to " + ", ".join(emails) + _subject(body or ""), "n": d["n"]}
+    for u in urls:
+        if "academicjobsonline.org/ajo/edelivery" in u:
+            return {"via": "ajo", "detail": "reference writers upload via AJO eDelivery", "n": d["n"], "url": u}
+        if "academicjobsonline.org/ajo/jobs" in u:
+            return {"via": "ajo", "detail": "reference writers upload on AJO", "n": d["n"], "url": u}
+    if urls:
+        host = re.sub(r"^https?://", "", urls[0]).split("/")[0]
+        return {"via": "portal", "detail": f"referees upload at {host}", "n": d["n"], "url": urls[0]}
+    return d
 
 
 def letters_from_ajo(page):
@@ -319,8 +424,17 @@ def add_letters(jobs, pdir):
     for j in jobs:
         m = re.search(r"academicjobsonline\.org/ajo/jobs/(\d+)", " ".join([j.get("apply", ""), j.get("ajo", ""), j.get("url", "")]))
         aid = j["id"][4:] if j["id"].startswith("ajo:") else (m.group(1) if m else None)
-        info = (ajo_letters(aid) or ajo_page(aid, cache)) if aid else None
+        refl = j.pop("_refl", None)
+        if refl:  # INSPIRE says where letters go: that wins over guesses from the ad text
+            info = letters_for_inspire(refl, j.get("_body", ""))
+            if info["via"] == "ajo" and aid is None and info.get("url", "").count("/ajo/jobs/"):
+                aid = info["url"].rsplit("/", 1)[-1]
+            if info["via"] == "ajo" and aid and "eDelivery" not in info["detail"]:
+                info = ajo_letters(aid) or info
+        else:
+            info = (ajo_letters(aid) or ajo_page(aid, cache)) if aid else None
         j["letters"] = info or letters_from_text(j.get("_body", "") or j.get("summary", ""))
+        j["letters"].pop("url", None)
         j.pop("_body", None)
     cf.write_text(json.dumps(cache, separators=(",", ":")))
     c = {}
@@ -345,7 +459,7 @@ def main():
     for fetch in (inspire_jobs, ajo_jobs):
         src = "INSPIRE" if fetch is inspire_jobs else "AJO"
         try:
-            got = list(fetch())
+            got = [j for j in fetch() if not not_a_job(j["title"], j.get("ranks", []))]
             sources[src] = {"ok": now, "count": len(got), "tried": now}
             for j in got:
                 j["first_seen"] = old.get(j["id"], {}).get("first_seen") or today.isoformat()
@@ -360,19 +474,12 @@ def main():
         if k in fresh or j["source"] != "AJO":
             continue
         last = j.get("deadline") or j.get("ends") or ""
-        if last and dt.date.fromisoformat(last) + dt.timedelta(days=KEEP_AFTER_DEADLINE) >= today:
+        if last and dt.date.fromisoformat(last) + dt.timedelta(days=KEEP_AFTER_DEADLINE) >= today and not not_a_job(j["title"]):
+            j["region"] = norm_location(j.get("region", ""))
+            if re.search(r"function\s*\w*\s*\(|document\.write", j.get("summary", "")):
+                j["summary"] = ""  # parsed before AJO's new page layout; the ad page is no longer listed
             fresh[k] = j
-    # the same ad on INSPIRE and on AcademicJobsOnline: keep one card with both links
-    for j in list(fresh.values()):
-        if j["source"] != "INSPIRE":
-            continue
-        m = re.search(r"academicjobsonline\.org/ajo/jobs/(\d+)", j.get("apply", "") + " " + j.get("summary", ""))
-        if m and f"ajo:{m.group(1)}" in fresh:
-            a = fresh.pop(f"ajo:{m.group(1)}")
-            j["ajo"] = a["url"]
-            j["fields"] = sorted(set(j["fields"]) | set(a["fields"]))
-            if not j.get("deadline"):
-                j["deadline"] = a.get("deadline", "")
+    merge_duplicates(fresh)
     jobs = sorted(fresh.values(), key=lambda j: (j.get("deadline") or "9999", j["title"]))
     add_letters(jobs, pdir)
     f.write_text(json.dumps({"updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),

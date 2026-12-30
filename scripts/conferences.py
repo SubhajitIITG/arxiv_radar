@@ -110,18 +110,41 @@ def parse_date(s, ref):
 
 
 _KIND = {
-    "abstract": re.compile(r"(abstracts?|contribut\w*|talks?|posters?|papers?)\s+(submission\s+)?(deadline|due|until|by)|deadline\s+(for|of)\s+(the\s+)?(abstract|contribut|talk|poster|submission)|submission\s+deadline|call for (abstracts|contributions|papers)\s+(closes|deadline)", re.I),
+    "abstract": re.compile(r"deadline to submit (an?\s+|your\s+)?(abstract|talk|contribution|poster)s?(\s+is)?|(abstracts?|contribut\w*|talks?|posters?|papers?)\s+(submission\s+)?(deadline|due|until|by)|deadline\s+(for|of)\s+(the\s+)?(abstract|contribut|talk|poster|submission)|submission\s+deadline|call for (abstracts|contributions|papers)\s+(closes|deadline)", re.I),
     "registration": re.compile(r"(?<!early[ -])(?<!early bird )registration\s+(deadline|closes|due|until|ends)|deadline\s+(for|of)\s+(the\s+)?(?!early)(registration|application)|(application|apply)\s+(deadline|by|before|until)|applications?\s+(close|due)", re.I),
 }
+
+
+# extra steps for some participants only (e.g. a security form for foreign nationals at a national lab)
+_EXTRA = re.compile(r"(non-?U\.?\s?S\.?\s+citizens?|foreign nationals?|non-citizens?)", re.I)
+_EXTRA_WHAT = lambda m: "extra registration step for non-US citizens" if re.search(r"U\.?\s?S", m, re.I) else "extra registration step for foreign nationals"  # noqa: E731
 
 
 def text_deadlines(t, ref):
     out = {}
     for kind, rx in _KIND.items():
         for m in rx.finditer(t):
+            before = t[max(0, m.start() - 90): m.start()]
+            if kind == "registration" and (re.search(r"refund|cancel", before[-40:] + m.group(0), re.I) or _EXTRA.search(before[-70:])):
+                continue  # a refund cutoff, or a step for some participants only
             d = parse_date(t[m.end(): m.end() + 45], ref)
             if d and d <= ref and kind not in out:
                 out[kind] = d
+    extra = []
+    for m in _EXTRA.finditer(t):
+        after = t[m.end(): m.end() + 120]
+        if not re.search(r"registration|deadline|closes|form|due", after[:80], re.I):
+            continue
+        d = parse_date(after[:70], ref) if re.search(r"closes|deadline|due|by", after[:40], re.I) else ""
+        if not d:
+            dates = [parse_date(x.group(0), ref) for x in _DATE.finditer(t[max(0, m.start() - 45): m.start()])]
+            d = dates[-1] if dates else ""
+        if d and d <= ref and all(e["date"] != d for e in extra):
+            extra.append({"date": d, "what": _EXTRA_WHAT(m.group(0))})
+    if extra:
+        out["extra"] = extra
+    if re.search(r"registration (is |has )?(now )?(closed|ended)|registrations? (are |is )?now closed", t, re.I):
+        out["registration_state"] = "closed"
     return out
 
 
@@ -156,7 +179,7 @@ def indico_base(url):
 
 def read_deadlines(c):
     """{"abstract": date, "abstract_state": open|closed|soon|"", "registration": date, "from": where}"""
-    out = {"abstract": "", "abstract_state": "", "registration": "", "from": ""}
+    out = {"abstract": "", "abstract_state": "", "registration": "", "registration_state": "", "extra": [], "from": "", "dates": []}
     ref = c["opening"] or "2100-01-01"
     url = c.get("url") or ""
     texts = [c.get("_body", "")]
@@ -169,6 +192,15 @@ def read_deadlines(c):
                 U.log(f"  ! {url}: {e}")
         if b:
             site, eid = b
+            try:  # the event's own dates: INSPIRE's are sometimes out of date
+                import urllib.request
+                req = urllib.request.Request(f"{site}/export/event/{eid}.json", headers={"User-Agent": U.UA})
+                with urllib.request.urlopen(req, timeout=25) as r:
+                    ev = json.loads(r.read())["results"][0]
+                out["dates"] = [ev["startDate"]["date"], ev["endDate"]["date"]]
+                ref = out["dates"][0]
+            except Exception:  # noqa: BLE001 - keep INSPIRE's dates
+                pass
             try:
                 t = page_text(f"{site}/event/{eid}/abstracts/")
                 m = re.search(r"Submission deadline \| ([^|]{6,40})", t)
@@ -201,7 +233,17 @@ def read_deadlines(c):
     if found.get("registration"):
         out["registration"] = found["registration"]
         out["from"] = out["from"] or "conference website"
+    out["registration_state"] = found.get("registration_state", "")
+    out["extra"] = found.get("extra", [])
     return out
+
+
+def better_dates(inspire, page):
+    """The event page's dates when INSPIRE's are plainly out of date (the two ranges do not overlap at all).
+    Small differences are left alone: midnight end times, or a school that is part of a longer Indico event."""
+    if not page or len(page) != 2 or not inspire[0]:
+        return None
+    return list(page) if page[1] < inspire[0] or page[0] > inspire[1] else None
 
 
 def add_deadlines(confs, pdir):
@@ -212,12 +254,17 @@ def add_deadlines(confs, pdir):
     for c in confs:
         k = c["id"]
         hit = cache.get(k)
-        if not hit or hit.get("url") != c.get("url") or (today - dt.date.fromisoformat(hit.get("fetched", "2000-01-01"))).days >= PAGE_REFRESH_DAYS:
-            hit = {**read_deadlines(c), "url": c.get("url"), "fetched": today.isoformat()}
+        if not hit or hit.get("v") != 2 or hit.get("url") != c.get("url") or (today - dt.date.fromisoformat(hit.get("fetched", "2000-01-01"))).days >= PAGE_REFRESH_DAYS:
+            hit = {**read_deadlines(c), "url": c.get("url"), "fetched": today.isoformat(), "v": 2}
             cache[k] = hit
             read += 1
             time.sleep(0.5)
-        c["deadlines"] = {x: hit.get(x, "") for x in ("abstract", "abstract_state", "registration", "from")}
+        c["deadlines"] = {x: hit.get(x, "") for x in ("abstract", "abstract_state", "registration", "registration_state", "from")}
+        c["deadlines"]["extra"] = hit.get("extra") or []
+        nd = better_dates([c.get("opening"), c.get("closing") or c.get("opening")], hit.get("dates"))
+        if nd:
+            c["inspire_dates"] = [c.get("opening"), c.get("closing")]
+            c["opening"], c["closing"] = nd
         c.pop("_body", None)
     ids = {c["id"] for c in confs}
     cf.write_text(json.dumps({k: v for k, v in cache.items() if k in ids}, separators=(",", ":")))

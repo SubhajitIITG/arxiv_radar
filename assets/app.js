@@ -1243,9 +1243,11 @@ function lettersTag(j) {
   const L = j.letters; if (!L) return "";
   return `<span class="lt lt-${L.via}" title="${esc(L.detail)}">✉ ${LETTERS[L.via] || L.via}${L.n ? ` · ${esc(L.n)}` : ""}</span>`;
 }
-const daysLeft = (d) => (d ? Math.round((new Date(d + "T23:59") - new Date()) / 864e5) : null);
+const todayLocal = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
+// whole calendar days from today to d (local dates): on 30 Dec, 4 Jan is 5 days away and 30 Dec is 0 ("today")
+const daysLeft = (d) => { if (!d) return null; const t = new Date(); return Math.round((new Date(d.slice(0, 10) + "T12:00") - new Date(t.getFullYear(), t.getMonth(), t.getDate(), 12)) / 864e5); };
 function jobCard(j) {
-  const t = JTRACK[j.id] || {}, hl = j.areas.some((a) => JMAIN.includes(a)), dl = daysLeft(j.deadline);
+  const t = JTRACK[j.id] || (j.also || []).map((k) => JTRACK[k]).find((x) => x && (x.status || x.note)) || {}, hl = j.areas.some((a) => JMAIN.includes(a)), dl = daysLeft(j.deadline);
   const main = j.areas.find((a) => JMAIN.includes(a)) || j.areas[0];
   return `<article class="job ${hl ? "hl" : ""}" style="${hl ? `--jc:${ac(main)}` : ""}" data-job="${esc(j.id)}">
     <div class="job-top"><span class="pill src">${j.source}${j.ajo ? " + AJO" : ""}</span>
@@ -1283,7 +1285,11 @@ async function renderJobs(q, el) {
     (!reg || j.region.includes(reg)) && (!let_ || (let_ === "ajo" ? j.letters?.via === "ajo" : ["email", "interfolio", "portal", "request"].includes(j.letters?.via))) && (!text || (j.title + " " + j.institution + " " + j.summary + " " + j.region + " " + (j.tags || []).join(" ")).toLowerCase().includes(text)));
   list.sort(sort === "new" ? (a, b) => (b.posted || b.first_seen || "").localeCompare(a.posted || a.first_seen || "") : sort === "match" ? (a, b) => (b.match || 0) - (a.match || 0)
     : (a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
-  const tracked = Object.entries(JTRACK).filter(([, t]) => t.status || t.note);
+  // an ad seen on both INSPIRE and AJO is one card (j.also lists the merged ids): count it once
+  const alias = Object.fromEntries(JOBS.jobs.flatMap((j) => (j.also || []).map((k) => [k, j.id])));
+  const isTr = (t) => t && (t.status || t.note);
+  const tracked = Object.entries(JTRACK).filter(([id, t]) => isTr(t) && !(alias[id] && isTr(JTRACK[alias[id]])))
+    .map(([id, t]) => [alias[id] || id, t]);
   const head = `<header class="head"><div class="kicker">Owner only · INSPIRE-HEP + AcademicJobsOnline</div><h1 class="h-page">Jobs</h1>
       <p class="lede">Open postdoc positions in hep-ph / hep-th from INSPIRE, and AcademicJobsOnline ads in your disciplines. Jobs in your areas (Flavor, EFT, Collider, Neutrino, DM) are highlighted. Updated with every data update · last ${esc(ago(JOBS.updated))}.</p></header>
     ${jobsWarn(JOBS)}<div class="toolbar"><div class="seg" id="jView">${[["mine", "In my areas", open.filter(inMine).length], ["all", "All jobs", open.length], ["saved", "★ Saved", tracked.filter(([, t]) => !["applied", "interview", "offer", "rejected"].includes(t.status)).length], ["applied", "Applied", tracked.filter(([, t]) => ["applied", "interview", "offer", "rejected"].includes(t.status)).length]]
@@ -1415,19 +1421,23 @@ function confWhen(c) {
 }
 /* deadlines read from the conference website: open first, "not stated" next, passed last (tagged) */
 function confDl(c) {
-  const D = c.deadlines || {}, today = new Date().toISOString().slice(0, 10), tags = [];
+  const D = c.deadlines || {}, today = todayLocal(), tags = [];
   const left = (d) => { const n = daysLeft(d); return n === 0 ? "today" : n === 1 ? "1 day left" : `${n} days left`; };
   if (D.abstract) tags.push(D.abstract >= today && D.abstract_state !== "closed" ? `<span class="cdl ${daysLeft(D.abstract) <= 14 ? "soon" : "ok"}">Abstracts due ${esc(fmtD(D.abstract))} · ${left(D.abstract)}</span>` : `<span class="cdl past">Abstract deadline passed${D.abstract < today ? ` (${esc(fmtD(D.abstract))})` : ""}</span>`);
   else if (D.abstract_state === "closed") tags.push(`<span class="cdl past">Abstract submission closed</span>`);
   else if (D.abstract_state === "open") tags.push(`<span class="cdl ok">Call for abstracts open</span>`);
   else if (D.abstract_state === "soon") tags.push(`<span class="cdl ok">Call for abstracts opens soon</span>`);
   if (D.registration) tags.push(D.registration >= today ? `<span class="cdl ${daysLeft(D.registration) <= 14 ? "soon" : "ok"}">Registration until ${esc(fmtD(D.registration))} · ${left(D.registration)}</span>` : `<span class="cdl past">Registration closed (${esc(fmtD(D.registration))})</span>`);
+  else if (D.registration_state === "closed") tags.push(`<span class="cdl past">Registration closed</span>`);
+  const extra = D.extra || [];
+  extra.forEach((e) => tags.push(e.date >= today ? `<span class="cdl ${daysLeft(e.date) <= 14 ? "soon" : "ok"}">${esc(e.what[0].toUpperCase() + e.what.slice(1))} due ${esc(fmtD(e.date))} · ${left(e.date)}</span>`
+    : `<span class="cdl past">${esc(e.what[0].toUpperCase() + e.what.slice(1))} was due ${esc(fmtD(e.date))}</span>`));
   const abOpen = (D.abstract && D.abstract >= today && D.abstract_state !== "closed") || D.abstract_state === "open" || D.abstract_state === "soon";
-  const regOpen = D.registration && D.registration >= today;
-  const known = D.abstract || D.registration || D.abstract_state;
+  const regOpen = D.registration && D.registration >= today && D.registration_state !== "closed";
+  const known = D.abstract || D.registration || D.abstract_state || D.registration_state || extra.length;
   const state = abOpen || regOpen ? "open" : known ? "passed" : "unknown";
   if (!known) tags.push(`<span class="cdl unk">Deadline not stated · check the website</span>`);
-  const next = [abOpen && D.abstract, regOpen && D.registration].filter(Boolean).sort()[0] || "";
+  const next = [abOpen && D.abstract, regOpen && D.registration, ...extra.map((e) => e.date >= today && e.date)].filter(Boolean).sort()[0] || "";
   return { state, tags: tags.join(""), next, from: D.from || "" };
 }
 function confCard(c) {

@@ -21,6 +21,9 @@ on:
         description: "Refresh INSPIRE citation counts for ALL months"
         type: boolean
         default: false
+      ids:
+        description: "Backfill these arXiv ids (comma or space separated, optional)"
+        required: false
       people:
         description: "Rebuild the researcher directory (People page) now"
         type: boolean
@@ -61,6 +64,7 @@ jobs:
           START: ${{ github.event.inputs.start }}
           END: ${{ github.event.inputs.end }}
           RECLASSIFY: ${{ github.event.inputs.reclassify }}
+          IDS: ${{ github.event.inputs.ids }}
           CITE_ALL: ${{ github.event.inputs.cite_all }}
           PEOPLE: ${{ github.event.inputs.people }}
           PROBLEMS_FILE: ${{ runner.temp }}/problems.txt
@@ -69,6 +73,7 @@ jobs:
           [[ -n "$START" ]] && ARGS+=(--start "$START")
           [[ -n "$END" ]] && ARGS+=(--end "$END")
           [[ "$RECLASSIFY" == "true" ]] && ARGS+=(--reclassify)
+          [[ -n "$IDS" ]] && ARGS+=(--ids "$IDS")
           # citations: last 3 months daily, last 2 years on Sundays, everything on the 1st or on request
           # heavy refreshes once a day: on the first run of the UTC day (robust to skipped scheduled runs)
           mkdir -p data/cache

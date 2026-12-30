@@ -350,6 +350,27 @@ def exact_listings():
     return known
 
 
+def missing_listed(known):
+    """Ids on arXiv's listing pages that neither store has: held over a holiday, kept in moderation, or
+    cross-listed after the look-back window of the date query."""
+    have = set()
+    for m in sorted({f"20{k[:2]}-{k[2:4]}" for k in known if re.match(r"\d{4}\.", k)}):
+        have |= set(load_month(m)) | set(load_month(m, OTHER))
+    return sorted(k for k in known if k not in have)
+
+
+def fetch_ids(ids):
+    """Papers by arXiv id (id_list queries of up to 100 ids)."""
+    out = []
+    for i in range(0, len(ids), 100):
+        chunk = ids[i:i + 100]
+        params = urllib.parse.urlencode({"id_list": ",".join(chunk), "max_results": len(chunk)})
+        root = ET.fromstring(http_get(f"{ARXIV_API}?{params}"))
+        out += [parse_entry(e) for e in root.findall("a:entry", NS) if e.find("a:title", NS) is not None]
+        time.sleep(3.5)
+    return out
+
+
 def apply_listings(known):
     """Set p['listed'] to arXiv's own listing day wherever it is known."""
     months = sorted({v[:7] for v in known.values()} | {f"20{k[:2]}-{k[2:4]}" for k in known if re.match(r"\d{4}\.", k)})
@@ -658,6 +679,7 @@ def main():
     ap.add_argument("--end", type=dt.date.fromisoformat)
     ap.add_argument("--days", type=int, default=4, help="look-back window when --start not given")
     ap.add_argument("--no-fetch", action="store_true")
+    ap.add_argument("--ids", help="backfill these arXiv ids (comma/space separated, or a file of ids)")
     ap.add_argument("--no-published", action="store_true", help="skip the journal tracker")
     ap.add_argument("--no-other", action="store_true", help="backfill mode: do not keep papers outside the research areas")
     ap.add_argument("--chunk-days", type=int, default=7, help="arXiv query window per request batch")
@@ -684,7 +706,18 @@ def main():
         log(f"  {len(new)} papers fetched")
         merge(new)
         update_replaced(start, end)
-        apply_listings(exact_listings())
+        known = exact_listings()
+        miss = missing_listed(known)
+        if miss:
+            log(f"  {len(miss)} listed papers were not in the date query: fetching them by id")
+            merge(fetch_ids(miss))
+        apply_listings(known)
+    if a.ids:  # backfill: papers by id
+        ids = [x.strip() for x in re.split(r"[\s,]+", pathlib.Path(a.ids).read_text() if pathlib.Path(a.ids).exists() else a.ids) if x.strip()]
+        got = fetch_ids(ids)
+        log(f"  backfill: {len(got)} of {len(ids)} papers fetched by id")
+        merge(got)
+        apply_listings(json.loads(LISTED_CACHE.read_text()) if LISTED_CACHE.exists() else {})
 
     if not a.no_published and (not a.no_fetch or a.pub_start):
         pe = a.pub_end or a.end or dt.datetime.now(dt.timezone.utc).date()

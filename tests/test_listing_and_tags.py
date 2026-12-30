@@ -109,3 +109,11 @@ def test_parse_new_listing_page_skips_replacements():
 def test_charm_meson_decay_measurement_is_flavour():
     cats = classify("Investigation of the $D^{0} \\rightarrow K_S^{0} \\pi^{0} \\eta$ decays", "Using 20 fb$^{-1}$ of data collected by BESIII we perform an amplitude analysis of $D^0\\to K_S^0\\pi^0\\eta$.", [], "")[0]
     assert "flavor" in cats
+
+
+def test_listed_papers_missing_from_both_stores(monkeypatch):
+    import update as U
+    stores = {("2612", "main"): {"2612.00001": {}}, ("2612", "other"): {"2612.00002": {}}, ("2611", "main"): {}, ("2611", "other"): {}}
+    monkeypatch.setattr(U, "load_month", lambda m, store=None: stores.get((m[2:4] + m[5:7], "other" if store is U.OTHER else "main"), {}))
+    known = {"2612.00001": "2026-12-29", "2612.00002": "2026-12-29", "2612.41469": "2026-12-29", "2611.37986": "2026-12-01"}
+    assert U.missing_listed(known) == ["2611.37986", "2612.41469"]

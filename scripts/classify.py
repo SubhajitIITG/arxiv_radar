@@ -167,21 +167,21 @@ PRIORITY = ["flavor", "eft", "collider", "neutrino", "cosmo", "ml"]
 # (label, parent category, pattern)
 SUBTOPICS = [
     # {X} marks a case-sensitive acronym fragment; everything else ignores case.
-    ("b → s ℓℓ / R(K)", "flavor", r"b\s*(\\to|\\rightarrow|→|->)\s*\(?\s*s\s*,?\s*d?\s*\)?\s*(\\mu|μ)\^\{?\+|(\\mu|μ)\^\{?\+\}?\s*(\\mu|μ)\^\{?-|b\s*(\\to|\\rightarrow|→|->)\s*s\s*(\\ell|ℓ|\\mu|μ|mu\b|e\^|ll\b|\\ell)|{R_\{?K\b}|{R_\{?K\^}|{R\(K}|B\s*(\\to|\\rightarrow|→|->)\s*K\^?\{?\(?\*?\)?\}?\s*(\\mu|μ|\\ell|ℓ|e\^)|{P_5'}|angular (analysis|observables) of {B}"),
+    ("b → s ℓℓ / R(K)", "flavor", r"b\s*(\\to|\\rightarrow|→|->)\s*\(?\s*s\s*,?\s*d?\s*\)?\s*(\\mu|μ)\^\{?\+|{B}\}?(\^\{?[+0-]\}?|_\{?[sd]\}?(\^\{?[+0-]\}?)?)?\s*(\\to|\\rightarrow|→|->)[^$]{0,30}(\\mu|μ)\^\{?\+\}?\s*(\\mu|μ)\^\{?-|b\s*(\\to|\\rightarrow|→|->)\s*s\s*(\\ell|ℓ|\\mu|μ|mu\b|e\^|ll\b|\\ell)|{R_\{?K\b}|{R_\{?K\^}|{R\(K}|{B}\}?(\^\{?[+0-]\}?|_\{?[sd]\}?(\^\{?[+0-]\}?)?)?\s*(\\to|\\rightarrow|→|->)\s*(\\overline\{|\\bar\{?)?K\}?(\^\{?[+0*(\)-]+\}?|_\{?[SL]\}?)?\s*(\\mu|μ|\\ell|ℓ|e\^)(?![^$]{0,8}(\\nu|ν))|b\s*(\\to|\\rightarrow|→)\s*s\$?[^.]{0,60}dileptons?|(\\Lambda|Λ)_\{?b\}?(\^\{?0\}?)?\s*(\\to|\\rightarrow|→)\s*(\\Lambda|Λ)(?!_\{?c)[^$]{0,25}((\\mu|μ)\^|(\\ell|ℓ)\^|(\\ell|ℓ)(\\ell|ℓ))|{P_5'}|angular (analysis|observables) of {B}"),
     # R(D)-type ratios: the ratio holds only the charm hadron with its scripts, so hadronic ratios such as
     # R_{D^+K^{*0}} and charm-decay asymmetries R(D^0, K_S ω) do not count
     ("b → c τν / R(D(*))", "flavor", r"b\s*(\\to|\\rightarrow|→|->)\s*c\s*(\\tau|τ|\\ell|ℓ)"
      r"|(?-i:(R|\\mathcal\s*\{R\}|\\cal\s*R)\s*(\(|_\{?)\s*(D|J\s*/\s*\\?(psi|Psi|ψ|Ψ)|\\Lambda_\{?c\}?|Λ_?c)(\s*[\^_]\s*(\{[^\x7b\x7d,]{0,12}\}|\\[A-Za-z]+|[^\s\x7b\x7d,\\]))*\s*(\)|\}|\$|,\s*D|,?\s+(and|or)\b)(?!\s*=\s*(\\Gamma|Γ|\\frac)))"
      r"|{(B|\\Lambda_\{?b|Λ_?b)}[^$]{0,15}(\\to|\\rightarrow|→)\s*[^$]{0,25}?(D|J/|\\Lambda_\{?c|Λ_?c|X_\{?c)[^$]{0,30}(\\tau|τ)"
      r"|charged[-\s]current (B )?anomal"),
-    ("b → sνν̄ / B → Kνν̄", "flavor", r"\\nu\s*\\bar\{?\\nu|νν̄|ν\s*ν̄|nu\s*nubar|{B}\s*(\\to|\\rightarrow|→|->)\s*K\^?\{?\(?\*?\)?\}?\s*(\\nu|ν)|b\s*(\\to|\\rightarrow|→|->)\s*s\s*(\\nu|ν)"),
+    ("b → sνν̄ / B → Kνν̄", "flavor", r"\\nu\s*\\bar\{?\\nu|νν̄|ν\s*ν̄|nu\s*nubar|{B}\}?(\^\{?[+0-]\}?|_\{?[sd]\}?(\^\{?[+0-]\}?)?)?\s*(\\to|\\rightarrow|→|->)\s*(\\overline\{|\\bar\{?)?K\}?(\^\{?[+0*(\)-]+\}?|_\{?[SL]\}?)?\s*(\\nu|ν)|b\s*(\\to|\\rightarrow|→|->)\s*s\s*(\\nu|ν)"),
     ("|V_cb|, |V_ub| & CKM", "flavor", r"V_\{?[cu]b|\|V_|{CKM}|unitarity triangle|Cabibbo angle|{V_\{?ud}"),
     ("B_s / B mixing & CP violation", "flavor", r"({B}|{B_s}|meson)[-\s]mixing|\\Delta M_|\\phi_s|\\sin\s*2\\beta|{B}.{0,40}CP[-\s](violat|asymm)|CP[-\s](violat|asymm).{0,40}{B}\b"),
     ("Non-leptonic B decays", "flavor", r"non-?leptonic|two-body (hadronic )?(B )?decays?|QCD factori[sz]ation|charmless"),
-    ("Kaon physics", "flavor", r"\bkaons?\b|{K}\s*(\\to|\\rightarrow|→|->)\s*\\?pi|\\varepsilon'|\\epsilon'|{NA62}|{KOTO}|{K_L\b}"),
+    ("Kaon physics", "flavor", r"(rare|semileptonic|leptonic|radiative|neutral|charged) kaons? (decays?|physics)|kaon (decays?|mixing|physics|sector|CP)|kaons? (decays?|mixing)|{K}(\^\{?[+0-]\}?|_\{?[SL]\}?)?\s*(\\to|\\rightarrow|→|->)\s*\\?(pi|π)|\\varepsilon'|\\epsilon'|\\(var)?epsilon_\{?K|ε_K|ε'|{NA62}|{KOTO}|{K_L\b}\s*(\\to|→)"),
     ("Charm physics", "flavor", r"charm (decays?|mixing|mesons?|baryons?|CP)|{D}[-\s]?mesons?|{\bD\^?0\b}|{\bD_s\b}|{\bD\^0}"),
-    ("Lepton flavor violation", "flavor", r"lepton[-\s]flavou?r[-\s]violat|{\bc?LFV\b}|\\mu\s*(\\to|\\rightarrow|→|->)\s*e|mu-to-e|{\bMEG\b}|{Mu2e}|{COMET}|{Mu3e}"),
-    ("Muon g-2", "flavor", r"\bg\s*-\s*2\b|\(g-2\)|anomalous magnetic moment|hadronic vacuum polari[sz]ation|{\bHVP\b}|light-by-light"),
+    ("Lepton flavor violation", "flavor", r"lepton[-\s]flavou?r[-\s]violat|{\bc?LFV\b}|(\\mu|μ|\\tau|τ)\s*(\\to|\\rightarrow|→|->)\s*(e|\\mu|μ)\s*(\\gamma|γ)|(\\mu|μ)\s*(\\to|\\rightarrow|→|->)\s*e|(\\mu|μ)\s*(\\to|→)\s*3\s*e|charged[-\s]lepton[-\s]flavou?r|mu-to-e|{\bMEG\b}|{Mu2e}|{COMET}|{Mu3e}"),
+    ("Muon g-2", "flavor", r"\bg\s*(-|−|–|\$-\$)\s*2\b|\(g\s*[-−]\s*2\)|anomalous magnetic moment|hadronic vacuum polari[sz]ation|{\bHVP\b}|light-by-light"),
     ("EDMs", "flavor", r"electric dipole moments?|{\bEDMs?\b}"),
     ("Heavy-flavor form factors (lattice)", "flavor", r"form factors?.{0,60}(lattice|{B}\b|{D}\b)|lattice.{0,60}form factors?|decay constants?|bag parameters?"),
     ("Exotic hadrons / quarkonium", "flavor", r"tetraquark|pentaquark|exotic (hadrons?|states?)|{X\(3872\)}|{T_\{?cc}|quarkonium|charmonium|bottomonium|toponium"),
@@ -209,7 +209,7 @@ SUBTOPICS = [
     ("Muon collider", "future", r"muon collider"),
     ("EIC", "future", r"{\bEIC\b}|Electron[-\s]Ion Collider"),
     ("LHeC / FCC-eh", "future", r"{LHeC}|{FCC-?eh}"),
-    ("Inclusive B decays / heavy-quark expansion", "flavor", r"inclusive.{0,40}(semileptonic|decays?|{B})|heavy[-\s]quark expansion|{HQE}|kinetic scheme|{B}\s*(\\to|→)\s*X_\{?[cus]"),
+    ("Inclusive B decays / heavy-quark expansion", "flavor", r"inclusive (semileptonic|radiative|rare)? ?{B}|inclusive.{0,25}({B}\b|{B}\s*(\\to|→)|\\bar\{?{B}|{b}\s*(\\to|→)|b-hadron|{B} mesons?)|inclusive semileptonic (b|B)|heavy[-\s]quark expansion|{HQE}|kinetic scheme|{B}\s*(\\to|→)\s*X_\{?[cus]"),
     ("B_c & Λ_b decays", "flavor", r"{B_\{?c}|\\Lambda_\{?b|Λ_?b"),
     ("Invisible / dark states in meson decays", "flavor", r"invisible (fermions?|particles?|decays?|states?)|{X_\{?\\?(rm |text\{)?inv}|{B}\s*(\\to|→)\s*K.{0,25}(\\chi|χ|inv|missing)|{K}.{0,10}(\\to|→)\s*\\?pi.{0,15}(\\chi|χ|inv|{X})|light dark (fermions?|states?|sector).{0,60}(meson|decays?)"),
     ("Top-quark EFT & top FCNC", "eft", r"top[-\s]quarks?.{0,80}({SMEFT}|effective|anomalous|{FCNC}|flavou?r[-\s]changing)|({SMEFT}|anomalous|{FCNC}).{0,60}top[-\s]quarks?|{Wtb}|top FCNC|\bt\s*(\\to|→)\s*[qcu]\s*(\\gamma|γ|{Z}|g\b|h\b)"),
@@ -221,7 +221,7 @@ SUBTOPICS = [
     ("Simplified models", "eft", r"simplified (models?|theor(y|ies)|scenarios?|frameworks?|mediators?)|single[-\s]mediator (models?|extensions?)|minimal (extensions?|models?) with (a|one) (single )?(new )?(mediator|scalar|vector|fermion)"),
     ("EFT framework", "eft", r"effective field theor(y|ies)|{\bEFTs?\b}|effective (operators?|Lagrangians?|interactions?|couplings?) (of|at|in|for|with)|higher[-\s]dimensional operators?|dimension[-\s](five|six|seven|eight|5|6|7|8) operators?|Wilson coefficients?"),
     # EFT foundations
-    ("Anomalous dimensions (ADM)", "eft", r"anomalous[-\s]dimension (matri(x|ces)|of)|anomalous dimensions? (of|for) (the )?(dimension|operators?|Wilson)|{\bADMs?\b}|(one|two|three)-loop anomalous dimension"),
+    ("Anomalous dimensions (ADM)", "eft", r"anomalous[-\s]dimension matri(x|ces)|anomalous[-\s]dimensions? of|(one|two|three|four|five)-loop anomalous dimension|anomalous dimensions? (of|for) (the )?(dimension|operators?|Wilson)|(one|two|three)-loop anomalous dimensions? (of|for) (the )?(dimension|operators?|Wilson|four-fermion|effective)|anomalous dimensions? of (four-fermion|dimension|effective) operators"),
     ("RG running (RGE)", "eft", r"{\bRGEs?\b}|renormali[sz]ation[-\s]group (equations?|evolution|running|improve|flow|mixing)|{\bRG\b} (running|evolution|equations?|flow|mixing|improve)|(one|two)-loop running|operator mixing|renormali[sz]ation of (the )?(dimension|operators?|effective)"),
     ("On-shell methods & amplitudes", "eft", r"on-?shell (methods?|amplitudes?|renormali[sz]ation|recursion|approach|techniques?|constructi|basis|perspective)|spinor[-\s]helicity|amplitude[-\s](based|methods?|bootstrap)|(scattering )?amplitudes?.{0,40}(EFT|effective field|anomalous dimension|renormali)|{BCFW}|form factors? of (EFT )?operators"),
     ("Unitarity bounds & methods", "eft", r"(perturbative|partial[-\s]wave|tree-level|s-wave) unitarity|unitarity (bounds?|constraints?|violation|limits?|cuts?|methods?|of the (S|s)[-\s]matrix)|generali[sz]ed unitarity|{\bS}-matrix unitarity"),
@@ -231,7 +231,7 @@ SUBTOPICS = [
     ("Geometric SMEFT & field-space geometry", "eft", r"{geoSMEFT}|field[-\s]space (geometry|curvature)|geometric (SMEFT|formulation|approach to (the )?EFT)|{\bHEFT\b}.{0,40}(geometry|curvature)"),
     ("Dimension-8 & positivity", "eft", r"dimension[-\s](eight|8)|\bdim-?8\b|positivity bounds?"),
     ("HEFT & Higgs couplings", "eft", r"{\bHEFT\b}|Higgs effective|electroweak chiral|Higgs (self-)?couplings?|trilinear"),
-    ("HQET / NRQCD / SCET", "eft", r"{HQET}|heavy[-\s]quark effective|{NRQCD}|{SCET}|soft-collinear|heavy[-\s]quark expansion"),
+    ("HQET / NRQCD / SCET", "eft", r"{HQET}|heavy[-\s]quark effective|{[pv]?NRQCD}|non-?\s?relativistic QCD|{SCET}|soft-collinear|heavy[-\s]quark expansion"),
     ("Chiral EFT / ChPT", "eft", r"{ChPT}|chiral perturbation|chiral effective|pionless"),
     ("νSMEFT / HNL EFT", "eft", r"{\\nu ?SMEFT}|νSMEFT|{N_?R ?SMEFT}|heavy neutral leptons?.{0,40}effective|sterile neutrinos?.{0,40}effective"),
     ("0νββ decay", "neutrino", r"neutrinoless|0\s*\\?nu\s*\\?beta|0νββ|double[-\s]beta"),
@@ -244,7 +244,7 @@ SUBTOPICS = [
     ("WIMPs & freeze-out", "cosmo", r"{\bWIMPs?\b}|freeze-?out|thermal relic|weakly interacting massive"),
     ("Freeze-in / FIMP", "cosmo", r"freeze-?in|{\bFIMPs?\b}|feebly"),
     ("Axions & ALPs", "cosmo", r"axions?\b|axion-like|{\bALPs?\b}"),
-    ("Dark photons & dark sectors", "cosmo", r"dark photons?|dark sectors?|hidden sector|kinetic mixing|dark Higgs|Higgs portal|vector portal"),
+    ("Dark photons & dark sectors", "cosmo", r"dark photons?|dark sectors?|hidden sector|dark QCD|dark showers?|hidden valleys?|dark (pions?|glueballs?|gauge bosons?)|kinetic mixing|dark Higgs|Higgs portal|vector portal"),
     ("Direct detection", "cosmo", r"direct detection|nuclear recoil|electron recoil|{XENON}|{\bLZ\b}|{PandaX}|{DarkSide}|{CRESST}|{SuperCDMS}|neutrino fog|neutrino floor"),
     ("Indirect detection & signals", "cosmo", r"indirect detection|gamma-?ray|annihilation signal|Galactic Cent(er|re) excess|antiproton|positron excess|21[-\s]?cm"),
     ("Ultralight / wave DM", "cosmo", r"ultralight|ultra-light|fuzzy dark|wave dark|scalar field dark matter|boson stars?"),
@@ -265,7 +265,7 @@ SUBTOPICS = [
     ("ML for event analysis & tagging", "ml", r"(jet|flavou?r|top|event|particle) tagg(ing|er)|classif(ier|ication)|anomaly detection|event selection|reconstruction"),
     ("Simulation-based inference", "ml", r"simulation[-\s]based inference|likelihood[-\s]free|neural (posterior|likelihood|ratio) estimation|amortized"),
     ("Generative models & fast simulation", "ml", r"generative|normali[sz]ing flows?|diffusion models?|{\bGANs?\b}|fast simulation|surrogate|emulat(or|ion)"),
-    ("LLMs & AI agents", "ml", r"large language models?|{\bLLMs?\b}|AI agents?|foundation models?|agentic"),
+    ("LLMs & AI agents", "ml", r"large language models?|{\bLLMs?\b}|AI agents?|foundation models?|agentic|ChatGPT|{\bGPT-?\d}"),
     ("Affleck-Dine & other mechanisms", "cosmo", r"Affleck-?Dine|Q-?balls?|cogenesis|asymmetric dark matter|darkogenesis|baryogenesis (via|from|through)"),
 ]
 
@@ -288,11 +288,16 @@ def _cs(p):
 
 
 SUBTOPICS = [(lab, cat, re.compile(_cs(p), re.I)) for lab, cat, p in SUBTOPICS]
-NEEDS = {}  # labels that also need some wording in the title or abstract
+NEEDS = {  # labels that also need some wording in the title or abstract
+    "Muon g-2": re.compile(r"muon|g\s*(-|−|–|\$-\$)\s*2\b|\(g\s*[-−]\s*2\)|a_\{?(\\mu|μ)", re.I),
+    "Indirect detection & signals": re.compile(r"dark matter|\bDM\b|WIMP|annihilat|axion|decaying (dark|particle)", re.I),
+    "Anomalous dimensions (ADM)": re.compile(r"operators?|Wilson|SMEFT|LEFT|effective (field )?theor", re.I),
+    "Geometric SMEFT & field-space geometry": re.compile(r"(?-i:SMEFT|HEFT)|Higgs (effective|sector|field)|Standard Model effective", re.I),
+}
 
 # Subtopic labels count only if the paper is also in their parent area,
 # except these "bridge" topics which are also useful on their own.
-BRIDGE = {"Muon g-2", "EDMs", "Future colliders", "Dark-matter EFT", "Higgs physics", "Invisible / dark states in meson decays", "Exotic hadrons / quarkonium", "GWs from phase transitions",
+BRIDGE = {"Lepton flavor violation", "LLMs & AI agents", "Dark photons & dark sectors", "Muon g-2", "EDMs", "Future colliders", "Dark-matter EFT", "Higgs physics", "Invisible / dark states in meson decays", "Exotic hadrons / quarkonium", "GWs from phase transitions",
           "Flavor symmetries (modular / discrete)", "Anomalous dimensions (ADM)", "RG running (RGE)", "On-shell methods & amplitudes",
           "Unitarity bounds & methods", "Positivity & causality bounds", "Heat kernel & functional methods", "Hilbert series & operator bases",
           "Geometric SMEFT & field-space geometry", "Thermal EFT / dimensional reduction",

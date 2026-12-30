@@ -96,7 +96,7 @@ class Repo(private val ctx: Context) {
                 200 -> {
                     val body = c.inputStream.bufferedReader().use { it.readText() }
                     // write to a temporary file and rename, so a crash mid-write never leaves a broken copy
-                    val tmp = File.createTempFile("dl", ".tmp", dir)
+                    val tmp = File.createTempFile("download", ".tmp", dir)
                     tmp.writeText(body)
                     if (!tmp.renameTo(f)) { f.writeText(body); tmp.delete() }
                     c.getHeaderField("ETag")?.let { tag.writeText(it) } ?: tag.delete()

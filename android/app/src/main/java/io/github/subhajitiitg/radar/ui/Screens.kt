@@ -2,6 +2,8 @@
 
 package io.github.subhajitiitg.radar.ui
 
+import io.github.subhajitiitg.radar.data.SearchNorm
+
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -410,11 +412,15 @@ fun SearchScreen(app: AppState, nav: NavHostController, q: String) {
         val latest = app.repo.latestDay.ifEmpty { return@LaunchedEffect }
         loading = true
         val from = maxOf(since(scope, latest), "2000-01-01")
-        val words = q.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+        val raw = q.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+        val words = SearchNorm.words(q) // same rules as the web: R(D*), R(D^{(*)}) and $R_{D^*}$ match alike
         val ys = (from.take(4).toInt()..latest.take(4).toInt()).map { it.toString() }
         fun nameHit(w: String, names: List<String>) = names.any { n -> n.lowercase().split(Regex("[\\s,.;'-]+")).contains(w) }
         papers = ys.flatMap { app.repo.year(it) }.filter { p ->
-            p.date >= from && words.all { w -> (p.title + " " + p.key + " " + p.tags.joinToString(" ")).lowercase().contains(w) || nameHit(w, p.authors) }
+            p.date >= from && run {
+                val t = SearchNorm.norm(p.title + " " + p.key + " " + p.tags.joinToString(" "))
+                SearchNorm.hit(t, words) || raw.all { w -> t.contains(SearchNorm.norm(w)) || nameHit(w, p.authors) }
+            }
         }.sortedByDescending { it.date }
         loading = false
     }

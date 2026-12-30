@@ -2014,14 +2014,12 @@ async function renderSearch(q, el) {
   let t; $("#sQ", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => push({ q: e.target.value.trim() }), 450); };
   if (f.q) { const i = $("#sQ", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 
-  const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
-  // notation-aware matching: R(D^{(*)}), R(D*), $R_{D^*}$ and R_D* are the same query
-  const normTeX = (t) => t.toLowerCase().replace(/\\(mathrm|text|rm|bar|overline)\b/g, "").replace(/\(\*\)/g, "*").replace(/[$\\{}^_()\s]+/g, (m) => (/\s/.test(m) ? " " : ""));
-  const texRx = {};
-  const texWord = (w) => /[^a-z0-9.\-]/.test(w) && (texRx[w] = texRx[w] || new RegExp(`(^|[^a-z0-9])${normTeX(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  // one normaliser for the query and the paper text (assets/search-core.js): R(D*), R(D^{(*)}) and $R_{D^*}$ match alike
+  const SC = window.SearchCore, words = SC.words(f.q), rawWords = f.q.toLowerCase().split(/\s+/).filter(Boolean);
   const normCache = new WeakMap();
-  const textHit = (t, w, p) => { if (t.toLowerCase().includes(w)) return true; const rx = texWord(w); if (!rx) return false;
-    let n = p && normCache.get(p); if (n == null) { n = normTeX(t); if (p) normCache.set(p, n); } return rx.test(n); };
+  const textOk = (p, t) => { let n = normCache.get(p); if (n == null) { n = SC.norm(t); normCache.set(p, n); } return n; };
+  const paperHit = (p, t, names) => { if (!rawWords.length) return true; const n = textOk(p, t);
+    return words.every((w) => n.includes(w)) || rawWords.every((w) => n.includes(SC.norm(w)) || nameHit(names, w)); };
   const nameRx = {};
   const nameHit = (names, w) => (nameRx[w] = nameRx[w] || new RegExp(`(^|[\\s,.;'-])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[\\s,.;'-])`, "i")).test(names || "");
   const [lo, hi] = f.from <= f.to ? [f.from, f.to] : [f.to, f.from];
@@ -2033,7 +2031,7 @@ async function renderSearch(q, el) {
       .filter((p) => p.date.slice(0, 7) >= lo && p.date.slice(0, 7) <= hi);
     const res = rows.filter((p) => (!f.areas.length || p.topics.some((x) => f.areas.includes(x))) && (!f.tag || (p.tags || []).includes(f.tag)) &&
       (!f.sub || p.subtopics.includes(f.sub)) && (!f.mine || isMatch(p)) &&
-      (!words.length || words.every((w) => textHit(p.title + " " + p.id + " " + (p.tags || []).join(" "), w, p) || nameHit(p.allAu || p.au, w))));
+      paperHit(p, p.title + " " + p.id + " " + (p.tags || []).join(" "), p.allAu || p.au));
     const sorters = { new: (a, b) => b.date.localeCompare(a.date), old: (a, b) => a.date.localeCompare(b.date), cites: (a, b) => (b.cites || 0) - (a.cites || 0), match: (a, b) => (b.match || 0) - (a.match || 0) };
     res.sort(sorters[f.sort] || sorters.new);
     $("#sCount", el).textContent = `${res.length.toLocaleString()} papers · ${fmtMonth(lo)} – ${fmtMonth(hi)} · ranges over two years search titles, authors and tags (two years or less also search abstracts)`;
@@ -2053,7 +2051,7 @@ async function renderSearch(q, el) {
   const all = [...await getRange(f.from, f.to), ...(f.full ? (await Promise.all(monthsBetween(f.from, f.to).map(getOther))).flat() : [])];
   const res = all.filter((p) => (!f.areas.length || p.topics.some((x) => f.areas.includes(x))) && (!f.tag || (p.tags || []).includes(f.tag)) &&
     (!f.sub || p.subtopics.includes(f.sub)) && (!f.mine || isMatch(p)) &&
-    (!words.length || words.every((w) => textHit(p.title + " " + p.abstract + " " + p.id + " " + (p.tags || []).join(" "), w, p) || nameHit(p.authors.join("; "), w))));
+    paperHit(p, p.title + " " + p.abstract + " " + p.id + " " + (p.tags || []).join(" "), p.authors.join("; ")));
   const sorters = { new: (a, b) => b.date.localeCompare(a.date), old: (a, b) => a.date.localeCompare(b.date), cites: (a, b) => (b.cites || 0) - (a.cites || 0), match: (a, b) => (b.match || 0) - (a.match || 0) };
   res.sort(sorters[f.sort] || sorters.new);
   const [a, b] = f.from <= f.to ? [f.from, f.to] : [f.to, f.from];

@@ -1,0 +1,150 @@
+{
+ "_about": "Shared search cases. The web (assets/search-core.js) and the Android app (SearchNorm.kt) must give the same answer for every row: [query, text, expected].",
+ "cases": [
+  [
+   "R(D*)",
+   "Lepton universality in R(D^{(*)}) after Belle II",
+   true
+  ],
+  [
+   "R(D*)",
+   "A fresh look at $R_{D^*}$",
+   true
+  ],
+  [
+   "R(D*)",
+   "Bounds on $R(D^{(\\ast)})$ from LHCb",
+   true
+  ],
+  [
+   "R(D*)",
+   "R(D^\\star) and new physics",
+   true
+  ],
+  [
+   "R(D^{(*)})",
+   "Measuring R(D*) at the Z pole",
+   true
+  ],
+  [
+   "R(D^{(*)})",
+   "The ratio R(D) alone",
+   false
+  ],
+  [
+   "R_D*",
+   "New fits of $R(D^{*})$",
+   true
+  ],
+  [
+   "b->s l l",
+   "Global fits of $b \\to s \\ell\\ell$ data",
+   true
+  ],
+  [
+   "b->s",
+   "Global fits of $b \\to s \\mu\\mu$ data",
+   true
+  ],
+  [
+   "b→s",
+   "Global fits of $b \\to s \\mu\\mu$ data",
+   true
+  ],
+  [
+   "B->K nu nu",
+   "Belle II sees $B \\to K \\nu\\bar\\nu$",
+   true
+  ],
+  [
+   "b -> c tau nu",
+   "Anomalies in $b\\rightarrow c\\tau\\nu$ transitions",
+   true
+  ],
+  [
+   "τν",
+   "Anomalies in $b\\rightarrow c\\tau\\nu$ transitions",
+   true
+  ],
+  [
+   "tau",
+   "Leptons: the τ lepton mass",
+   true
+  ],
+  [
+   "g-2",
+   "Muon $g-2$ and the hadronic vacuum polarisation",
+   true
+  ],
+  [
+   "(g-2)_mu",
+   "Muon $(g-2)_\\mu$ after Fermilab",
+   true
+  ],
+  [
+   "epsilon'/epsilon",
+   "Revisiting $\\epsilon'/\\epsilon$ in the SM",
+   true
+  ],
+  [
+   "Perez",
+   "Work by J. Pérez on flavour",
+   true
+  ],
+  [
+   "top",
+   "Stop squarks at the LHC",
+   true
+  ],
+  [
+   "SMEFT",
+   "One-loop SMEFT matching",
+   true
+  ],
+  [
+   "2612.42145",
+   "2612.42145 Title here",
+   true
+  ],
+  [
+   "Bs->mumu",
+   "$B_s \\to \\mu^+\\mu^-$ at LHCb",
+   true
+  ],
+  [
+   "Bs->mu+mu-",
+   "$B_s \\to \\mu^+\\mu^-$ at LHCb",
+   true
+  ],
+  [
+   "B_s",
+   "Mixing of $B_s$ mesons",
+   true
+  ],
+  [
+   "D*",
+   "The R(D) puzzle without vectors",
+   false
+  ],
+  [
+   "D*",
+   "Anomalies in R(D^{(*)})",
+   true
+  ],
+  [
+   "e+e-",
+   "Physics at $e^+e^-$ colliders",
+   true
+  ],
+  [
+   "heavy flavour",
+   "Heavy-flavour production",
+   true
+  ],
+  [
+   "mu",
+   "Measurements of $\\mu$ decays",
+   true
+  ]
+ ]
+}

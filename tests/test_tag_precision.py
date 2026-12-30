@@ -148,3 +148,12 @@ def test_xi_b_fcnc_with_dileptons_is_b_to_s_ll():
 def test_lambda_c_subdecay_is_not_b_to_s_ll():
     assert BSLL not in subs("Probing new $C\\!P$-violating sources in $Λ_b\\toΛ_c\\ell^-\\barν_\\ell$",
                             "We compare the angular distributions of $Λ_b\\toΛ_c(\\toΛπ)\\ell^-\\barν_\\ell$ and $\\bar B\\to D^*\\ell\\barν$ in $b\\to c\\ell\\barν$ transitions.")
+
+
+def test_r_k_naming_a_charmonium_ratio_is_not_b_to_s_ll():
+    assert BSLL not in subs("Study of $χ_{c1}(3872) \\to J/ψγ$ and search for $χ_{c1}(3872)\\toψ(2S)γ$",
+                            "We measure the ratio of branching fractions $R_K=\\mathcal{B}(B^0\\toχ_{c1}(3872)K^0)/\\mathcal{B}(B^+\\toχ_{c1}(3872)K^+)$.")
+
+
+def test_r_k_lepton_universality_still_b_to_s_ll():
+    assert BSLL in subs("Test of lepton universality with $R_K$", "We measure $R_K$ and $R_{K^*}$ in $B\\to K\\ell^+\\ell^-$ decays.")

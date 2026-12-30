@@ -1543,101 +1543,6 @@ async function renderConferences(q, el) {
 }
 
 /* ---------------------------------------------------------------- ADMIN */
-// editable lists of the owner profile (saved to private/me.json)
-const ME_FIELDS = {
-  talks: { title: "Talks & posters", cols: [["kind", "Type (Talk, Seminar, Poster…)", 8], ["title", "Title", 30], ["event", "Event / place", 22], ["when", "Date", 10], ["url", "Link (Indico, slides)", 14]], blank: { kind: "Talk", title: "", event: "", when: "", url: "" } },
-  education: { title: "Education", cols: [["what", "Degree / role", 8], ["where", "Institution", 26], ["when", "Years", 10]], blank: { what: "", where: "", when: "" } },
-  schools: { title: "Schools & workshops", cols: [["event", "School / workshop, place", 30], ["when", "Date", 12]], blank: { event: "", when: "" } },
-  projects: { title: "Projects", cols: [["title", "Project", 26], ["with", "Supervisor, place", 18], ["when", "Date", 10]], blank: { title: "", with: "", when: "" } },
-};
-function editMeList(box, me, key) {
-  const F = ME_FIELDS[key];
-  let rows = (me[key] || []).map((x) => ({ ...x }));
-  const dlg = document.createElement("div");
-  dlg.className = "me-edit";
-  const draw = () => {
-    dlg.innerHTML = `<div class="me-edit-in"><div class="sec"><h2>Edit ${F.title}</h2><span class="n">newest first</span></div>
-      ${rows.map((x, i) => `<div class="me-row">${F.cols.map(([k, l, w]) => `<input class="input" data-i="${i}" data-k="${k}" placeholder="${esc(l)}" value="${esc(x[k] || "")}" style="flex:${w}">`).join("")}
-        <button class="link" data-up="${i}" title="Move up">↑</button><button class="link" data-rm="${i}" title="Remove">✕</button></div>`).join("")}
-      <div class="toolbar"><button class="btn" id="meAdd">+ Add</button><span class="grow"></span><button class="btn" id="meCancel">Cancel</button><button class="btn accent" id="meSave">Save</button></div>
-      <p class="muted small" id="meMsg"></p></div>`;
-    const read = () => $$("[data-i]", dlg).forEach((inp) => (rows[+inp.dataset.i][inp.dataset.k] = inp.value.trim()));
-    $("#meAdd", dlg).onclick = () => { read(); rows.unshift({ ...F.blank }); draw(); $("[data-i='0']", dlg)?.focus(); };
-    $$("[data-rm]", dlg).forEach((b) => (b.onclick = () => { read(); rows.splice(+b.dataset.rm, 1); draw(); }));
-    $$("[data-up]", dlg).forEach((b) => (b.onclick = () => { read(); const i = +b.dataset.up; if (i > 0) [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; draw(); }));
-    $("#meCancel", dlg).onclick = () => dlg.remove();
-    $("#meSave", dlg).onclick = async () => {
-      read();
-      const msg = $("#meMsg", dlg); msg.textContent = "Saving…";
-      try {
-        const url = `https://api.github.com/repos/${PRIV_REPO}/contents/private/me.json`;
-        const cur = await fetch(url, { cache: "no-store", headers: ghHeaders(ADMIN.token) }).then((r) => r.json());
-        const fresh = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(cur.content.replace(/\n/g, "")), (c) => c.charCodeAt(0))));
-        fresh[key] = rows.filter((x) => Object.values(x).some((v) => v && v !== F.blank.kind));
-        const r = await fetch(url, { method: "PUT", headers: { ...ghHeaders(ADMIN.token), "Content-Type": "application/json" },
-          body: JSON.stringify({ message: `Profile: update ${key}`, sha: cur.sha, content: btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(fresh, null, 1)))) }) });
-        if (!r.ok) throw new Error(r.status === 403 ? "This key cannot write to the private repo (needs Contents: read and write)." : "Saving failed (" + r.status + ").");
-        dlg.remove(); toast("Saved"); renderMe(box);
-      } catch (e) { msg.textContent = e.message; }
-    };
-  };
-  draw();
-  box.appendChild(dlg);
-}
-async function renderMe(box) { // owner profile (private/me.json) + live publications and citations from INSPIRE
-  let me;
-  try { me = await privGet("me.json"); } catch { box.innerHTML = `<div class="empty">Add private/me.json to show your profile here.</div>`; return; }
-  const initials = me.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2);
-  const link = (l) => `<a class="mechip" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`;
-  box.innerHTML = `<section class="me">
-      <div class="me-hero">
-        <div class="me-avatar">${esc(initials)}</div>
-        <div class="me-id"><div class="kicker">${esc(me.position)} · ${esc(me.since || "")}</div>
-          <h1 class="me-name">${esc(me.name)}</h1>
-          <div class="me-aff">${esc(me.affiliation)}${me.supervisor ? ` · with <a href="${esc(me.supervisor.inspire)}" target="_blank" rel="noopener">${esc(me.supervisor.name)}</a>` : ""}</div></div>
-      </div>
-      <p class="me-bio">${esc(me.bio)} ${esc(me.interest)}</p>
-      <div class="me-topics">${(me.topics || []).map((t) => `<span class="chip">${esc(t)}</span>`).join("")}</div>
-      <div class="me-links">${(me.links || []).map(link).join("")}${(me.emails || []).map((e) => `<a class="mechip" href="mailto:${esc(e)}">${esc(e)}</a>`).join("")}</div>
-      <div class="me-stats" id="meStats">${["Papers", "Citations", "h-index", "Talks"].map((l) => `<div class="me-stat"><b>…</b><span>${l}</span></div>`).join("")}</div>
-      <div class="me-cols">
-        <div><div class="sec"><h2>Publications</h2><span class="n">live from INSPIRE</span></div><ol class="me-pubs" id="mePubs"><li class="muted">Loading…</li></ol></div>
-        <div>
-          <div class="sec"><h2>Talks & posters</h2><span class="grow"></span><button class="link" data-edit="talks">Edit</button></div>
-          <ul class="me-list">${(me.talks || []).map((t) => `<li><span class="me-k">${esc(t.kind)}</span><b>${/^https:\/\//.test(t.url || "") ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.title)}</a>` : esc(t.title)}</b><span class="muted small">${esc(t.event)} · ${esc(t.when)}</span></li>`).join("")}</ul>
-          <div class="sec"><h2>Education</h2><span class="grow"></span><button class="link" data-edit="education">Edit</button></div>
-          <ul class="me-list">${(me.education || []).map((e) => `<li><b>${esc(e.what)}</b> · ${esc(e.where)}<span class="muted small">${esc(e.when)}</span></li>`).join("")}</ul>
-          <div class="sec"><h2>Schools & workshops</h2><span class="grow"></span><button class="link" data-edit="schools">Edit</button></div>
-          <ul class="me-list">${(me.schools || []).map((e) => `<li>${esc(e.event)}<span class="muted small">${esc(e.when)}</span></li>`).join("")}</ul>
-          <div class="sec"><h2>Projects</h2><span class="grow"></span><button class="link" data-edit="projects">Edit</button></div>
-          <ul class="me-list">${(me.projects || []).map((e) => `<li><b>${esc(e.title)}</b><span class="muted small">${esc(e.with)} · ${esc(e.when)}</span></li>`).join("")}</ul>
-          <div class="sec"><h2>Group</h2></div>
-          <p class="small">${esc((me.group || []).join(" · "))}</p>
-          <p class="muted small">${esc(me.open_to || "")}</p>
-        </div>
-      </div></section>`;
-  $$("[data-edit]", box).forEach((b) => (b.onclick = () => editMeList(box, me, b.dataset.edit)));
-  // photo from the private repo (private/photo.jpg); the initials stay if there is none
-  fetch(`https://api.github.com/repos/${PRIV_REPO}/contents/private/photo.jpg`, { cache: "no-store", headers: { ...ghHeaders(ADMIN.token), Accept: "application/vnd.github.raw+json" } })
-    .then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b) $(".me-avatar", box).innerHTML = `<img src="${URL.createObjectURL(b)}" alt="${esc(me.name)}">`; }).catch(() => {});
-  try {
-    const q = encodeURIComponent("a " + me.inspire_bai);
-    const d = await fetch(`https://inspirehep.net/api/literature?q=${q}&sort=mostrecent&size=100&fields=titles,arxiv_eprints,publication_info,citation_count,authors.full_name,earliest_date`).then((r) => r.json());
-    const ps = d.hits.hits.map((h) => h.metadata);
-    const cites = ps.map((m) => m.citation_count || 0).sort((a, b) => b - a);
-    const h = cites.filter((c, i) => c >= i + 1).length;
-    $("#meStats", box).innerHTML = [[ps.length, "Papers"], [cites.reduce((a, b) => a + b, 0), "Citations"], [h, "h-index"], [(me.talks || []).length, "Talks"]]
-      .map(([v, l]) => `<div class="me-stat"><b>${v}</b><span>${l}</span></div>`).join("");
-    $("#mePubs", box).innerHTML = ps.map((m) => {
-      const ax = (m.arxiv_eprints || [])[0]?.value, pi = (m.publication_info || [])[0] || {};
-      const jr = pi.journal_title ? `${pi.journal_title} ${pi.journal_volume || ""} (${pi.year || ""})` : "Preprint";
-      const au = (m.authors || []).map((a) => a.full_name.split(",").reverse().join(" ").trim()).join(", ");
-      return `<li><a class="me-pt" href="${ax ? "https://arxiv.org/abs/" + ax : "#"}" target="_blank" rel="noopener">${esc(m.titles[0].title)}</a>
-        <span class="muted small">${esc(au)}</span><span class="small">${esc(jr)}${ax ? ` · arXiv:${ax}` : ""} · <b>${m.citation_count || 0}</b> citations</span></li>`;
-    }).join("");
-    typeset($("#mePubs", box));
-  } catch { $("#mePubs", box).innerHTML = `<li class="muted">INSPIRE could not be reached.</li>`; }
-}
 function csToRx(p) { // same as classify._cs: {...} marks a case-sensitive part
   let out = "", depth = 0;
   for (let i = 0; i < p.length; i++) {
@@ -1676,8 +1581,8 @@ async function renderAdmin(q, el) {
     if ($("#adSync", el)) $("#adSync", el).onclick = () => go(syncTok);
     return;
   }
-  el.innerHTML = `<div id="adMe"><div class="loading">Loading your profile…</div></div>
-    <p class="muted small" style="margin-top:1.4rem">Logged in as <b>${esc(ADMIN.login)}</b> on this device · <button class="link" id="adOut">Log out</button></p>
+  el.innerHTML = head + `<p class="muted small">Logged in as <b>${esc(ADMIN.login)}</b> on this device · <button class="link" id="adOut">Log out</button>
+    · your profile, publications and talks are on <a href="https://subhajitiitg.github.io/" target="_blank" rel="noopener">your homepage</a></p>
     <div class="sec"><h2>Colours</h2><span class="n">what every visitor sees</span></div>
     <div class="palettes" id="adPal">${PALETTES.map(([id, name, paper, acc]) => `<label class="pal"><input type="radio" name="adPal" value="${id}"><span class="sw" style="background:linear-gradient(135deg, ${paper} 0 50%, ${acc} 50% 100%)"></span>${esc(name)}</label>`).join("")}</div>
     <div class="toolbar" style="margin-top:.7rem"><button class="btn accent" id="adPalSave">Save for all visitors</button><span class="muted small" id="adPalMsg">Click a palette to try it here. Each one has a matching dark version.</span></div>
@@ -1706,7 +1611,6 @@ async function renderAdmin(q, el) {
       toast("Colour palette saved");
     } catch (e) { msg.textContent = "Could not save: " + e.message; }
   };
-  renderMe($("#adMe", el));
   const n = (x) => x.toLocaleString();
   $("#adData", el).innerHTML = `Papers in your areas: ${n(Object.values(S.stats).reduce((t, v) => t + (v.total || 0), 0))} (${S.months[0]} – ${S.months.at(-1)}) · journal months: ${S.pubMonths.length} (${S.pubMonths[0] || "—"} – ${S.pubMonths.at(-1) || "—"}) · data updated ${esc(ago(S.index.updated))}`;
   renderStorage($("#adStore", el));

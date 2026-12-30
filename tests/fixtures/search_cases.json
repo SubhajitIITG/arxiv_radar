@@ -145,6 +145,41 @@
    "mu",
    "Measurements of $\\mu$ decays",
    true
+  ],
+  [
+   "flavour",
+   "Lepton flavor universality tests",
+   true
+  ],
+  [
+   "flavor",
+   "Heavy-flavour production",
+   true
+  ],
+  [
+   "arXiv:2612.42145",
+   "2612.42145 Title here",
+   true
+  ],
+  [
+   "2612.42145v2",
+   "2612.42145 Title here",
+   true
+  ],
+  [
+   "arXiv:2612.42145v3",
+   "2612.42145 Title here",
+   true
+  ],
+  [
+   "colour",
+   "Colored scalars at the LHC",
+   true
+  ],
+  [
+   "2612.4214",
+   "2612.42145 Title here",
+   true
   ]
  ]
 }

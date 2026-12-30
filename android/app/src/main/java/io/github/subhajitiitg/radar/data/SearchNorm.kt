@@ -21,6 +21,9 @@ object SearchNorm {
     private val PAREN_STAR = Regex("\\(\\*\\)")
     private val PUNCT = Regex("[\${}^_()\\\\]")
     private val SIGN = Regex("([a-z])[+-](?![0-9])")
+    private val ARXIV = Regex("\\barxiv:\\s*")
+    private val VERSION = Regex("\\b(\\d{4}\\.\\d{4,5})v\\d+\\b")
+    private val OUR = Regex("(flav|col|behavi|neighb)our")
     private val MATH_MARKED = Regex("\\u0002([^\\u0003]*)\\u0003?")
     private val WS = Regex("\\s+")
 
@@ -36,6 +39,8 @@ object SearchNorm {
         t = PAREN_STAR.replace(t, "*")
         t = PUNCT.replace(t, "")
         t = SIGN.replace(t) { it.groupValues[1] }
+        t = VERSION.replace(ARXIV.replace(t, "")) { it.groupValues[1] } // arXiv:2612.42145v2 -> 2612.42145
+        t = OUR.replace(t) { it.groupValues[1] + "or" }                   // British and American spelling alike
         t = MATH_MARKED.replace(t) { WS.replace(it.groupValues[1], "") }
         return WS.replace(t.replace("\u0002", "").replace("\u0003", ""), " ").trim()
     }

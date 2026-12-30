@@ -24,6 +24,8 @@
     t = t.replace(/\(\*\)/g, "*");           // D^{(*)} -> D*
     t = t.replace(/[${}^_()\\]/g, "");
     t = t.replace(/([a-z])[+-](?![0-9])/g, "$1"); // charges and hyphens: mu^+mu^- -> mumu, heavy-flavour -> heavyflavour
+    t = t.replace(/\barxiv:\s*/g, "").replace(/\b(\d{4}\.\d{4,5})v\d+\b/g, "$1"); // arXiv:2612.42145v2 -> 2612.42145
+    t = t.replace(/(flav|col|behavi|neighb)our/g, "$1or");                         // British and American spelling alike
     t = t.replace(/\u0002([^\u0003]*)\u0003?/g, (_, m) => m.replace(/\s+/g, ""));
     return t.replace(/[\u0002\u0003]/g, "").replace(/\s+/g, " ").trim();
   }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -212,10 +212,10 @@ private fun ConfCard(c: Conference, status: String, note: String, onStatus: (Str
     val accent = if (c.mine) areaColor(main ?: c.areas.firstOrNull() ?: "other") else null
     val s = c.startsIn
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp))
-        .background(accent?.copy(alpha = 0.07f) ?: MaterialTheme.colorScheme.surface).height(IntrinsicSize.Min)) {
-        Box(Modifier.width(4.dp).fillMaxHeight().background(accent ?: Color.Transparent))
-        Column(Modifier.weight(1f).clickable { expanded = !expanded }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        .background(accent?.copy(alpha = 0.07f) ?: MaterialTheme.colorScheme.surface)
+            .drawBehind { if (accent != null) drawRect(accent, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height)) }) {
+        Column(Modifier.weight(1f).clickable { expanded = !expanded }.padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(dateRange(c), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 if (s != null) Text(if (s <= 0) "on now" else if (s == 1L) "tomorrow" else if (s < 60) "in $s days" else "in ${Math.round(s / 30.4)} months", fontSize = 12.sp, color = Muted)
                 if (status.isNotEmpty()) Pill(CONF_STATUS[status] ?: status, MaterialTheme.colorScheme.onPrimary, MaterialTheme.colorScheme.primary, bold = true)

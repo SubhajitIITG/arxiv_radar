@@ -1074,7 +1074,7 @@ html.app-mode .nb-path { font-size: 14px; }
 /* controls: green pills with black text for the main action and for selected chips */
 :root[data-palette="night"] .btn { background: transparent; border-color: #3a3a3a; }
 :root[data-palette="night"] .btn:hover { border-color: var(--ink); }
-:root[data-palette="night"] .btn.accent, :root[data-palette="night"] .ask-fab { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 700; }
+:root[data-palette="night"] .btn.accent, :root[data-palette="night"] .btn.primary, :root[data-palette="night"] .ask-fab { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 700; }
 :root[data-palette="night"] .btn.accent:hover, :root[data-palette="night"] .ask-fab:hover { background: #4cf08c; transform: scale(1.03); }
 :root[data-palette="night"] .chip, :root[data-palette="night"] .subchips .chip, :root[data-palette="night"] .tg .chip, :root[data-palette="night"] .p-tags .t.chip { background: var(--soft); border-color: transparent; box-shadow: none; }
 :root[data-palette="night"] .chip.on, :root[data-palette="night"] .subchips .chip.on, :root[data-palette="night"] .tabs-area button.on { background: var(--accent); border-color: var(--accent); color: #000; }

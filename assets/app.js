@@ -2192,7 +2192,8 @@ function renderSettings(q, el) {
       <p class="muted small">Without any key, every paper still has an <b>Ask Claude</b> button that opens claude.ai with the paper filled in (any Claude account, free or paid).</p></div>
     <div class="set"><h3>Automatic insights</h3><p>When a key is saved, the AI analyses each month on the Trends page the first time you open it (about $0.05–0.15 per month, saved afterwards). Ask Radar (the button at the bottom right) answers questions using your papers and the web.</p>
       <div class="row"><div class="seg" id="autoSeg"><button data-v="1" class="${lsGet("ar-auto", true) ? "on" : ""}">On</button><button data-v="0" class="${lsGet("ar-auto", true) ? "" : "on"}">Off</button></div></div></div>
-    <div class="set"><h3>Appearance</h3><div class="row"><div class="seg" id="themeSeg">${["system", "light", "dark"].map((t) => `<button data-t="${t}" class="${theme === t ? "on" : ""}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</div></div></div>
+    <div class="set"><h3>Appearance</h3><div class="row"><div class="seg" id="themeSeg">${["system", "light", "dark", "night"].map((t) => `<button data-t="${t}" class="${theme === t ? "on" : ""}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</div></div>
+      <p class="muted small">Night: near-black with green, bold type and big cards. It stays dark whatever your device uses.</p></div>
     <div class="set"><h3>Install as an app</h3>
       <p>On Android or desktop Chrome: ${installEvt ? "use the button below." : "open the browser menu and choose “Install app” or “Add to Home screen”."} On iPhone: Safari → Share → “Add to Home Screen”. The app works offline with the papers you've already opened.</p>
       ${installEvt ? `<div class="row"><button class="btn accent" id="installBtn">Install Flavor Radar</button></div>` : ""}</div>
@@ -2244,7 +2245,7 @@ function renderSettings(q, el) {
     } catch (err) { $("#keyMsg", el).textContent = aiError(err); }
   };
   $$("#autoSeg button", el).forEach((b) => (b.onclick = () => { lsSet("ar-auto", b.dataset.v === "1"); route(); }));
-  $$("#themeSeg button", el).forEach((b) => (b.onclick = () => { lsSet("ar-theme", b.dataset.t); applyTheme(); route(); }));
+  $$("#themeSeg button", el).forEach((b) => (b.onclick = () => { lsSet("ar-theme", b.dataset.t); applyTheme(); applyPalette(pubPalette || lsGet("ar-palette-pending", null)?.palette || ""); route(); }));
   if ($("#installBtn", el)) $("#installBtn", el).onclick = async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; route(); };
   $("#bk", el).onclick = backup;
   $("#sySave", el).onclick = async () => {
@@ -2263,7 +2264,9 @@ function renderSettings(q, el) {
 /* colour palettes: the owner picks one in Admin; it is saved to the private repo and the next update
    copies it to data/look.json, which every visitor reads. Until then the owner's device shows it at once. */
 const PALETTES = [["night", "Night (dark, green)", "#121212", "#36e07a"], ["", "Cream and electric blue", "#f7f3ec", "#4361ff"], ["paper", "Paper and ink", "#f5f6f8", "#1f3a8a"], ["lagoon", "Lagoon teal", "#eff6f5", "#0b6c65"], ["plum", "Plum and rose", "#f9f3f6", "#8b3a7e"], ["saffron", "Saffron", "#fbf4e8", "#a14a07"], ["forest", "Forest", "#f1f5ef", "#286f41"], ["violet", "Cosmic violet", "#f5f3fc", "#6a3fd4"], ["graphite", "Graphite", "#f3f3f4", "#27272a"]];
+let pubPalette = ""; // the palette every visitor gets (data/look.json)
 function applyPalette(p) {
+  if (lsGet("ar-theme", "system") === "night") p = "night"; // this visitor chose the Night theme in Settings
   if (!PALETTES.some((x) => x[0] === p)) p = "";
   if (document.documentElement.classList.contains("app-mode")) { delete document.documentElement.dataset.palette; return; } // inside the Android app: always the app's own colours
   if (p) document.documentElement.dataset.palette = p; else delete document.documentElement.dataset.palette;
@@ -2275,11 +2278,12 @@ async function loadPalette() {
   const pend = lsGet("ar-palette-pending", null);
   if (pend && pend.palette !== pub && Date.now() - pend.at < 6 * 3600e3) return applyPalette(pend.palette); // just saved: waiting for the next update
   if (pend) lsSet("ar-palette-pending", null);
+  pubPalette = pub;
   applyPalette(pub);
 }
 function applyTheme() {
   const t = lsGet("ar-theme", "system");
-  if (t === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  if (t === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t === "night" ? "dark" : t;
 }
 
 /* ---------------------------------------------------------------- boot */

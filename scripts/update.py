@@ -199,6 +199,36 @@ def fetch_replaced(start, end):
     return out
 
 
+FRESH = ("title", "abstract", "authors", "primary", "cats", "journal", "doi", "comment", "updated", "version")
+
+
+def refresh_stored(new_versions):
+    """A new arXiv version replaces the stored title, abstract, authors and categories, then the paper is
+    re-tagged (and moved between the area and 'other' stores if that changed). The first-version date,
+    listing day and citation data are kept. Returns how many stored papers were refreshed."""
+    by_m = collections.defaultdict(list)
+    for p in new_versions:
+        by_m[p["date"][:7]].append(p)
+    n = 0
+    for m, lst in by_m.items():
+        rel, oth = load_month(m), load_month(m, OTHER)
+        touched = False
+        for p in lst:
+            old = rel.get(p["id"]) or oth.get(p["id"])
+            if not old or (old.get("version") or 1) >= (p.get("version") or 1):
+                continue
+            q = dict(old)
+            q.update({k: p[k] for k in FRESH if k in p})
+            q, ok = enrich(q)
+            rel.pop(p["id"], None); oth.pop(p["id"], None)
+            (rel if ok else oth)[p["id"]] = q
+            n += 1; touched = True
+        if touched:
+            save_month(m, rel)
+            save_month(m, oth, OTHER)
+    return n
+
+
 def update_replaced(start, end):
     """Store replacements by month of the new version (lite records: no abstract), keeping the last few months."""
     try:
@@ -206,6 +236,10 @@ def update_replaced(start, end):
     except Exception as e:  # noqa: BLE001 - never let this break the daily run
         log(f"  ! replacements failed: {e}")
         return
+    try:
+        log(f"  {refresh_stored([dict(p) for p in new])} stored papers refreshed from their new versions")
+    except Exception as e:  # noqa: BLE001
+        log(f"  ! refreshing stored papers failed: {e}")
     REPLACED.mkdir(parents=True, exist_ok=True)
     by_m = collections.defaultdict(list)
     for p in new:
@@ -346,6 +380,70 @@ def exact_listings():
     cut = (dt.date.today() - dt.timedelta(days=120)).isoformat()
     known = {k: v for k, v in known.items() if v >= cut}
     LISTED_CACHE.parent.mkdir(parents=True, exist_ok=True)
+    LISTED_CACHE.write_text(json.dumps(dict(sorted(known.items())), separators=(",", ":")))
+    return known
+
+
+# arXiv's catchup page for a day lists exactly the papers announced that day, so listing days stay exact
+# after a paper has left the recent pages. Each weekday of the last CATCHUP_DAYS is read once.
+CATCHUP_DAYS = 90
+CATCHUP_DONE = DATA / "cache" / "catchup_days.json"
+_MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
+
+
+def parse_catchup(html):
+    """('YYYY-MM-DD', [new and cross-listed ids]) from an arxiv.org/catchup/<cat>/<day> page; replacements are left out."""
+    h = re.search(r"<h1>[^<]*?(\d{1,2}) (\w{3}) (\d{4})\s*</h1>", html)
+    day = f"{h.group(3)}-{_MONTHS[h.group(2)]:02d}-{int(h.group(1)):02d}" if h else ""
+    body = re.split(r"<h3>\s*Replacement", html)[0]
+    ids = []
+    for aid in re.findall(r"arXiv:(\d{4}\.\d{4,5})", body):
+        if aid not in ids:
+            ids.append(aid)
+    return day, ids
+
+
+def catchup_days(today, n, done):
+    """Weekdays of the last n days, newest first, not read yet; today comes from the recent page."""
+    out = []
+    for k in range(1, n + 1):
+        d = today - dt.timedelta(days=k)
+        if d.weekday() < 5 and d.isoformat() not in done:
+            out.append(d.isoformat())
+    return out
+
+
+def catchup_listings(known):
+    """Add listing days from catchup pages for days not read before (all three archives must succeed for a day to count as done)."""
+    done = set(json.loads(CATCHUP_DONE.read_text())) if CATCHUP_DONE.exists() else set()
+    today = dt.datetime.now(dt.timezone.utc).date()
+    days = catchup_days(today, CATCHUP_DAYS, done)
+    added = 0
+    for day in days:
+        ok = True
+        for cat in ARCHIVES:
+            try:
+                req = urllib.request.Request(f"https://arxiv.org/catchup/{cat}/{day}", headers={"User-Agent": UA})
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    got_day, ids = parse_catchup(r.read().decode("utf-8", "replace"))
+                if got_day != day:
+                    ok = False
+                    continue
+                for aid in ids:
+                    if aid not in known or known[aid] > day:
+                        known[aid] = day
+                        added += 1
+            except Exception as e:  # noqa: BLE001 - try this day again next run
+                log(f"  ! could not read arXiv {cat} catchup {day}: {e}")
+                ok = False
+            time.sleep(3)
+        if ok:
+            done.add(day)
+    cut = (today - dt.timedelta(days=CATCHUP_DAYS + 7)).isoformat()
+    CATCHUP_DONE.parent.mkdir(parents=True, exist_ok=True)
+    CATCHUP_DONE.write_text(json.dumps(sorted(d for d in done if d >= cut)))
+    if days:
+        log(f"  arXiv catchup pages: {len(days)} days read, {added} listing days added")
     LISTED_CACHE.write_text(json.dumps(dict(sorted(known.items())), separators=(",", ":")))
     return known
 
@@ -714,7 +812,7 @@ def main():
         log(f"  {len(new)} papers fetched")
         merge(new)
         update_replaced(start, end)
-        known = exact_listings()
+        known = catchup_listings(exact_listings())
         miss = missing_listed(known)
         if miss:
             log(f"  {len(miss)} listed papers were not in the date query: fetching them by id")

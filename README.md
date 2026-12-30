@@ -33,7 +33,7 @@ A static website (GitHub Pages) that downloads every new **hep-ph**, **hep-ex** 
 ## How it works
 
 ```
-.github/workflows/update.yml   daily cron (03:17 UTC) → runs scripts/update.py → commits data/
+.github/workflows/update.yml   cron every 2 hours (at :17 UTC) → runs scripts/update.py → commits data/
 scripts/update.py              arXiv API fetch, merge, INSPIRE citations, monthly stats
 scripts/classify.py            keyword rules for areas + sub-topics, key-point extraction
 data/papers/YYYY-MM.json       papers in your research areas, per month

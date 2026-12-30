@@ -476,7 +476,7 @@ fun SettingsScreen(app: AppState, nav: NavHostController) {
         Bar("Settings", nav, back = true)
         Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Data", fontWeight = FontWeight.SemiBold)
-            Text("Updated ${app.repo.updated}. New papers are published 4 times a day; the app checks in the background about every 6 hours and when you open it.", color = Muted, fontSize = 14.sp)
+            Text("Updated ${app.repo.updated}. New papers are published every 2 hours; the app checks in the background about every 6 hours and when you open it.", color = Muted, fontSize = 14.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip(onClick = { scope.launch { app.refresh(fresh = true) } }, label = { Text("Sync now") }, leadingIcon = { Icon(Icons.Filled.Refresh, null) })
                 AssistChip(onClick = { openUrl(ctx, "https://github.com/SubhajitIITG/arxiv_radar/actions/workflows/update.yml") }, label = { Text("Run update (owner)") })

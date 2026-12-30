@@ -1201,7 +1201,7 @@ function renderAbout(q, el) {
         <h2 class="about-h">Data &amp; updates</h2>
         <ul class="about-list">
           <li>Papers from the <a href="https://info.arxiv.org/help/api/" target="_blank" rel="noopener">arXiv API</a>; citations and authors from <a href="https://inspirehep.net" target="_blank" rel="noopener">INSPIRE-HEP</a>; journal records from <a href="https://www.crossref.org" target="_blank" rel="noopener">Crossref</a>.</li>
-          <li>Updated automatically several times a day. Days follow arXiv's listings (14:00 ET deadline).</li>
+          <li>Updated automatically every 2 hours. Days follow arXiv's listings (14:00 ET deadline).</li>
           <li>Research areas and tags are assigned automatically from titles and abstracts, so the occasional paper may be sorted imperfectly.</li>
           <li>No accounts, no tracking. Your reading list and AI keys stay in your own browser.</li>
           <li>Open source: <a href="https://github.com/SubhajitIITG/arxiv_radar" target="_blank" rel="noopener">github.com/SubhajitIITG/arxiv_radar</a>. Suggestions and bug reports are welcome there.</li>
@@ -2098,7 +2098,7 @@ async function syncNow(quiet = false) {
   if (quiet) return;
   sheet("Sync", `You already have the newest data (updated ${ago(before)}).
 
-The site updates itself 4 times a day (03:17, 09:17, 15:17, 21:17 UTC).
+The site updates itself every 2 hours, at 17 minutes past (GitHub sometimes delays or skips a run).
 arXiv announces new papers Sunday–Thursday around 20:00 US Eastern time.
 
 Owner: to fetch arXiv right now, open
@@ -2196,7 +2196,7 @@ function renderSettings(q, el) {
     <div class="set"><h3>Install as an app</h3>
       <p>On Android or desktop Chrome: ${installEvt ? "use the button below." : "open the browser menu and choose “Install app” or “Add to Home screen”."} On iPhone: Safari → Share → “Add to Home Screen”. The app works offline with the papers you've already opened.</p>
       ${installEvt ? `<div class="row"><button class="btn accent" id="installBtn">Install Flavor Radar</button></div>` : ""}</div>
-    <div class="set"><h3>Updates</h3><p>New papers are fetched automatically 4 times a day. Data last updated ${esc(S.index.updated)} (${esc(ago(S.index.updated))}).</p>
+    <div class="set"><h3>Updates</h3><p>New papers are fetched automatically every 2 hours (GitHub sometimes delays a run). Data last updated ${esc(S.index.updated)} (${esc(ago(S.index.updated))}).</p>
       <div class="row"><button class="btn" id="syncSet">↻ Sync now</button></div></div>
     <div class="set" data-admin><h3>Sync your Library</h3>
       <p>Keep saved papers, notes and reading status the same on all your browsers and the Android app, through a <b>private</b> GitHub repository only you can see. One-time setup: create an empty private repository (e.g. <code>arxiv_radar_library</code>), then a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> with access to <i>only that repository</i> and permission <b>Contents: Read and write</b>. Enter both below on each device.</p>

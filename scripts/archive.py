@@ -52,6 +52,32 @@ def route_and_save(papers):
         U.log(f"  {m}: {len(rel[m])} in areas, {len(oth[m])} other")
 
 
+def reclassify_archive():
+    """Re-tag every archive paper with the current rules (run after editing scripts/classify.py), so papers
+    before 2016 follow the same rules as the main site. In-area papers stay in papers/ only before SPLIT;
+    everything else is kept in other/, never dropped."""
+    months = sorted({f.stem for f in U.PAPERS.glob("*.json")} | {f.stem for f in U.OTHER.glob("*.json")})
+    moved = 0
+    for m in months:
+        rel_old, oth_old = U.load_month(m), U.load_month(m, U.OTHER)
+        rel, oth = {}, {}
+        for pid, p in {**oth_old, **rel_old}.items():
+            q, ok = U.enrich(p)
+            if ok and m < SPLIT:
+                rel[pid] = q
+            else:
+                for k in LITE_DROP:
+                    if not q.get(k):
+                        q.pop(k, None)
+                oth[pid] = q
+        moved += len(set(rel) - set(rel_old)) + len(set(rel_old) - set(rel))
+        if rel or rel_old:
+            U.save_month(m, rel)
+        if oth or oth_old:
+            U.save_month(m, oth, U.OTHER)
+    U.log(f"archive re-tagged: {len(months)} months, {moved} papers moved between areas and other")
+
+
 def other_year_index():
     d = U.DATA / "index_other"
     d.mkdir(exist_ok=True)
@@ -91,6 +117,7 @@ def main():
     ap.add_argument("--start-year", type=int, default=2000)
     ap.add_argument("--end", type=dt.date.fromisoformat, default=dt.date(2026, 5, 31))
     ap.add_argument("--finalize-only", action="store_true")
+    ap.add_argument("--reclassify", action="store_true", help="re-tag all archive papers with the current rules")
     ap.add_argument("--cite", action="store_true", help="refresh INSPIRE citations for archive papers")
     ap.add_argument("--cite-missing", action="store_true", help="only papers without a citation count")
     a = ap.parse_args()
@@ -100,7 +127,9 @@ def main():
     U.PAPERS.mkdir(parents=True, exist_ok=True)
     U.OTHER.mkdir(parents=True, exist_ok=True)
     U.CHUNK_DAYS = 31
-    if not a.finalize_only:
+    if a.reclassify:
+        reclassify_archive()
+    elif not a.finalize_only:
         for y in range(a.start_year, a.end.year + 1):
             s, e = dt.date(y, 1, 1), min(dt.date(y, 12, 31), a.end)
             U.log(f"=== {y}")

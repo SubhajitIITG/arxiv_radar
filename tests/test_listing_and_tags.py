@@ -179,3 +179,27 @@ def test_rd_ratio_forms():
         assert lab in C.classify("Flavour anomalies: " + t, "B meson decays")[2], t
     for t in no:
         assert lab not in C.classify("Flavour: " + t, "B meson decays")[2], t
+
+
+# --- listing days from arXiv's catchup pages (fix 11)
+def test_parse_catchup_page_new_and_cross_not_replacements():
+    from update import parse_catchup
+    html = (pathlib.Path(__file__).parent / "fixtures" / "catchup_hep-ph_2026-12-22.html").read_text()
+    day, ids = parse_catchup(html)
+    assert day == "2026-12-22"
+    assert ids[:2] == ["2612.31365", "2612.31428"] and len(ids) == 3
+    assert "1811.05466" not in ids  # a replacement keeps its first listing day
+
+
+def test_parse_catchup_day_without_listing():
+    from update import parse_catchup
+    assert parse_catchup("<h1>Catchup results for High Energy Physics - Phenomenology on Mon, 28 Dec 2026</h1><p>No updates for this time period.</p>") == ("2026-12-28", [])
+
+
+def test_catchup_days_to_fetch_skips_weekends_and_done_days():
+    import datetime as dt
+    from update import catchup_days
+    got = catchup_days(dt.date(2026, 12, 30), 10, done={"2026-12-29"})
+    assert "2026-12-26" not in got and "2026-12-27" not in got  # weekend
+    assert "2026-12-29" not in got and "2026-12-30" not in got  # done, and today is read from the recent page
+    assert got[0] == "2026-12-28" and got[-1] == "2026-12-21"

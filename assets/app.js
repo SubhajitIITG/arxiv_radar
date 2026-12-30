@@ -887,17 +887,19 @@ async function renderForYou(q, el) {
 }
 
 /* ---------------------------------------------------------------- TOPICS */
-const EXTRA_TAGS = { eft: ["SMEFT", "LEFT", "HEFT", "HQET", "NRQCD", "SCET", "ChPT"], method: ["exp", "lattice", "global fit", "2-loop", "LCSR", "ML"] };
+const EXTRA_TAGS = { eft: ["SMEFT", "LEFT", "HEFT", "HQET", "NRQCD", "SCET", "ChPT"], method: ["exp", "lattice", "global fit", "2-loop", "LCSR", "AI/ML"] };
+// PDG only marks papers by the Particle Data Group, whose Review is not on arXiv: the page would always be empty
+const HIDDEN_TOPICS = new Set(["PDG"]);
 function topicGroups() {
   const g = {};
-  (S.index.subtopics || []).forEach((t) => { (g[t.cat] = g[t.cat] || []).push(t.short || t.label); });
+  (S.index.subtopics || []).forEach((t) => { const k = t.short || t.label; if (!HIDDEN_TOPICS.has(k)) (g[t.cat] = g[t.cat] || []).push(k); });
   g.eft = [...new Set([...EXTRA_TAGS.eft, ...(g.eft || [])])];
   g.method = EXTRA_TAGS.method;
   return g;
 }
 async function renderTopic(q, el) {
   const groups = topicGroups();
-  const tag = q.tag || "";
+  const tag = q.tag === "ML" ? "AI/ML" : q.tag || ""; // the chip was called ML before; old links still work
   const sort = ["new", "cites", "match"].includes(q.sort) ? q.sort : "new";
   const area = AREAS.includes(q.area) ? q.area : "";
   const rg = readRange(q, S.days.at(-1), "all");
@@ -927,7 +929,9 @@ async function renderTopic(q, el) {
   const days = spanDays(rg.from, rg.to), lite = days > 366;
   const src = lite ? (await Promise.all([...new Set(monthsOf(rg.from, rg.to).map((m) => m.slice(0, 4)))].map(getYear))).flat()
     : (await Promise.all(monthsOf(rg.from, rg.to).map(getMonth))).flat();
-  const all = src.filter((p) => p.date >= rg.from && p.date <= rg.to && (p.tags || []).includes(tag) && (!area || p.topics.includes(area)) && (!jonly || jInfo(p)));
+  // a paper's card shows at most six tags; the topic page also counts the topics cut from the card
+  const hasTopic = (p) => (p.tags || []).includes(tag) || (p.subtopics || []).some((x) => (S.shortOf[x] || x) === tag);
+  const all = src.filter((p) => p.date >= rg.from && p.date <= rg.to && hasTopic(p) && (!area || p.topics.includes(area)) && (!jonly || jInfo(p)));
   const res = pick ? all.filter((p) => p.date.startsWith(pick)) : all;
   const sorters = { new: (a, b) => b.date.localeCompare(a.date), cites: (a, b) => (b.cites || 0) - (a.cites || 0), match: (a, b) => (b.match || 0) - (a.match || 0) };
   res.sort(sorters[sort]);

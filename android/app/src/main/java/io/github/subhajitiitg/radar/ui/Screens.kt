@@ -361,7 +361,7 @@ fun TopicScreen(app: AppState, nav: NavHostController, tag: String) {
         loading = true
         val from = maxOf(since(range, latest), "2000-01-01")
         val ys = (from.take(4).toInt()..latest.take(4).toInt()).map { it.toString() }
-        papers = ys.flatMap { app.repo.year(it) }.filter { it.date >= from && tag in it.tags }
+        papers = ys.flatMap { app.repo.year(it) }.filter { it.date >= from && app.repo.hasTopic(it, tag) }
         loading = false
     }
     val list = if (sort == "cites") papers.sortedByDescending { it.cites } else papers.sortedByDescending { it.date }

@@ -219,15 +219,19 @@ class Repo(private val ctx: Context) {
         return month(p.date.take(7)).firstOrNull { it.key == p.key } ?: p
     }
 
+    /** A paper's card shows at most six tags; topic lists also count the topics cut from the card. */
+    fun hasTopic(p: Paper, tag: String) = tag in p.tags || p.subtopics.any { (subtopicShort[it]?.ifEmpty { null } ?: it) == tag }
+
     fun allTags(): List<Pair<String, List<String>>> {
         val groups = LinkedHashMap<String, MutableList<String>>()
         groups["exp"] = mutableListOf()
         groups["expc"] = mutableListOf()
         for (a in AREAS) groups[a] = mutableListOf()
-        subtopicCat.forEach { (short, cat) -> groups.getOrPut(cat) { mutableListOf() }.add(short) }
+        // PDG only marks papers by the Particle Data Group, whose Review is not on arXiv: its page would always be empty
+        subtopicCat.forEach { (short, cat) -> if (short != "PDG") groups.getOrPut(cat) { mutableListOf() }.add(short) }
         groups["eft"]?.addAll(0, listOf("SMEFT", "LEFT", "HEFT", "HQET", "NRQCD", "SCET", "ChPT"))
         groups.remove("future")?.let { groups["future"] = it }  // after the areas
-        groups["method"] = mutableListOf("exp", "lattice", "global fit", "2-loop", "LCSR", "ML")
+        groups["method"] = mutableListOf("exp", "lattice", "global fit", "2-loop", "LCSR", "AI/ML")
         return groups.map { (k, v) -> k to v.distinct() }.filter { it.second.isNotEmpty() }
     }
 }

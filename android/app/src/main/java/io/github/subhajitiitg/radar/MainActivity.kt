@@ -31,7 +31,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // back in the foreground: quietly check for new papers (at most every 15 minutes)
-        if (app.repo.loaded && System.currentTimeMillis() - app.lastCheck > 15 * 60_000) {
+        // (or, if the first load failed for lack of a connection, try again)
+        if (!app.repo.loaded || System.currentTimeMillis() - app.lastCheck > 15 * 60_000) {
             lifecycleScope.launch { app.refresh(fresh = true, quiet = true) }
         } else if (app.repo.loaded && app.library.syncEnabled) { // at launch the first refresh syncs the library
             lifecycleScope.launch { app.syncLibrary() } // pull library changes made on other devices

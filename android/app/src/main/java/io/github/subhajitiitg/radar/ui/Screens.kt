@@ -59,6 +59,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -137,7 +138,7 @@ fun TodayScreen(app: AppState, nav: NavHostController) {
     var othersFor by remember { mutableStateOf("") } // the day (and data version) the Full arXiv extras belong to
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(day, app.tick) {
-        if (day.isEmpty()) { loading = !app.repo.loaded; return@LaunchedEffect }
+        if (day.isEmpty()) { loading = !app.attempted; return@LaunchedEffect } // offline first launch: no endless spinner
         loading = true
         val ms = listOf(prevMonth(day.take(7)), day.take(7))
         val prevDay = days.getOrNull(i - 1) ?: ""
@@ -166,7 +167,7 @@ fun TodayScreen(app: AppState, nav: NavHostController) {
     Column {
         ScreenHeader(
             kicker = if (i == days.size - 1) "Today · arXiv" else "arXiv",
-            title = if (day.isEmpty()) "Loading…" else fmtDay(day).substringBeforeLast(" "),
+            title = if (day.isEmpty()) (if (app.attempted && !app.repo.loaded) "Offline" else "Loading…") else fmtDay(day).substringBeforeLast(" "),
             subtitle = "${plural(np, "preprint")} · ${plural(nc, "cross-list")} · $nj published",
         ) {
             IconButton(enabled = i > 0, onClick = { idx = i - 1 }) { Icon(Icons.Filled.KeyboardArrowLeft, "Previous day") }
@@ -257,7 +258,7 @@ fun ForYouScreen(app: AppState, nav: NavHostController) {
     var papers by remember { mutableStateOf<List<Paper>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(range, app.tick) {
-        val latest = app.repo.latestDay.ifEmpty { if (app.lastCheck > 0) loading = false; return@LaunchedEffect } // offline first launch: no endless spinner
+        val latest = app.repo.latestDay.ifEmpty { if (app.attempted) loading = false; return@LaunchedEffect } // offline first launch: no endless spinner
         loading = true
         papers = app.repo.range(since(range, latest), latest, withPublished = true).filter { it.isMatch(app.repo.threshold) }.sortedByDescending { it.match }
         loading = false
@@ -363,7 +364,7 @@ fun TopicScreen(app: AppState, nav: NavHostController, tag: String) {
     var papers by remember { mutableStateOf<List<Paper>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(range, app.tick) {
-        val latest = app.repo.latestDay.ifEmpty { if (app.lastCheck > 0) loading = false; return@LaunchedEffect } // offline first launch: no endless spinner
+        val latest = app.repo.latestDay.ifEmpty { if (app.attempted) loading = false; return@LaunchedEffect } // offline first launch: no endless spinner
         loading = true
         val from = maxOf(since(range, latest), "2000-01-01")
         val ys = (from.take(4).toInt()..latest.take(4).toInt()).map { it.toString() }
@@ -416,7 +417,7 @@ fun SearchScreen(app: AppState, nav: NavHostController, q: String) {
     var papers by remember { mutableStateOf<List<Paper>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(scope, q, app.tick) {
-        val latest = app.repo.latestDay.ifEmpty { if (app.lastCheck > 0) loading = false; return@LaunchedEffect } // offline first launch: no endless spinner
+        val latest = app.repo.latestDay.ifEmpty { if (app.attempted) loading = false; return@LaunchedEffect } // offline first launch: no endless spinner
         loading = true
         val from = maxOf(since(scope, latest), "2000-01-01")
         val raw = q.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
@@ -497,18 +498,32 @@ fun SettingsScreen(app: AppState, nav: NavHostController) {
             AiSettings(app)
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             if (app.isAdmin) {
-                val allowed = android.os.Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                var granted by remember { mutableStateOf(allowed) }
-                val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted = it }
+                var granted by remember { mutableStateOf(io.github.subhajitiitg.radar.sync.SyncWorker.canNotify(ctx)) }
+                // check again when coming back from the phone's settings
+                @Suppress("DEPRECATION") val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+                DisposableEffect(owner) {
+                    val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) granted = io.github.subhajitiitg.radar.sync.SyncWorker.canNotify(ctx) }
+                    owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
+                }
+                val openSettings = {
+                    runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    Unit
+                }
+                val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+                    granted = io.github.subhajitiitg.radar.sync.SyncWorker.canNotify(ctx)
+                    if (!ok && !granted) openSettings() // Android stops showing the request after two refusals
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Notifications", fontWeight = FontWeight.SemiBold)
-                        Text(if (notify && !granted) "Android is blocking notifications for this app. Tap the switch to allow them, or allow them in the phone's settings."
-                             else "Tell me when new papers match my research (each paper once)", color = Muted, fontSize = 14.sp)
+                        Text(if (notify && !granted) "Android is blocking notifications for this app. Tap here to allow them."
+                             else "Tell me when new papers match my research (each paper once)", color = Muted, fontSize = 14.sp,
+                             modifier = if (notify && !granted) Modifier.clickable { if (android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else openSettings() } else Modifier)
                     }
-                    Switch(checked = notify && granted, onCheckedChange = {
+                    Switch(checked = notify, onCheckedChange = {
                         notify = it; app.settings.notify = it
-                        if (it && !granted && android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        if (it && !granted) { if (android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else openSettings() }
                     })
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)

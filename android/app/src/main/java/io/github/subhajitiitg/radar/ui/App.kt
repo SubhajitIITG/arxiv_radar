@@ -3,6 +3,7 @@ package io.github.subhajitiitg.radar.ui
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -52,6 +53,7 @@ class AppState(ctx: Context) {
     val opened = java.util.concurrent.ConcurrentHashMap<String, Paper>() // every paper opened, by key, so Back shows the right one
     var message: String? by mutableStateOf(null)
     var lastCheck = 0L
+    var attempted by mutableStateOf(false)      // a first load was tried (it may have failed offline)
     var syncStatus by mutableStateOf("")
     var isAdmin by mutableStateOf(repo.owner.isAdmin)   // owner logged in: private sections visible
     val jobs = io.github.subhajitiitg.radar.data.Jobs(ctx.applicationContext, repo.owner)
@@ -93,23 +95,39 @@ class AppState(ctx: Context) {
     }
 
     private var inFlight = false
+    private var again = false      // a forced or user-asked refresh arrived while one was running
+    private var againQuiet = true
 
-    /** Checks for new data. Screens reload ([tick]) only when the data changed, on the first load, or when [force]d. */
+    /** Checks for new data. Screens reload ([tick]) when the data changed, on the first load, when the user asked
+     *  (pull to refresh, Sync now) or when [force]d (log in / out). It runs in the app's own scope, so leaving a
+     *  screen mid-refresh never stops it halfway; a request that arrives while one is running is not dropped. */
     suspend fun refresh(fresh: Boolean, quiet: Boolean = false, force: Boolean = false) {
-        if (inFlight) return
+        if (inFlight) {
+            if (force || !quiet) { again = true; againQuiet = againQuiet && quiet; if (!quiet) refreshing = true }
+            return
+        }
+        scope.launch { runRefresh(fresh, quiet, force) }.join()
+    }
+
+    private suspend fun runRefresh(fresh0: Boolean, quiet0: Boolean, force0: Boolean) {
+        var fresh = fresh0; var quiet = quiet0; var force = force0
         inFlight = true
-        refreshing = !quiet
-        val first = !repo.loaded
-        val changed = try {
-            val c = runCatching { repo.refresh(fresh) }.getOrDefault(false)
-            if (isAdmin && healOwnerKey()) { repo.clearPrivate(); runCatching { repo.refresh(true) }; true } else c
+        try {
+            while (true) {
+                refreshing = !quiet
+                val first = !repo.loaded
+                val c = try { repo.refresh(fresh) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
+                val changed = if (isAdmin && healOwnerKey()) { repo.clearPrivate(); runCatching { repo.refresh(true) }; true } else c
+                if (repo.loaded) { lastCheck = System.currentTimeMillis(); settings.lastSeenUpdate = repo.updated }
+                attempted = true
+                if (changed || first || force || !quiet) tick++
+                if (changed) message = "New papers loaded"
+                else if (!quiet && fresh) message = if (repo.loaded) "Up to date · data updated ${repo.updated}" else "No connection · try again later"
+                if (!again) break
+                again = false; fresh = true; force = true; quiet = againQuiet; againQuiet = true
+            }
         } finally { inFlight = false; refreshing = false }
-        lastCheck = System.currentTimeMillis()
-        settings.lastSeenUpdate = repo.updated
-        if (changed || first || force) tick++
         if (library.syncEnabled) syncLibrary()
-        if (changed) message = "New papers loaded"
-        else if (!quiet && fresh) message = "Up to date · data updated ${repo.updated}"
     }
 }
 
@@ -183,11 +201,24 @@ fun RadarApp(app: AppState, startRoute: String? = null) {
             composable("notebook") { if (app.isAdmin) NotebookScreen(app) else OwnerOnly(nav) }
             composable("jobs") { if (app.isAdmin) JobsScreen(app, nav) else OwnerOnly(nav) }
             composable("conferences") { if (app.isAdmin) ConferencesScreen(app, nav) else OwnerOnly(nav) }
-            composable("paper/{key}") { e -> (app.opened[e.arguments?.getString("key") ?: ""] ?: app.open)?.let { PaperScreen(app, nav, it) } }
+            composable("paper/{key}") { e -> val key = e.arguments?.getString("key") ?: ""
+                (app.opened[key] ?: app.open)?.let { PaperScreen(app, nav, it) } ?: ReopenPaper(app, nav, key) }
             composable("topic/{tag}") { TopicScreen(app, nav, it.arguments?.getString("tag") ?: "") }
             composable("journal/{j}") { JournalScreen(app, nav, it.arguments?.getString("j") ?: "PRD") }
             composable("search/{q}") { SearchScreen(app, nav, it.arguments?.getString("q") ?: "") }
             composable("settings") { SettingsScreen(app, nav) }
         }
     }
+}
+
+/** After Android closed the app in the background, a restored paper page knows only the paper's id: look it up again
+ *  (new-style arXiv ids name their year) and go back if it cannot be found, instead of showing a blank page. */
+@androidx.compose.runtime.Composable
+private fun ReopenPaper(app: AppState, nav: androidx.navigation.NavHostController, key: String) {
+    androidx.compose.runtime.LaunchedEffect(key) {
+        val y = Regex("""^(\d{2})(0[1-9]|1[0-2])\.\d{4,5}""").find(key)?.let { "20" + it.groupValues[1] }
+        val p = y?.let { yr -> runCatching { app.repo.year(yr).firstOrNull { it.key == key }?.let { app.repo.full(it) } }.getOrNull() }
+        if (p != null) { app.opened[key] = p; app.open = p } else nav.popBackStack()
+    }
+    androidx.compose.material3.LinearProgressIndicator(androidx.compose.ui.Modifier.fillMaxWidth())
 }

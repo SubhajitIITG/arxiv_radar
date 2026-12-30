@@ -42,7 +42,8 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         // the data is rebuilt several times a day: announce each matching paper only once
         val seen = settings.notified.toSet()
         val mine = today.filter { it.isMatch(repo.threshold) && it.key !in seen }.sortedByDescending { it.match }
-        if (mine.isEmpty()) return Result.success()
+        // blocked by Android: keep them un-announced, so they are announced once notifications are allowed
+        if (mine.isEmpty() || !canNotify(applicationContext)) return Result.success()
         settings.notified = settings.notified + mine.map { it.key }
         notify(applicationContext, "${mine.size} new paper${if (mine.size > 1) "s" else ""} for you",
             mine.take(3).joinToString("\n") { "• " + io.github.subhajitiitg.radar.data.tex(it.title) })
@@ -97,9 +98,13 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("radar-sync", ExistingPeriodicWorkPolicy.KEEP, req)
         }
 
+        /** True when Android lets this app show notifications (permission granted and not switched off in settings). */
+        fun canNotify(ctx: Context) = (Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+            NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+
         fun notify(ctx: Context, title: String, text: String, channel: String = CHANNEL, id: Int = 1, open: String? = null) {
-            if (Build.VERSION.SDK_INT >= 33 &&
-                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+            if (!canNotify(ctx)) return
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(channel, when (channel) { JOB_CHANNEL -> "Jobs"; CONF_CHANNEL -> "Conference deadlines"; else -> "New papers" }, NotificationManager.IMPORTANCE_DEFAULT))
             val intent = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -174,4 +174,8 @@ class Settings(ctx: Context) {
     var notify: Boolean
         get() = prefs.getBoolean("notify", true)
         set(v) = prefs.edit().putBoolean("notify", v).apply()
+    /** Papers already announced in a notification (newest few hundred), so each is announced once. */
+    var notified: List<String>
+        get() = (prefs.getString("notified", "") ?: "").split(",").filter { it.isNotEmpty() }
+        set(v) = prefs.edit().putString("notified", v.takeLast(400).joinToString(",")).apply()
 }

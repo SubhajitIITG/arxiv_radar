@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
         // back in the foreground: quietly check for new papers (at most every 15 minutes)
         if (app.repo.loaded && System.currentTimeMillis() - app.lastCheck > 15 * 60_000) {
             lifecycleScope.launch { app.refresh(fresh = true, quiet = true) }
-        } else if (app.library.syncEnabled) {
+        } else if (app.repo.loaded && app.library.syncEnabled) { // at launch the first refresh syncs the library
             lifecycleScope.launch { app.syncLibrary() } // pull library changes made on other devices
         }
     }

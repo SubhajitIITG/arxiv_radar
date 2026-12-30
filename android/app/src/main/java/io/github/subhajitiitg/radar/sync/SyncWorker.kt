@@ -39,8 +39,11 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         val day = repo.days.lastOrNull() ?: return Result.success()   // newest arXiv listing day
         val ms = listOf(io.github.subhajitiitg.radar.data.prevMonth(day.take(7)), day.take(7))
         val today = ms.flatMap { repo.month(it) }.filter { it.listingDay == day }
-        val mine = today.filter { it.isMatch(repo.threshold) }.sortedByDescending { it.match }
+        // the data is rebuilt several times a day: announce each matching paper only once
+        val seen = settings.notified.toSet()
+        val mine = today.filter { it.isMatch(repo.threshold) && it.key !in seen }.sortedByDescending { it.match }
         if (mine.isEmpty()) return Result.success()
+        settings.notified = settings.notified + mine.map { it.key }
         notify(applicationContext, "${mine.size} new paper${if (mine.size > 1) "s" else ""} for you",
             mine.take(3).joinToString("\n") { "• " + io.github.subhajitiitg.radar.data.tex(it.title) })
         return Result.success()

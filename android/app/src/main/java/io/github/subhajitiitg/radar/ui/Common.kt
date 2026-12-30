@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -205,7 +206,7 @@ fun PaperCard(p: Paper, app: AppState, onOpen: (Paper) -> Unit) {
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Text(tex(p.title), Modifier.padding(end = 10.dp), fontFamily = Serif, fontSize = 17.5.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold,
+            Text(remember(p.title) { tex(p.title) }, Modifier.padding(end = 10.dp), fontFamily = Serif, fontSize = 17.5.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(6.dp))
             Text(
@@ -297,7 +298,7 @@ fun Labeled(label: String, text: String, maxLines: Int = 4) {
 @Composable
 fun BriefRow(p: Paper, onOpen: (Paper) -> Unit) {
     Column(Modifier.fillMaxWidth().clickable { onOpen(p) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text(tex(p.title), fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        Text(remember(p.title) { tex(p.title) }, fontWeight = FontWeight.Medium, fontSize = 15.sp)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Dot(areaColor(p.area), 7)
             Text(listOf(p.date, authorsLine(p), if (p.cites > 0) "${p.cites} cites" else "", p.tags.take(3).joinToString(" · ")).filter { it.isNotEmpty() }.joinToString("  ·  "),

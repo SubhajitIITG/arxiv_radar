@@ -117,3 +117,65 @@ def test_listed_papers_missing_from_both_stores(monkeypatch):
     monkeypatch.setattr(U, "load_month", lambda m, store=None: stores.get((m[2:4] + m[5:7], "other" if store is U.OTHER else "main"), {}))
     known = {"2612.00001": "2026-12-29", "2612.00002": "2026-12-29", "2612.41469": "2026-12-29", "2611.37986": "2026-12-01"}
     assert U.missing_listed(known) == ["2611.37986", "2612.41469"]
+
+
+def test_flavour_papers_keep_flavor():
+    import json, pathlib
+    import classify as C
+    fx = json.loads((pathlib.Path(__file__).parent / "fixtures" / "flavour_regress.json").read_text())
+    lost = [i for i, p in fx.items() if "flavor" not in C.classify(p["title"], p["abstract"])[1]]
+    assert lost == []
+
+
+def test_decay_arrow_forms():
+    import classify as C
+    for t in [r"$B^{+}\rightarrow K^{\ast+}\mu^+\mu^-$", r"$\mathrm{B}^0 \to \mathrm{K}^{*0}\mu\mu$", r"$Λ^0_{b}\toΛ^+_{c}μ^{-}\barν$",
+              r"$Ξ_b^- \to p K^- K^-$", r"$D^{+}\to γe^{+}ν_e$", r"$K^+\rightarrowπ^+ν\barν$", r"$\bar{B}_{s,d}^{0} \to J/ψμμ$"]:
+        assert "flavor" in C.classify("Study of " + t + " decays", "")[1], t
+    for t in [r"the limit $D \to 4$", r"as $\tau \to 0$", r"$K \to \infty$"]:
+        assert "flavor" not in C.classify("A note on " + t, "")[1], t
+
+
+def test_decay_rule_false_positives():
+    import classify as C
+    for t, a in [("Multi-component Dark Matter from an $SU(2)_{D}\\to Z_{3}^{D}$ scenario", ""),
+                 ("Mixed freeze-in", "and the decay $S_B\\to S_A S_A$ when allowed."),
+                 ("The $S$-wave dip", "while the $K^\\ast\\bar K\\toρπ$ transition peaks."),
+                 ("$K(1690)$ signal from COMPASS", "the decay $K(1690) \\to K\\pi\\pi$ is seen."),
+                 ("Measurement of the $VH, H\\rightarrow ττ$ process with the ATLAS detector", "with $τ\\rightarrow$ hadrons."),
+                 ("Probing a Heavy Dark $Z$ Boson", "on the $Z_{\\rm D} \\to jjX$ and $Z_{\\rm D} \\to e^+e^-$ decay modes"),
+                 ("Accessing the Wess-Zumino-Witten term", "a nonvanishing $K \\overline K \\to π^+ π^0 π^-$ amplitude"),
+                 ("Inflation in supergravity from field redefinitions", "the Kähler transformation, $K \\rightarrow K + f_2 + \\bar f_2$, is used"),
+                 ("Elliptic Flow of Heavy-Flavor Decay Electrons in Au+Au Collisions", "electrons from heavy-flavor hadron decays")]:
+        assert "flavor" not in C.classify(t, a)[1], t
+    assert "flavor" in C.classify("$τ^- \\to ν_τ M_1 M_2$, with $M_1, M_2$ pseudoscalar mesons", "")[1]
+
+
+def test_ids_argument_long_list_or_file(tmp_path):
+    import update as U
+    ids = " ".join(f"2612.{n:05d}" for n in range(47))
+    assert len(U.parse_ids(ids)) == 47
+    f = tmp_path / "ids.txt"
+    f.write_text("2612.00001\n2612.00002,2611.38288\n")
+    assert U.parse_ids(str(f)) == ["2612.00001", "2612.00002", "2611.38288"]
+    assert U.parse_ids("arXiv:2612.23066v2, 2612.41469") == ["2612.23066", "2612.41469"]
+
+
+def test_bctaunu_tag_on_doc_examples():
+    import json, pathlib
+    import classify as C
+    fx = json.loads((pathlib.Path(__file__).parent / "fixtures" / "bctaunu.json").read_text())
+    wrong = [i for i, p in fx.items() if ("b → c τν / R(D(*))" in C.classify(p["title"], p["abstract"])[2]) != p["bctaunu"]]
+    assert wrong == []
+
+
+def test_rd_ratio_forms():
+    import classify as C
+    lab = "b → c τν / R(D(*))"
+    yes = [r"Indirect bounds on new physics for $R(D^{(*)})$", r"Correlation between $R_{D^{(*)}}$ and top FCNC",
+           r"$R(D^{**})$ at LHCb", r"$\mathcal{R}(D)$ and $\mathcal{R}(D^*)$", r"$R(J/\psi)$ anomaly", r"the $R_{J /Ψ}$ anomaly", r"$|V_{cb}|$ and $R(D^\ast)$", r"$R_{D,D^*}$ anomalies", r"$R_{D_{s1}}$ in $B_s$ decays"]
+    no = [r"$R_{D^+ K^{*0}}$ in $B_c$ decays", r"$R(D^0,K_{S,L}^{0} ω)$ in $D$ decays", r"$B_s\to K\ell\nu$ decay from lattice QCD"]
+    for t in yes:
+        assert lab in C.classify("Flavour anomalies: " + t, "B meson decays")[2], t
+    for t in no:
+        assert lab not in C.classify("Flavour: " + t, "B meson decays")[2], t

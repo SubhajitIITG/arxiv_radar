@@ -13,6 +13,14 @@ import re
 
 THRESHOLD = 3.0
 
+_SCR = r"(?:\s*[\^_]\s*(?:\{[^{}]{0,12}\}|\\[A-Za-z]+|[^\s{}\\$]))*"
+_ARROW = r"\s*(?:\\to|\\rightarrow|\\longrightarrow|→|->)(?!\s*(?:\d|\\infty|∞))"
+_NOT_INSIDE = (r"(?<![A-Za-z{_^])(?<!\\bar )(?<!\\bar\{)(?<!\\bar)(?<!\\overline )(?<!\\overline\{)(?<!\\overline)"
+               r"(?<!\\rm )(?<!\\rm)(?<!\\mathrm\{)")
+_BAR = r"(?:(?<![A-Za-z}*] )(?<![A-Za-z}*])(?:\\bar|\\overline)\s*\{?)?"  # an antiparticle, but not the second of two hadrons  # not a subscript, and not the second hadron of a scattering
+DECAY = (_NOT_INSIDE + _BAR + r"(?:\\mathrm\s*\{|\\rm\s*)?(B|K|D)\}?" + _SCR + _ARROW + r"(?!\s*\1\s*[+\-'])"  # not K -> K + f
+         + r"|" + _NOT_INSIDE + r"(?:\\Lambda|\\Xi|\\Omega|\\Sigma|Λ|Ξ|Ω|Σ)(?:\s*\^\s*(?:\{[^{}]{0,6}\}|[^\s{}\\$]))?\s*_?\s*\{?\s*[bc]\b\}?" + _SCR + _ARROW)
+
 # (pattern, weight, case_sensitive)
 def R(p, w=1.0, cs=False):
     return (re.compile(p if cs else p, 0 if cs else re.I), w)
@@ -34,8 +42,14 @@ CATEGORIES = {
             R(r"\bFCNC\b|flavou?r[-\s]changing neutral", 3),
             R(r"semi-?leptonic", 2), R(r"rare (B|K|D|kaon|meson|decays?)", 2),
             R(r"\bkaons?\b|\bK\s*(\\to|→)\s*\\?pi|\\epsilon_?K|\\varepsilon'?/\\varepsilon|\bK_?L\b", 2),
-            R(r"\bD[-\s]?mesons?|\bD\^?0[-\s]?\\?bar|charm (decays?|mixing|meson)", 2),
-            R(r"\bD(_s|_\{s\})?\^?\{?[0+\-]?\}?\s*(\\to|\\rightarrow|→|->)\s*\\?(K|π|pi|η|eta|ω|omega|φ|phi|e|μ|mu|\\ell|ℓ|ρ|rho)", 2.5, cs=True),
+            R(r"\bD[-\s]?mesons?|\bD\^?0[-\s]?\\?bar|charm (decays?|mixing|meson)|charmed baryons?", 2),
+            R(_NOT_INSIDE + r"\bD(_s|_\{s\})?\^?\{?[0+\-]?\}?\s*(\\to|\\rightarrow|→|->)\s*\\?(K|π|pi|η|eta|ω|omega|φ|phi|e|μ|mu|\\ell|ℓ|ρ|rho)", 2.5, cs=True),
+            # a decay of a b, c or s hadron or a tau written with an arrow, in the usual TeX and Unicode forms
+            # (B^{+}\rightarrow, \mathrm{B}^0 \to, \bar{B}_{s,d}^{0} \to, Λ^0_{b}\to, Ξ_b^- \to, K^+\rightarrow, D^{+}\to, \tau\to)
+            (re.compile(DECAY), 3),
+            (re.compile(_NOT_INSIDE + r"(?:\\tau|τ)" + _SCR + _ARROW), 1),  # tau decays; in an abstract alone often H -> tau tau
+            R(r"(?<![A-Za-z\\])\$?K\$?\s*(mesons?\s+)?[Dd]ecays?\b", 2, cs=True),
+            R(r"(purely )?leptonic decays? of (the )?(heavy|charged|pseudoscalar|charmed|bottom|beauty|[BDK])[-\w\s(){}^*+$_]{0,40}mesons", 2.5),
             R(r"meson[-\s](anti-?meson )?mixing|\\Delta\s*[FB]\s*=\s*[12]|oscillation of B", 2),
             R(r"CP[-\s]violat|CP asymmetr", 1.5),
             R(r"\b(LHCb|Belle\s*II|Belle|BaBar|BESIII|NA62|KOTO)\b", 1.5, cs=True),
@@ -47,11 +61,11 @@ CATEGORIES = {
             R(r"\bmuon g-?2\b|anomalous magnetic moment of the muon|\(g-2\)_\\?mu|a_\\?mu", 2),
             R(r"electric dipole moments?|\bEDMs?\b", 1.5),
             R(r"hadronic (matrix elements?|form factors?)|form factors?", 1),
-            R(r"\btau (lepton|decays?)|\\tau\s*(\\to|→)", 1.5),
+            R(r"\btau (lepton|decays?)", 1.5),
             R(r"\bflavou?r\b", 0.5),
             R(r"strong[-\s]CP|QCD axion|\\bar\{?\\theta|θ̄", -1.5),
             # negative evidence: heavy-ion / generic QCD usage of "flavour"
-            R(r"heavy[-\s]ion|quark[-\s]gluon plasma|nucleus[-\s]nucleus|\b(pPb|PbPb|AuAu)\b|one-flavou?r|two-flavou?r|flavou?r-dependent quark", -3),
+            R(r"heavy[-\s]ion|quark[-\s]gluon plasma|nucleus[-\s]nucleus|\b(pPb|PbPb|AuAu)\b|\b(Au|Pb|p|d)\s*[+-]\s*(Au|Pb)\b|one-flavou?r|two-flavou?r|flavou?r-dependent quark", -3),
         ],
     },
     "eft": {
@@ -154,7 +168,12 @@ PRIORITY = ["flavor", "eft", "collider", "neutrino", "cosmo", "ml"]
 SUBTOPICS = [
     # {X} marks a case-sensitive acronym fragment; everything else ignores case.
     ("b → s ℓℓ / R(K)", "flavor", r"b\s*(\\to|\\rightarrow|→|->)\s*\(?\s*s\s*,?\s*d?\s*\)?\s*(\\mu|μ)\^\{?\+|(\\mu|μ)\^\{?\+\}?\s*(\\mu|μ)\^\{?-|b\s*(\\to|\\rightarrow|→|->)\s*s\s*(\\ell|ℓ|\\mu|μ|mu\b|e\^|ll\b|\\ell)|{R_\{?K\b}|{R_\{?K\^}|{R\(K}|B\s*(\\to|\\rightarrow|→|->)\s*K\^?\{?\(?\*?\)?\}?\s*(\\mu|μ|\\ell|ℓ|e\^)|{P_5'}|angular (analysis|observables) of {B}"),
-    ("b → c τν / R(D(*))", "flavor", r"b\s*(\\to|\\rightarrow|→|->)\s*c\s*(\\tau|τ|\\ell|ℓ)|{R\(D(?!_\{?s[0-9J])}|{R_\{?D(?!_\{?s[0-9J]|[a-rt-z])}|{R\(J/}|{R_\{?J/}|charged[-\s]current (B )?anomal"),
+    # R(D)-type ratios: the ratio holds only the charm hadron with its scripts, so hadronic ratios such as
+    # R_{D^+K^{*0}} and charm-decay asymmetries R(D^0, K_S ω) do not count
+    ("b → c τν / R(D(*))", "flavor", r"b\s*(\\to|\\rightarrow|→|->)\s*c\s*(\\tau|τ|\\ell|ℓ)"
+     r"|(?-i:(R|\\mathcal\s*\{R\}|\\cal\s*R)\s*(\(|_\{?)\s*(D|J\s*/\s*\\?(psi|Psi|ψ|Ψ)|\\Lambda_\{?c\}?|Λ_?c)(\s*[\^_]\s*(\{[^\x7b\x7d,]{0,12}\}|\\[A-Za-z]+|[^\s\x7b\x7d,\\]))*\s*(\)|\}|\$|,\s*D|,?\s+(and|or)\b)(?!\s*=\s*(\\Gamma|Γ|\\frac)))"
+     r"|{(B|\\Lambda_\{?b|Λ_?b)}[^$]{0,15}(\\to|\\rightarrow|→)\s*[^$]{0,25}?(D|J/|\\Lambda_\{?c|Λ_?c|X_\{?c)[^$]{0,30}(\\tau|τ)"
+     r"|charged[-\s]current (B )?anomal"),
     ("b → sνν̄ / B → Kνν̄", "flavor", r"\\nu\s*\\bar\{?\\nu|νν̄|ν\s*ν̄|nu\s*nubar|{B}\s*(\\to|\\rightarrow|→|->)\s*K\^?\{?\(?\*?\)?\}?\s*(\\nu|ν)|b\s*(\\to|\\rightarrow|→|->)\s*s\s*(\\nu|ν)"),
     ("|V_cb|, |V_ub| & CKM", "flavor", r"V_\{?[cu]b|\|V_|{CKM}|unitarity triangle|Cabibbo angle|{V_\{?ud}"),
     ("B_s / B mixing & CP violation", "flavor", r"({B}|{B_s}|meson)[-\s]mixing|\\Delta M_|\\phi_s|\\sin\s*2\\beta|{B}.{0,40}CP[-\s](violat|asymm)|CP[-\s](violat|asymm).{0,40}{B}\b"),
@@ -269,6 +288,7 @@ def _cs(p):
 
 
 SUBTOPICS = [(lab, cat, re.compile(_cs(p), re.I)) for lab, cat, p in SUBTOPICS]
+NEEDS = {}  # labels that also need some wording in the title or abstract
 
 # Subtopic labels count only if the paper is also in their parent area,
 # except these "bridge" topics which are also useful on their own.
@@ -332,7 +352,7 @@ def classify(title, abstract, authors=None, comment=""):
         if lab in COLLAB:  # experiment tag: only the collaboration's own papers
             if ctext is not None and (COLLAB[lab].search(ctext) or (lab in COLLAB_TITLE and COLLAB_TITLE[lab].search(title))):
                 subs.append(lab)
-        elif (parent in scores or lab in BRIDGE) and rx.search(text):
+        elif (parent in scores or lab in BRIDGE) and rx.search(text) and (lab not in NEEDS or NEEDS[lab].search(text)):
             subs.append(lab)
     return cats, scores, subs
 

@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-30 19:40 UTC",
+ "updated": "2026-12-31 01:11 UTC",
  "latest_day": "2026-12-29",
  "months": [
   {
@@ -582,11 +582,11 @@
   },
   {
    "month": "2026-12",
-   "total": 272,
+   "total": 273,
    "journals": {
     "PLB": 16,
+    "NPB": 7,
     "PRD": 155,
-    "NPB": 6,
     "JHEP": 56,
     "PRL": 12,
     "EPJC": 27
